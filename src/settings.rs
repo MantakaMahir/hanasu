@@ -31,7 +31,7 @@ const LEGACY_ENDPOINT: &str = "https://codex.gotiq.co/v1/audio/transcriptions";
 const LEGACY_CREDENTIAL: &str = "DesktopDictation/codex.gotiq.co";
 #[cfg(any(windows, test))]
 pub const DEFAULT_MODEL: &str = "gpt-4o-transcribe";
-pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Settings to start dictating.";
+pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Setup to start dictating.";
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F9";
 #[cfg(windows)]
 pub const KEY_STORE: &str = "Windows Credential Manager";
@@ -39,6 +39,184 @@ pub const KEY_STORE: &str = "Windows Credential Manager";
 pub const KEY_STORE: &str = "the desktop keyring";
 const MAX_KEY: usize = 512;
 const MAX_HOTKEY: usize = 64;
+#[cfg(windows)]
+const MAX_SETTINGS_BYTES: u32 = 512 * 1024;
+pub const DEFAULT_CANCEL_SHORTCUT: &str = "Escape";
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("ar", "Arabic"),
+    ("bn", "Bangla"),
+    ("zh", "Chinese"),
+    ("nl", "Dutch"),
+    ("en", "English"),
+    ("fil", "Filipino"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("hi", "Hindi"),
+    ("id", "Indonesian"),
+    ("it", "Italian"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("pl", "Polish"),
+    ("pt", "Portuguese"),
+    ("ru", "Russian"),
+    ("es", "Spanish"),
+    ("ta", "Tamil"),
+    ("te", "Telugu"),
+    ("th", "Thai"),
+    ("tr", "Turkish"),
+    ("uk", "Ukrainian"),
+    ("ur", "Urdu"),
+    ("vi", "Vietnamese"),
+];
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShortcutBehavior {
+    Auto,
+    #[default]
+    Hold,
+    Toggle,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DictationOptions {
+    pub behavior: ShortcutBehavior,
+    pub cancel_shortcut: String,
+    pub languages: Vec<String>,
+    pub channel: Option<u16>,
+    pub mute_while_recording: bool,
+    pub audio_feedback: bool,
+    pub output_device: Option<String>,
+    pub feedback_volume: u8,
+}
+
+impl Default for DictationOptions {
+    fn default() -> Self {
+        Self {
+            behavior: ShortcutBehavior::Hold,
+            cancel_shortcut: DEFAULT_CANCEL_SHORTCUT.into(),
+            languages: Vec::new(),
+            channel: None,
+            mute_while_recording: false,
+            audio_feedback: false,
+            output_device: None,
+            feedback_volume: 100,
+        }
+    }
+}
+
+impl DictationOptions {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.feedback_volume > 100 || self.channel == Some(0) {
+            return Err("Choose a valid input channel and a volume from 0 to 100%.");
+        }
+        if self.languages.len() > 5
+            || self.languages.iter().enumerate().any(|(index, code)| {
+                !LANGUAGES.iter().any(|(supported, _)| supported == code)
+                    || self.languages[..index].contains(code)
+            })
+        {
+            return Err("Choose up to five different preferred languages.");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CleanupEndpoint {
+    pub base_url: String,
+    pub model: String,
+}
+
+impl CleanupEndpoint {
+    pub fn new(base_url: &str, model: &str) -> Result<Self, &'static str> {
+        let mut base = endpoint_url(base_url)?;
+        let path = base.path().trim_end_matches('/');
+        let path = path
+            .strip_suffix("/chat/completions")
+            .unwrap_or(path)
+            .to_owned();
+        base.set_path(&path);
+        let model = model.trim();
+        if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) {
+            return Err("Enter the name of a cleanup model (up to 200 characters).");
+        }
+        Ok(Self {
+            base_url: base.into(),
+            model: model.into(),
+        })
+    }
+
+    pub fn url(&self) -> Result<Url, &'static str> {
+        let mut url = endpoint_url(&self.base_url)?;
+        let path = format!("{}/chat/completions", url.path().trim_end_matches('/'));
+        url.set_path(&path);
+        Ok(url)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CleanupPrompt {
+    pub id: u32,
+    pub label: String,
+    pub instructions: String,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    #[default]
+    Light,
+    Dark,
+    System,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PasteShortcut {
+    #[default]
+    CtrlV,
+    CtrlShiftV,
+    ShiftInsert,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AdvancedOptions {
+    pub launch_at_login: bool,
+    pub show_tray: bool,
+    pub overlay_at_top: bool,
+    pub paste_shortcut: PasteShortcut,
+    pub trailing_space: bool,
+    pub history_limit: usize,
+    pub recording_days: Option<u16>,
+}
+
+impl Default for AdvancedOptions {
+    fn default() -> Self {
+        Self {
+            launch_at_login: false,
+            show_tray: true,
+            overlay_at_top: false,
+            paste_shortcut: PasteShortcut::CtrlV,
+            trailing_space: false,
+            history_limit: 200,
+            recording_days: None,
+        }
+    }
+}
+
+impl AdvancedOptions {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !matches!(self.history_limit, 25 | 50 | 100 | 200 | 500)
+            || !matches!(self.recording_days, None | Some(1 | 7 | 30 | 90))
+        {
+            return Err("Choose a listed history limit and recording retention period.");
+        }
+        Ok(())
+    }
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,7 +271,7 @@ impl CustomEndpoint {
 
 fn endpoint_url(input: &str) -> Result<Url, &'static str> {
     let input = input.trim();
-    let invalid = "Enter the full transcription URL without embedded credentials or a fragment.";
+    let invalid = "Enter an endpoint URL without embedded credentials or a fragment.";
     if input.len() > 2048 || input.chars().any(char::is_control) {
         return Err(invalid);
     }
@@ -130,12 +308,23 @@ pub struct Settings {
     pub cleanup: bool,
     pub style: Option<Style>,
     pub save_history: bool,
+    pub save_recordings: bool,
     pub microphone: Option<String>,
     pub show_overlay: bool,
     pub start_hidden: bool,
     pub provider: Provider,
     pub custom_endpoint: Option<CustomEndpoint>,
     pub codex_path: Option<String>,
+    pub dictation: DictationOptions,
+    pub cleanup_endpoint: Option<CleanupEndpoint>,
+    pub cleanup_shortcut: String,
+    pub cleanup_prompt: Option<u32>,
+    pub cleanup_prompts: Vec<CleanupPrompt>,
+    pub clean_regular_dictation: bool,
+    pub advanced: AdvancedOptions,
+    pub theme: Theme,
+    pub show_whats_new: bool,
+    pub last_seen_version: Option<String>,
     #[cfg(not(windows))]
     pub(crate) saved_keys: BTreeSet<String>,
 }
@@ -148,12 +337,23 @@ impl Default for Settings {
             cleanup: false,
             style: None,
             save_history: true,
+            save_recordings: false,
             microphone: None,
             show_overlay: true,
             start_hidden: false,
             provider: Provider::default(),
             custom_endpoint: None,
             codex_path: None,
+            dictation: DictationOptions::default(),
+            cleanup_endpoint: None,
+            cleanup_shortcut: String::new(),
+            cleanup_prompt: None,
+            cleanup_prompts: Vec::new(),
+            clean_regular_dictation: true,
+            advanced: AdvancedOptions::default(),
+            theme: Theme::default(),
+            show_whats_new: true,
+            last_seen_version: None,
             #[cfg(not(windows))]
             saved_keys: BTreeSet::new(),
         }
@@ -180,6 +380,11 @@ impl StoredSettings {
                 endpoint.cleanup_model.as_deref().unwrap_or_default(),
             )?;
         }
+        if let Some(endpoint) = settings.cleanup_endpoint.as_mut() {
+            *endpoint = CleanupEndpoint::new(&endpoint.base_url, &endpoint.model)?;
+        }
+        settings.advanced.validate()?;
+        settings.dictation.validate()?;
         #[cfg(any(windows, test))]
         if settings.custom_endpoint.is_none() && has_legacy_key() {
             // Carry forward the previous endpoint only for existing users.
@@ -203,6 +408,27 @@ impl StoredSettings {
 }
 
 impl Settings {
+    #[cfg(windows)]
+    pub fn exists() -> bool {
+        let mut bytes = 0;
+        unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                wide(REGISTRY_KEY).as_ptr(),
+                wide("Settings").as_ptr(),
+                RRF_RT_REG_SZ,
+                null_mut(),
+                null_mut(),
+                &mut bytes,
+            ) == ERROR_SUCCESS
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn exists() -> bool {
+        settings_file().is_ok_and(|path| path.is_file())
+    }
+
     pub fn style(&self) -> Style {
         self.style.unwrap_or(if self.cleanup {
             Style::Clean
@@ -212,19 +438,25 @@ impl Settings {
     }
 
     pub fn can_clean_up(&self) -> bool {
-        self.provider == Provider::Custom
-            && self
-                .custom_endpoint
-                .as_ref()
-                .is_some_and(|endpoint| endpoint.cleanup_model.is_some())
+        self.cleanup_endpoint.is_some()
+            || (self.provider == Provider::Custom
+                && self
+                    .custom_endpoint
+                    .as_ref()
+                    .is_some_and(|endpoint| endpoint.cleanup_model.is_some()))
     }
 
     pub fn active_style(&self) -> Style {
-        if self.can_clean_up() {
+        if self.can_clean_up() && self.clean_regular_dictation {
             self.style()
         } else {
             Style::Verbatim
         }
+    }
+
+    pub fn selected_prompt(&self) -> Option<&CleanupPrompt> {
+        let id = self.cleanup_prompt?;
+        self.cleanup_prompts.iter().find(|prompt| prompt.id == id)
     }
 
     pub fn endpoint_key(&self, endpoint: &str) -> Result<Option<Zeroizing<String>>, &'static str> {
@@ -289,8 +521,30 @@ impl Settings {
     pub fn load() -> Result<Self, &'static str> {
         let path = wide(REGISTRY_KEY);
         let name = wide("Settings");
-        let mut data = vec![0_u16; 8192];
-        let mut bytes = size_of_val(data.as_slice()) as u32;
+        let error = "Saved settings couldn't be read. Save them again in Settings.";
+        let mut bytes = 0;
+        let size_status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_SZ,
+                null_mut(),
+                null_mut(),
+                &mut bytes,
+            )
+        };
+        if size_status == ERROR_FILE_NOT_FOUND {
+            return StoredSettings {
+                provider: None,
+                settings: Self::default(),
+            }
+            .into_settings(|| matches!(read_key(LEGACY_ENDPOINT), Ok(Some(_))));
+        }
+        if size_status != ERROR_SUCCESS || bytes == 0 || bytes > MAX_SETTINGS_BYTES {
+            return Err(error);
+        }
+        let mut data = vec![0_u16; (bytes as usize).div_ceil(2)];
         let status = unsafe {
             RegGetValueW(
                 HKEY_CURRENT_USER,
@@ -309,14 +563,13 @@ impl Settings {
                     .position(|&item| item == 0)
                     .unwrap_or(data.len());
                 let text = String::from_utf16_lossy(&data[..len]);
-                serde_json::from_str::<StoredSettings>(&text)
-                    .map_err(|_| "Saved settings couldn't be read. Save them again in Settings.")?
+                serde_json::from_str::<StoredSettings>(&text).map_err(|_| error)?
             }
             ERROR_FILE_NOT_FOUND => StoredSettings {
                 provider: None,
                 settings: Self::default(),
             },
-            _ => return Err("Saved settings couldn't be read. Save them again in Settings."),
+            _ => return Err(error),
         };
         stored.into_settings(|| matches!(read_key(LEGACY_ENDPOINT), Ok(Some(_))))
     }
@@ -327,6 +580,9 @@ impl Settings {
         let path = wide(REGISTRY_KEY);
         let name = wide("Settings");
         let text = wide(&serde_json::to_string(self).map_err(|_| error)?);
+        if size_of_val(text.as_slice()) > MAX_SETTINGS_BYTES as usize {
+            return Err("Settings are too large. Shorten or remove a cleanup prompt.");
+        }
         let status = unsafe {
             RegSetKeyValueW(
                 HKEY_CURRENT_USER,
@@ -366,21 +622,56 @@ impl Settings {
     }
 
     pub fn hotkey(&self) -> Result<HotKey, &'static str> {
-        if self.shortcut.len() > MAX_HOTKEY {
-            return Err("Enter a shortcut under 64 characters.");
-        }
-        let hotkey: HotKey = self
-            .shortcut
-            .parse()
-            .map_err(|_| "Enter a valid shortcut, for example Ctrl+Shift+F9.")?;
-        if hotkey.mods.is_empty() {
-            return Err("Include a modifier such as Ctrl, Shift, Alt, or Super.");
-        }
-        if hotkey.mods == Modifiers::CONTROL && hotkey.key == Code::KeyV {
-            return Err("That shortcut is used to paste. Choose another shortcut.");
-        }
-        Ok(hotkey)
+        parse_shortcut(&self.shortcut, false)
     }
+
+    pub fn cancel_hotkey(&self) -> Result<Option<HotKey>, &'static str> {
+        optional_shortcut(&self.dictation.cancel_shortcut, true)
+    }
+
+    pub fn cleanup_hotkey(&self) -> Result<Option<HotKey>, &'static str> {
+        optional_shortcut(&self.cleanup_shortcut, false)
+    }
+
+    pub fn hotkeys(&self) -> Result<[Option<HotKey>; 2], &'static str> {
+        let primary = self.hotkey()?;
+        let cleanup = self.cleanup_hotkey()?;
+        let cancel = self.cancel_hotkey()?;
+        if cleanup == Some(primary)
+            || cancel == Some(primary)
+            || (cancel.is_some() && cancel == cleanup)
+        {
+            return Err(
+                "Choose a different shortcut for dictation, cancellation, and post-processing.",
+            );
+        }
+        Ok([Some(primary), cleanup])
+    }
+}
+
+fn optional_shortcut(shortcut: &str, allow_escape: bool) -> Result<Option<HotKey>, &'static str> {
+    (!shortcut.trim().is_empty())
+        .then(|| parse_shortcut(shortcut, allow_escape))
+        .transpose()
+}
+
+fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static str> {
+    if shortcut.len() > MAX_HOTKEY {
+        return Err("Enter a shortcut under 64 characters.");
+    }
+    let hotkey: HotKey = shortcut
+        .parse()
+        .map_err(|_| "Enter a valid shortcut, for example Ctrl+Shift+F9.")?;
+    if hotkey.mods.is_empty() && !(allow_escape && hotkey.key == Code::Escape) {
+        return Err("Include a modifier such as Ctrl, Shift, Alt, or Super.");
+    }
+    let paste = (hotkey.key == Code::KeyV
+        && [Modifiers::CONTROL, Modifiers::CONTROL | Modifiers::SHIFT].contains(&hotkey.mods))
+        || (hotkey.key == Code::Insert && hotkey.mods == Modifiers::SHIFT);
+    if paste {
+        return Err("That shortcut is used to paste. Choose another shortcut.");
+    }
+    Ok(hotkey)
 }
 
 #[cfg(not(windows))]

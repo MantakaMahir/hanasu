@@ -1,3 +1,4 @@
+use crate::settings::PasteShortcut;
 use gtk::gdk;
 use std::cell::OnceCell;
 use x11rb::connection::Connection;
@@ -8,6 +9,8 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::{CURRENT_TIME, NONE};
 
 const CONTROL_LEFT: u32 = 0xffe3;
+const SHIFT_LEFT: u32 = 0xffe1;
+const INSERT: u32 = 0xff63;
 const LETTER_V: u32 = b'v' as u32;
 
 struct X11 {
@@ -118,7 +121,7 @@ impl X11 {
         Some(self.conn.query_keymap().ok()?.reply().ok()?.keys == [0; 32])
     }
 
-    fn paste(&self, target: Focus) -> Option<()> {
+    fn paste(&self, target: Focus, shortcut: PasteShortcut) -> Option<()> {
         let xkb = self.conn.xkb_use_extension(1, 0).ok()?.reply().ok()?;
         if !xkb.supported || self.conn.xkb_get_state(0x0100).ok()?.reply().ok()?.group != 0.into() {
             return None;
@@ -143,27 +146,32 @@ impl X11 {
                 .position(|row| row[0] == keysym)?;
             first.checked_add(u8::try_from(index).ok()?)
         };
-        let control = keycode(CONTROL_LEFT)?;
-        let v = keycode(LETTER_V)?;
+        let symbols: &[u32] = match shortcut {
+            PasteShortcut::CtrlV => &[CONTROL_LEFT, LETTER_V],
+            PasteShortcut::CtrlShiftV => &[CONTROL_LEFT, SHIFT_LEFT, LETTER_V],
+            PasteShortcut::ShiftInsert => &[SHIFT_LEFT, INSERT],
+        };
+        let keys = symbols
+            .iter()
+            .map(|&symbol| keycode(symbol))
+            .collect::<Option<Vec<_>>>()?;
         if self.focus() != Some(target) || self.keys_released() != Some(true) {
             return None;
         }
         let press = xproto::KEY_PRESS_EVENT;
         let release = xproto::KEY_RELEASE_EVENT;
-        for (event, code) in [
-            (press, control),
-            (press, v),
-            (release, v),
-            (release, control),
-        ] {
-            let request = self
+        for (event, &code) in keys
+            .iter()
+            .map(|code| (press, code))
+            .chain(keys.iter().rev().map(|code| (release, code)))
+        {
+            let sent = self
                 .conn
                 .xtest_fake_input(event, code, CURRENT_TIME, self.root, 0, 0, 0)
-                .ok()?
-                .check();
-            if request.is_err() {
+                .is_ok_and(|cookie| cookie.check().is_ok());
+            if !sent {
                 // Release a synthetic modifier if a later event failed.
-                for code in [v, control] {
+                for &code in keys.iter().rev() {
                     if let Ok(cookie) =
                         self.conn
                             .xtest_fake_input(release, code, CURRENT_TIME, self.root, 0, 0, 0)
@@ -226,8 +234,8 @@ impl Target {
         with_x11(X11::keys_released) == Some(true)
     }
 
-    pub(crate) fn paste(&self) -> bool {
-        with_x11(|x11| x11.paste(self.0)).is_some()
+    pub(crate) fn paste(&self, shortcut: PasteShortcut) -> bool {
+        with_x11(|x11| x11.paste(self.0, shortcut)).is_some()
     }
 }
 

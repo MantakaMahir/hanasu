@@ -1,6 +1,7 @@
 use crate::library::{Snippet, Style};
 #[cfg(windows)]
 use crate::settings::wide;
+use crate::settings::{AdvancedOptions, DictationOptions, Theme};
 #[cfg(windows)]
 use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
@@ -35,7 +36,7 @@ const ORIGIN: &str = "https://hanasu.localhost/";
 #[cfg(not(windows))]
 const ORIGIN: &str = LOCAL_URL;
 const LOCAL_URL: &str = "hanasu://localhost/";
-const TITLE: &str = "Hanasu — Desktop Dictation";
+const TITLE: &str = "Hanasu";
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 #[derive(Deserialize)]
@@ -57,9 +58,51 @@ pub enum Command {
         shortcut: String,
         auto_paste: bool,
         save_history: bool,
+        save_recordings: bool,
         microphone: Option<String>,
         show_overlay: bool,
         start_hidden: bool,
+        dictation: DictationOptions,
+        advanced: AdvancedOptions,
+    },
+    SaveAppearance {
+        theme: Theme,
+        show_whats_new: bool,
+    },
+    DismissUpdate,
+    OpenSource,
+    OpenReleases,
+    OpenLicense,
+    OpenIssues,
+    OpenAppData,
+    OpenLogs,
+    PreviewSound {
+        output_device: Option<String>,
+        volume: u8,
+    },
+    SaveCleanup {
+        base_url: String,
+        model: String,
+        #[serde(default)]
+        key: String,
+        use_transcription_endpoint: bool,
+    },
+    RemoveCleanupKey,
+    SaveCleanupShortcut {
+        shortcut: String,
+        apply_to_regular: bool,
+    },
+    SavePrompt {
+        id: Option<u32>,
+        label: String,
+        instructions: String,
+    },
+    DeletePrompt {
+        id: u32,
+    },
+    SelectPrompt {
+        style: Style,
+        custom_id: Option<u32>,
     },
     RemoveKey {
         endpoint: String,
@@ -76,6 +119,21 @@ pub enum Command {
     DeleteEntry {
         id: u64,
     },
+    FavoriteEntry {
+        id: u64,
+    },
+    OpenRecordings,
+    TranscribeFile,
+    Retranscribe {
+        id: u64,
+    },
+    PlayRecording {
+        id: u64,
+    },
+    SeekRecording {
+        id: u64,
+        elapsed_ms: u64,
+    },
     ClearHistory,
     AddWord {
         word: String,
@@ -90,10 +148,8 @@ pub enum Command {
     DeleteSnippet {
         trigger: String,
     },
-    SetStyle {
-        style: Style,
-    },
     ToggleRecording,
+    CancelRecording,
     Quit,
 }
 
@@ -103,6 +159,7 @@ pub enum ProviderUpdate {
     Custom {
         url: String,
         model: String,
+        #[serde(default)]
         cleanup_model: String,
     },
     Codex {
@@ -184,6 +241,11 @@ impl Dashboard {
         }
     }
 
+    #[cfg(windows)]
+    pub fn hide_on_close(&self, hide: bool) {
+        unsafe { SetWindowLongPtrW(self.hwnd(), GWLP_USERDATA, isize::from(hide)) };
+    }
+
     #[cfg(not(windows))]
     pub fn show(&self) {
         self.window.set_minimized(false);
@@ -191,27 +253,110 @@ impl Dashboard {
         self.window.set_focus();
     }
 
-    #[cfg(windows)]
     pub fn open_codex_install_guide(&self) -> Result<(), &'static str> {
+        self.open_link(crate::codex::INSTALL_GUIDE)
+            .map_err(|_| "Couldn't open the Codex install guide in your browser.")
+    }
+
+    #[cfg(windows)]
+    pub fn open_link(&self, url: &'static str) -> Result<(), &'static str> {
+        self.open_item(&wide(url))
+            .map_err(|_| "Couldn't open the link in your browser.")
+    }
+
+    #[cfg(not(windows))]
+    pub fn open_link(&self, url: &'static str) -> Result<(), &'static str> {
+        open_url(url).map_err(|_| "Couldn't open the link in your browser.")
+    }
+
+    pub fn open_folder(&self, path: &Path) -> Result<(), &'static str> {
+        let error = "Couldn't open the folder in your file manager.";
+        std::fs::create_dir_all(path).map_err(|_| error)?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            let item: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+            self.open_item(&item).map_err(|_| error)
+        }
+        #[cfg(not(windows))]
+        {
+            let file = gtk::gio::File::for_path(path);
+            use gtk::gio::prelude::FileExt;
+            open_url(file.uri().as_str()).map_err(|_| error)
+        }
+    }
+
+    #[cfg(windows)]
+    fn open_item(&self, item: &[u16]) -> Result<(), ()> {
         let result = unsafe {
             ShellExecuteW(
                 self.hwnd(),
                 wide("open").as_ptr(),
-                wide(crate::codex::INSTALL_GUIDE).as_ptr(),
+                item.as_ptr(),
                 null(),
                 null(),
                 SW_SHOWNORMAL,
             )
         };
-        (result as isize > 32)
-            .then_some(())
-            .ok_or("Couldn't open the Codex install guide in your browser.")
+        (result as isize > 32).then_some(()).ok_or(())
+    }
+
+    #[cfg(windows)]
+    pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::UI::Controls::Dialogs::*;
+
+        let mut file = vec![0_u16; 32_768];
+        let filter = wide("WAV audio\0*.wav\0");
+        let title = wide("Choose a WAV recording");
+        let mut dialog = OPENFILENAMEW {
+            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: self.hwnd(),
+            lpstrFilter: filter.as_ptr(),
+            lpstrFile: file.as_mut_ptr(),
+            nMaxFile: file.len() as u32,
+            lpstrTitle: title.as_ptr(),
+            Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
+            ..Default::default()
+        };
+        if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
+            return if unsafe { CommDlgExtendedError() } == 0 {
+                Ok(None)
+            } else {
+                Err("Couldn't open the audio file picker.")
+            };
+        }
+        let len = file
+            .iter()
+            .position(|&value| value == 0)
+            .unwrap_or(file.len());
+        Ok(Some(std::ffi::OsString::from_wide(&file[..len]).into()))
     }
 
     #[cfg(not(windows))]
-    pub fn open_codex_install_guide(&self) -> Result<(), &'static str> {
-        open_url(crate::codex::INSTALL_GUIDE)
-            .map_err(|_| "Couldn't open the Codex install guide in your browser.")
+    pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use gtk::prelude::{FileChooserExt, NativeDialogExt};
+        use tao::platform::unix::WindowExtUnix;
+
+        let dialog = gtk::FileChooserNative::new(
+            Some("Choose a WAV recording"),
+            Some(self.window.gtk_window()),
+            gtk::FileChooserAction::Open,
+            Some("Transcribe"),
+            Some("Cancel"),
+        );
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("WAV audio"));
+        filter.add_pattern("*.[wW][aA][vV]");
+        dialog.add_filter(filter);
+        if dialog.run() == gtk::ResponseType::Accept {
+            dialog
+                .filename()
+                .map(Some)
+                .ok_or("Choose a local WAV file.")
+        } else {
+            Ok(None)
+        }
     }
 
     pub fn event(&self, kind: &str, data: impl serde::Serialize) {
@@ -259,17 +404,9 @@ pub(crate) fn build_view(builder: WebViewBuilder<'_>, window: &Window) -> wry::R
 }
 
 #[cfg(not(windows))]
-fn open_url(url: &'static str) -> Result<(), ()> {
-    let mut child = std::process::Command::new("xdg-open")
-        .arg(url)
-        .spawn()
-        .map_err(|_| ())?;
-    let _ = std::thread::Builder::new()
-        .name("open-install-guide".into())
-        .spawn(move || {
-            let _ = child.wait();
-        });
-    Ok(())
+fn open_url(url: &str) -> Result<(), ()> {
+    gtk::gio::AppInfo::launch_default_for_uri(url, None::<&gtk::gio::AppLaunchContext>)
+        .map_err(|_| ())
 }
 
 fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
@@ -379,7 +516,11 @@ unsafe extern "system" fn window_proc(
     match message {
         WM_CLOSE => {
             unsafe {
-                ShowWindow(window, SW_HIDE);
+                if GetWindowLongPtrW(window, GWLP_USERDATA) == 0 {
+                    PostQuitMessage(0);
+                } else {
+                    ShowWindow(window, SW_HIDE);
+                }
             }
             0
         }

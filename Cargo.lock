@@ -1375,7 +1375,7 @@ dependencies = [
 
 [[package]]
 name = "hanasu-dictation"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cpal",
  "dirs",
@@ -1396,6 +1396,7 @@ dependencies = [
  "tempfile",
  "time",
  "tray-icon",
+ "windows",
  "windows-sys 0.61.2",
  "wry",
  "x11rb",

@@ -26,20 +26,24 @@ const icons = {
   terminal: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
   circle: '<circle cx="12" cy="12" r="8"/>',
   message: '<path d="M20 16a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8m-8 4h5"/>',
+  external: '<path d="M13 4h7v7m0-7-9 9m7 1v6H4V6h6"/>',
+  folder: '<path d="M3 8a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
+  play: '<path d="m8 5 11 7-11 7z"/>',
 };
 
-const styles = [
-  { key: "verbatim", name: "Verbatim", icon: "wave", description: "Keep the transcript as your provider returned it, with no cleanup pass." },
-  { key: "clean", name: "Clean", icon: "check", description: "Remove fillers and tidy punctuation while keeping your wording." },
-  { key: "casual", name: "Conversational", icon: "message", description: "Lightly edit for messages, notes, and everyday writing." },
-  { key: "professional", name: "Professional", icon: "pen", description: "Polish sentences for work without adding greetings or new details." },
-];
+const promptNames = { verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
+const shortcutText = {
+  hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut."],
+  toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop."],
+  auto: ["Hold or tap", " to record.", "Hold for push-to-talk, or tap once to start and again to stop."],
+};
 
 const $ = (id) => document.getElementById(id);
 const prettyNumber = new Intl.NumberFormat();
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 const navLinks = [...document.querySelectorAll("[data-view]")];
-const sectionNames = { home: "Overview", history: "History", dictionary: "Dictionary", snippets: "Snippets", styles: "Styles", settings: "Settings" };
 const codexSetup = {
   unchecked: { label: "Not checked", title: "Connect Codex to Hanasu", description: "Hanasu will look for Codex CLI on this device.", action: "check_codex", button: "Check for Codex" },
   checking: { label: "Checking…", title: "Checking for Codex…", description: "Hanasu is looking for Codex CLI and your ChatGPT sign-in." },
@@ -54,11 +58,21 @@ const codexSetup = {
 let state = null;
 let currentView = "home";
 let phase = "idle";
+let canStopRecording = true;
 let currentEntry = null;
 let editingSnippet = null;
 let settingsDirty = false;
 let providerDirty = false;
 let providerPending = false;
+let cleanupDirty = false;
+let cleanupPending = false;
+let cleanupShortcutDirty = false;
+let editingPrompt = false;
+let promptId = null;
+let updateShown = false;
+let playback = null;
+let historyRows = [];
+let historyQuery = "";
 let focusAfterCodexSetup = false;
 let toastTimer;
 let recordMessageTimer;
@@ -108,14 +122,13 @@ function iconButton(name, label, action, attrs) {
 }
 
 function showView(view, focus = true) {
-  if (!Object.hasOwn(sectionNames, view)) return;
+  if (!navLinks.some((button) => button.dataset.view === view)) return;
   currentView = view;
   navLinks.forEach((button) => {
     if (button.dataset.view === view) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
   document.querySelectorAll(".view").forEach((section) => { section.hidden = section.id !== view; });
-  $("breadcrumb").textContent = sectionNames[view];
   $("content").scrollTop = 0;
   if (focus) $("content").focus({ preventScroll: true });
 }
@@ -149,29 +162,91 @@ function rowMeta(entry) {
   return `${dateText(entry)} · ${words} · ${length}`;
 }
 
-function entryRow(entry) {
+function entryRow(entry, full = false) {
   const row = el("article", "row");
   const summary = el("div", "row-text");
   const open = el("button", "row-open row-preview", entry.preview);
   open.type = "button";
   open.dataset.action = "read_entry";
   open.dataset.id = entry.id;
-  summary.append(open, el("p", "helper", rowMeta(entry)));
+  const style = promptNames[entry.style];
+  summary.append(open, el("p", "helper", full && style ? `${rowMeta(entry)} · ${style}` : rowMeta(entry)));
   const actions = el("div", "row-actions");
   actions.append(iconButton("copy", "Copy transcript", "copy", { id: entry.id }));
+  if (full) {
+    const favorite = iconButton("star", "Favorite dictation", "favorite_entry", { id: entry.id });
+    favorite.setAttribute("aria-pressed", String(entry.favorite));
+    actions.append(favorite);
+    if (entry.has_recording) {
+      actions.append(iconButton("refresh", "Transcribe recording again", "retranscribe", { id: entry.id }));
+      summary.append(recordingControls(entry));
+    }
+    actions.append(iconButton("trash", "Delete dictation", "delete_entry", { id: entry.id }));
+  }
   row.append(icon("text", "row-leading"), summary, actions);
   return row;
 }
 
-function renderHistory(rows, query) {
-  const list = $("history-list");
-  $("history-count").textContent = `${rows.length} ${rows.length === 1 ? "dictation" : "dictations"}${query.trim() ? " found" : " saved on this PC"}`;
-  list.replaceChildren(...rows.map(entryRow));
-  if (!rows.length) {
-    list.append(query.trim()
-      ? empty("search", "No matching dictations", "Try a different search or clear the search field.")
-      : empty("history", "No saved dictations yet", "Your transcripts will appear here when Save dictation history is on."));
+function recordingControls(entry) {
+  const controls = el("div", "recording-controls");
+  const button = iconButton("play", "Play recording", "play_recording", { id: entry.id });
+  const progress = el("input");
+  progress.type = "range";
+  progress.min = 0;
+  progress.max = entry.audio_ms;
+  progress.step = 1;
+  progress.value = 0;
+  progress.dataset.recording = entry.id;
+  progress.setAttribute("aria-label", "Recording position");
+  progress.addEventListener("change", () => send("seek_recording", { id: entry.id, elapsed_ms: Number(progress.value) }));
+  controls.append(button, progress, el("span", "helper", `${Math.floor(entry.audio_ms / 60000)}:${String(Math.floor(entry.audio_ms / 1000) % 60).padStart(2, "0")}`));
+  if (playback?.id === entry.id) updatePlaybackControls(controls, playback);
+  return controls;
+}
+
+function updatePlaybackControls(controls, { playing, elapsed_ms }) {
+  const button = controls.querySelector("button");
+  if (button.dataset.playing !== String(playing)) {
+    button.dataset.playing = String(playing);
+    const label = playing ? "Stop playback" : "Play recording";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    drawIcon(button.firstChild, playing ? "stop" : "play");
   }
+  const progress = controls.querySelector("input");
+  if (document.activeElement !== progress || !playing) progress.value = elapsed_ms;
+}
+
+function renderHistory(rows, query) {
+  historyRows = rows;
+  historyQuery = query;
+  const favorites = $("history-favorites").getAttribute("aria-pressed") === "true";
+  const filtered = favorites ? rows.filter((entry) => entry.favorite) : rows;
+  const list = $("history-list");
+  $("history-count").textContent = `${filtered.length} ${filtered.length === 1 ? "dictation" : "dictations"}`;
+  const focused = list.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+  list.replaceChildren();
+  let heading;
+  let groups;
+  for (const entry of filtered) {
+    const date = new Date(entry.created_at);
+    const next = Number.isNaN(date.getTime()) ? "Saved dictations" : historyDate.format(date);
+    if (next !== heading) {
+      heading = next;
+      groups = el("div", "list");
+      list.append(el("h2", "history-date", heading), groups);
+    }
+    groups.append(entryRow(entry, true));
+  }
+  if (!filtered.length) {
+    const message = query.trim() ? ["search", "No matching dictations", "Try a different search or clear the search field."]
+      : favorites ? ["star", "No favorites yet", "Star a dictation to keep it here."]
+      : ["history", "No saved dictations yet", "Record a dictation with history on or transcribe a WAV file."];
+    const panel = el("div", "list");
+    panel.append(empty(...message));
+    list.append(panel);
+  }
+  if (focused) [...list.querySelectorAll("button")].find((button) => button.dataset.action === focused.action && button.dataset.id === focused.id)?.focus({ preventScroll: true });
 }
 
 function renderDictionary() {
@@ -208,57 +283,150 @@ function renderSnippets() {
 }
 
 function renderStyles() {
-  $("style-explanation").textContent = state.settings.provider === "codex"
-    ? "Codex CLI uses Verbatim. To use other styles, set up an OpenAI-compatible endpoint with a cleanup model."
-    : state.can_clean_up
-      ? "The other styles send your transcript to your endpoint for cleanup. If that fails, Hanasu keeps the original text."
-      : "Add a cleanup model in Settings to use styles other than Verbatim.";
-  const group = $("style-list");
-  if (!group.children.length) {
-    for (const style of styles) {
-      const item = el("button", "style-option");
-      item.type = "button";
-      item.dataset.action = "set_style";
-      item.dataset.style = style.key;
-      const text = el("span");
-      text.append(el("strong", "", style.name), el("small", "", style.description));
-      item.append(icon(style.icon, "row-leading"), text, icon("circle", "style-indicator"));
-      group.append(item);
-    }
+  const settings = state.settings;
+  const endpoint = settings.cleanup_endpoint;
+  const canReuse = settings.provider === "custom" && Boolean(settings.custom_endpoint);
+  $("reuse-cleanup-row").hidden = !canReuse;
+  if (!cleanupDirty) {
+    $("reuse-cleanup").checked = canReuse && !endpoint && Boolean(settings.custom_endpoint.cleanup_model);
+    $("cleanup-url").value = endpoint?.base_url || "";
+    $("cleanup-model").value = endpoint?.model || (canReuse ? settings.custom_endpoint.cleanup_model || "" : "");
   }
-  for (const item of group.children) {
-    const selected = item.dataset.style === state.style;
-    item.disabled = !state.can_clean_up && item.dataset.style !== "verbatim";
-    item.setAttribute("aria-pressed", selected);
-    drawIcon(item.querySelector(".style-indicator"), selected ? "check" : "circle");
+  const reuse = canReuse && $("reuse-cleanup").checked;
+  $("cleanup-url-fields").hidden = reuse;
+  $("cleanup-url").disabled = reuse || cleanupPending;
+  $("cleanup-key").disabled = reuse || cleanupPending;
+  $("cleanup-model").disabled = cleanupPending;
+  $("reuse-cleanup").disabled = cleanupPending;
+  $("save-cleanup").disabled = cleanupPending || phase !== "idle";
+  $("disconnect-cleanup").hidden = !state.can_clean_up;
+  $("disconnect-cleanup").disabled = cleanupPending || phase !== "idle";
+  $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
+  $("cleanup-key").placeholder = $("remove-cleanup-key").hidden ? "" : "Leave blank to keep your saved key";
+  if (!cleanupShortcutDirty) {
+    $("cleanup-shortcut").value = settings.cleanup_shortcut;
+    $("cleanup-regular").checked = settings.clean_regular_dictation;
   }
+  $("cleanup-shortcut").disabled = Boolean(state.shortcut_limit);
+  $("cleanup-shortcut-hint").textContent = state.shortcut_limit || (settings.cleanup_shortcut && !state.cleanup_shortcut_available
+    ? "This shortcut is unavailable. Choose another shortcut."
+    : "Record a dictation and always apply the selected cleanup prompt.");
+  $("style-explanation").textContent = state.can_clean_up
+    ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
+    : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
+  const selected = $("selected-prompt");
+  const presets = Object.entries(promptNames).filter(([key]) => key !== "custom");
+  selected.replaceChildren(...presets.map(([key, label]) => new Option(label, key)),
+    ...settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`)));
+  selected.value = settings.cleanup_prompt != null ? `custom:${settings.cleanup_prompt}` : state.style;
+  if (!selected.value) selected.value = "verbatim";
+  selected.disabled = phase !== "idle";
+  $("copy-prompt-row").hidden = state.style !== "improve" || editingPrompt;
+  if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
+}
+
+function showPrompt(prompt, editing = false) {
+  promptId = prompt?.id ?? null;
+  editingPrompt = editing;
+  $("prompt-form").hidden = !prompt && !editing;
+  $("prompt-label").value = prompt?.label || "";
+  $("prompt-instructions").value = prompt?.instructions || "";
+  $("delete-prompt").hidden = promptId === null;
+  $("cancel-prompt").hidden = !editing;
+}
+
+function populateDevices(select, items, selected) {
+  select.replaceChildren(new Option("System default", ""), ...items.map(({ name, id }) => new Option(name, id)));
+  if (selected && ![...select.options].some((option) => option.value === selected)) {
+    select.add(new Option("Previously selected device (unavailable)", selected));
+  }
+  select.value = selected;
+}
+
+function renderChannels(selected = $("input-channel").value) {
+  const { microphones, default_channels } = state.audio_devices;
+  const id = $("microphone").value;
+  const count = id ? microphones.find((device) => device.id === id)?.channels || 0 : default_channels;
+  const select = $("input-channel");
+  select.replaceChildren(new Option("Average all channels", ""), ...Array.from({ length: count }, (_, index) => new Option(`Channel ${index + 1}`, index + 1)));
+  if (selected && Number(selected) <= count) select.value = selected;
+  select.disabled = count < 2;
+}
+
+function selectedLanguages() {
+  return [...$("language-options").querySelectorAll("input:checked")].map((input) => input.value);
+}
+
+function syncSettingsControls() {
+  $("behavior-hint").textContent = shortcutText[$("shortcut-behavior").value][2];
+  const languages = selectedLanguages();
+  $("selected-languages").textContent = languages.length
+    ? state.languages.filter(([code]) => languages.includes(code)).map(([, name]) => name).join(", ")
+    : "Automatic detection";
+  $("language-options").querySelectorAll("input").forEach((input) => { input.disabled = !input.checked && languages.length >= 5; });
+  $("start-hidden").disabled = !state.can_show_tray || !$("show-tray").checked;
+  $("overlay-position").disabled = !state.can_float || !$("show-overlay").checked;
+  $("paste-shortcut").disabled = Boolean(state.shortcut_limit) || !$("auto-paste").checked;
+  $("feedback-volume").disabled = !$("audio-feedback").checked;
+  $("output-device").disabled = !$("audio-feedback").checked;
+  $("preview-sound").disabled = !$("audio-feedback").checked || phase !== "idle";
+  $("volume-label").textContent = `${$("feedback-volume").value}%`;
+  $("save-settings").disabled = phase !== "idle";
 }
 
 function renderSettings() {
   const settings = state.settings;
-  const select = $("microphone");
-  const selected = settingsDirty ? select.value : settings.microphone || "";
-  select.replaceChildren(new Option("System default", ""));
-  state.microphones.forEach(({ name, id }) => select.add(new Option(name, id)));
-  if (selected && ![...select.options].some((option) => option.value === selected)) {
-    select.add(new Option("Previously selected microphone (unavailable)", selected));
-  }
-  select.value = selected;
+  const { dictation, advanced } = settings;
+  const { microphones, outputs } = state.audio_devices;
+  populateDevices($("microphone"), microphones, settingsDirty ? $("microphone").value : settings.microphone || "");
+  populateDevices($("output-device"), outputs, settingsDirty ? $("output-device").value : dictation.output_device || "");
+  renderChannels(settingsDirty ? $("input-channel").value : String(dictation.channel || ""));
   $("shortcut").placeholder = state.default_shortcut;
   $("shortcut").disabled = Boolean(state.shortcut_limit);
+  $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
+  $("cancel-shortcut").disabled = Boolean(state.shortcut_limit);
+  $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Active only while recording. Leave blank to disable.";
   $("shortcut-help").textContent = state.shortcut_limit || `Use a modifier and a key, for example ${state.default_shortcut}.`;
   $("auto-paste").disabled = Boolean(state.shortcut_limit);
+  $("show-tray").disabled = !state.can_show_tray;
+  $("tray-hint").textContent = state.can_show_tray ? "Closing the window leaves Hanasu running when the tray icon is visible." : "A system tray isn’t available in this session.";
   $("show-overlay").disabled = !state.can_float;
   $("overlay-hint").textContent = state.can_float
     ? "Display listening and processing status without taking focus."
     : "Recording status appears on Home in this desktop session.";
+  const options = $("language-options");
+  if (!options.children.length) {
+    for (const [code, name] of state.languages) {
+      const label = el("label");
+      const input = el("input");
+      input.type = "checkbox";
+      input.value = code;
+      label.append(input, el("span", "", name));
+      options.append(label);
+    }
+  }
   if (!settingsDirty) {
     $("shortcut").value = settings.shortcut;
+    $("shortcut-behavior").value = dictation.behavior;
+    $("cancel-shortcut").value = dictation.cancel_shortcut;
+    options.querySelectorAll("input").forEach((input) => { input.checked = dictation.languages.includes(input.value); });
+    $("audio-feedback").checked = dictation.audio_feedback;
+    $("mute-while-recording").checked = dictation.mute_while_recording;
+    $("feedback-volume").value = dictation.feedback_volume;
     $("auto-paste").checked = settings.auto_paste;
     $("save-history").checked = settings.save_history;
+    $("save-recordings").checked = settings.save_recordings;
     $("show-overlay").checked = settings.show_overlay;
     $("start-hidden").checked = settings.start_hidden;
+    $("launch-at-login").checked = advanced.launch_at_login;
+    $("show-tray").checked = advanced.show_tray;
+    $("overlay-position").value = advanced.overlay_at_top ? "top" : "bottom";
+    $("paste-shortcut").value = advanced.paste_shortcut;
+    $("trailing-space").checked = advanced.trailing_space;
+    $("history-limit").value = advanced.history_limit;
+    $("recording-days").value = advanced.recording_days ?? "";
   }
+  syncSettingsControls();
 }
 
 function providerStatus() {
@@ -283,10 +451,7 @@ function renderCodexSetup() {
   $("codex-ready").hidden = !codex || setup;
   document.querySelector(".metrics").hidden = setup && state.history.length === 0;
   $("recent-dictations").hidden = setup && state.history.length === 0;
-  $("home-title").textContent = setup ? "Welcome to Hanasu." : "Welcome back.";
-  $("home-description").textContent = setup
-    ? "Connect Codex CLI to dictate with your existing ChatGPT subscription."
-    : "Record a dictation and find your recent words here.";
+  $("home-title").textContent = setup ? "Set up dictation" : "Home";
   if (!setup) {
     if (currentView === "home" && (actionWasFocused || focusAfterCodexSetup)) $("try-button").focus({ preventScroll: true });
     focusAfterCodexSetup = false;
@@ -334,6 +499,28 @@ function showProviderMessage(text = "", failed = false) {
   message.dataset.failed = String(failed);
 }
 
+function showCleanupMessage(text = "", failed = false) {
+  const message = $("cleanup-message");
+  message.hidden = !text;
+  message.textContent = text;
+  message.dataset.failed = String(failed);
+}
+
+function submitCleanup(disconnect = false) {
+  if (!state || cleanupPending || phase !== "idle") return;
+  const reuse = !disconnect && !$("reuse-cleanup-row").hidden && $("reuse-cleanup").checked;
+  cleanupPending = true;
+  showCleanupMessage();
+  send("save_cleanup", {
+    base_url: reuse || disconnect ? "" : $("cleanup-url").value,
+    model: disconnect ? "" : $("cleanup-model").value,
+    key: reuse || disconnect ? "" : $("cleanup-key").value,
+    use_transcription_endpoint: reuse,
+  });
+  $("cleanup-key").value = "";
+  renderStyles();
+}
+
 function renderProvider() {
   const settings = state.settings;
   const endpoint = settings.custom_endpoint;
@@ -341,7 +528,6 @@ function renderProvider() {
     $("provider").value = settings.provider;
     $("endpoint-url").value = endpoint?.url || "";
     $("transcription-model").value = endpoint?.model || "gpt-4o-transcribe";
-    $("cleanup-model").value = endpoint?.cleanup_model || "";
     $("codex-path").value = settings.codex_path || "";
   }
   const codex = $("provider").value === "codex";
@@ -352,29 +538,62 @@ function renderProvider() {
   $("provider").disabled = providerPending || checking;
   $("custom-fields").hidden = codex;
   $("codex-fields").hidden = !codex;
-  for (const id of ["endpoint-url", "transcription-model", "cleanup-model", "endpoint-key"]) {
+  for (const id of ["endpoint-url", "transcription-model", "endpoint-key"]) {
     $(id).disabled = codex || providerPending;
   }
   $("codex-path").disabled = !codex || providerPending || checking;
   $("save-provider").disabled = providerPending || checking || busy;
   $("remove-key").hidden = !sameEndpoint || (!state.has_key && !state.custom_key_error);
   $("remove-key").disabled = providerPending || busy;
-  $("check-codex").hidden = !codex || settings.provider !== "codex";
+  const savedCodex = codex && settings.provider === "codex";
+  const step = codexSetup[state.codex.status];
+  const codexButton = $("provider-codex-action");
+  const useGuide = state.codex.status === "missing" && !state.can_install_codex;
+  const showAction = savedCodex && step.action && step.action !== "check_codex";
+  codexButton.hidden = !showAction;
+  codexButton.disabled = providerDirty || providerPending || busy;
+  codexButton.dataset.action = useGuide ? "open_codex_install_guide" : step.action || "";
+  codexButton.textContent = useGuide ? "Open install guide" : step.button || "";
+  $("provider-install-guide").hidden = !savedCodex || state.codex.status !== "missing" || useGuide;
+  $("check-codex").hidden = !savedCodex || ["signing_in", "installing"].includes(state.codex.status);
   $("check-codex").disabled = providerDirty || codexBusy || providerPending || busy;
-  $("open-codex-setup").hidden = !codex || settings.provider !== "codex" || state.codex.status === "signed_in";
   $("key-hint").textContent = sameEndpoint && state.has_key
     ? `A key is saved in ${state.key_store}. Leave this blank to keep it.`
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
 
   const status = providerStatus();
-  $("connection-provider").textContent = settings.provider === "codex" ? "Codex CLI" : "OpenAI-compatible";
+  $("connection-provider").textContent = settings.provider === "codex" ? "Codex CLI" : "Custom endpoint";
   $("connection-status").textContent = status.label;
   document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Unsaved changes" : status.label;
   if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
+  if (tag.getAttribute("aria-label") !== label) tag.setAttribute("aria-label", label);
   $("provider-check").hidden = !codex || !status.ready || providerDirty || providerPending;
   tag.dataset.ready = String(!providerDirty && Boolean(status.ready));
+}
+
+function renderAbout() {
+  const { theme, show_whats_new } = state.settings;
+  if (theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  $("app-version").textContent = `v${state.version}`;
+  $("app-theme").value = theme;
+  $("app-theme").disabled = false;
+  $("show-whats-new").checked = show_whats_new;
+  $("show-whats-new").disabled = false;
+  $("app-data-path").value = state.data_dir;
+  $("app-log-path").value = state.log_dir;
+  if (!updateShown && state.update_from !== null && !document.hidden) {
+    updateShown = true;
+    $("update-title").textContent = `What’s new in Hanasu ${state.version}`;
+    $("update-description").textContent = state.update_from
+      ? `Updated from ${state.update_from} to ${state.version}.`
+      : `You’re now running Hanasu ${state.version}.`;
+    $("update-items").replaceChildren(...state.release_notes.map((text) => el("li", "", text)));
+    $("update-items").hidden = !state.release_notes.length;
+    $("update-dialog").showModal();
+  }
 }
 
 function renderState(next) {
@@ -382,26 +601,29 @@ function renderState(next) {
   $("library-error").hidden = !state.library_error;
   $("library-error").textContent = state.library_error || "";
   $("platform-label").textContent = `Hanasu for ${state.platform}`;
-  $("tray-status").hidden = !state.has_tray;
-  $("quit-actions").hidden = state.platform === "Windows";
   $("hero-shortcut").hidden = !state.shortcut_available;
   $("hero-manual").hidden = state.shortcut_available;
-  $("hero-manual").textContent = state.shortcut_limit || "Record from Home or choose an available shortcut in Settings.";
-  $("hero-title").textContent = state.shortcut_available ? "Speak. Let Hanasu type." : "Speak. Copy your words.";
+  $("hero-manual").textContent = state.shortcut_limit ? "Record here and paste the transcript from your clipboard." : "Record here or choose an available shortcut in Settings.";
   $("shortcut-link").textContent = state.shortcut_limit ? "Open settings" : "Change shortcut";
   $("hotkey-label").textContent = state.settings.shortcut.replaceAll("+", " + ");
+  const [prefix, suffix] = shortcutText[state.settings.dictation.behavior];
+  $("shortcut-prefix").textContent = prefix;
+  $("shortcut-suffix").textContent = suffix;
   $("words").textContent = prettyNumber.format(state.metrics.words);
   $("speed").textContent = state.metrics.words_per_minute ? prettyNumber.format(state.metrics.words_per_minute) : "—";
   const minutes = state.metrics.saved_minutes;
   $("saved").textContent = minutes >= 60 ? `${(minutes / 60).toFixed(1)} hr` : minutes > 0 && minutes < 1 ? "<1 min" : `${Math.floor(minutes)} min`;
   const recent = $("recent-list");
-  recent.replaceChildren(...state.history.slice(0, 3).map(entryRow));
+  recent.replaceChildren(...state.history.slice(0, 3).map((entry) => entryRow(entry)));
   if (!state.history.length) {
     recent.append(state.settings.save_history
       ? empty("wave", "Your dictations will appear here", "Try the microphone above, or use your shortcut in another app.")
       : empty("history", "History is turned off", "You can turn it back on in Settings."));
   }
   $("clear-history").disabled = !state.history.length;
+  $("history-description").textContent = state.settings.save_history && state.settings.save_recordings
+    ? "Review transcripts and play recordings saved on this device."
+    : "Review and copy your saved transcripts. You can keep new recordings in Settings → Advanced.";
   const query = $("history-search").value;
   if (query.trim()) send("search_history", { query });
   else renderHistory(state.history, "");
@@ -410,6 +632,7 @@ function renderState(next) {
   renderStyles();
   renderSettings();
   renderProvider();
+  renderAbout();
   if (!providerDirty && !providerPending) {
     const error = providerStatus().error;
     showProviderMessage(error, Boolean(error));
@@ -421,27 +644,36 @@ function renderState(next) {
 function updateRecordButton() {
   const button = $("try-button");
   const checking = state?.settings.provider === "codex" && state.codex.status === "checking";
-  button.disabled = !state || phase === "processing" || phase === "opening" || (phase === "idle" && checking);
+  button.disabled = !state || phase === "processing" || phase === "opening" || (phase === "recording" && !canStopRecording) || (phase === "idle" && checking);
   const labels = { idle: "Try dictation", opening: "Opening microphone…", recording: "Stop recording", processing: "Transcribing…" };
   $("try-label").textContent = phase === "idle" && state && !providerStatus().ready
     ? checking ? "Checking Codex…" : "Set up dictation"
     : labels[phase];
   drawIcon(button.querySelector("[data-icon]"), phase === "recording" ? "stop" : "mic");
   document.querySelector(".hero").dataset.phase = phase;
+  $("cancel-recording").hidden = phase !== "recording" && phase !== "opening";
+  document.querySelector('[data-action="transcribe_file"]').disabled = !state || phase !== "idle";
 }
 
-function updatePhase({ state: nextPhase, text }) {
+function updatePhase({ state: nextPhase, text, can_stop = true }) {
   phase = nextPhase;
-  if (state) renderProvider();
+  canStopRecording = can_stop;
+  if (state) {
+    renderProvider();
+    renderStyles();
+    syncSettingsControls();
+  }
   updateRecordButton();
   const message = $("record-message");
   message.hidden = !text;
   message.textContent = text;
   clearTimeout(recordMessageTimer);
   if (phase === "idle") {
-    if (text) showToast(text, !/^(Copied|Pasted|No text)/.test(text));
+    if (text) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
     recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
+  $("history-status").hidden = phase === "idle" || !text;
+  $("history-status").textContent = text;
 }
 
 function showEntry(entry) {
@@ -462,30 +694,40 @@ function askConfirmation(title, description, buttonLabel, action) {
 }
 
 function handleAction(button) {
-  const { action, id, word, trigger, style } = button.dataset;
+  const { action, id, word, trigger } = button.dataset;
   switch (action) {
     case "record":
       if (phase === "idle" && !providerStatus().ready) {
-        showView("settings");
+        showView("setup");
         $("provider").focus();
       }
       else send("toggle_recording");
       break;
     case "read_entry": send("read_entry", { id: Number(id) }); break;
     case "copy": send("copy", { id: Number(id) }); break;
+    case "history_favorites":
+      button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+      renderHistory(historyRows, historyQuery);
+      break;
+    case "favorite_entry":
+    case "play_recording":
+    case "retranscribe": send(action, { id: Number(id) }); break;
+    case "delete_entry":
+      askConfirmation("Delete this dictation?", "Its transcript and any saved recording will be removed from this device.", "Delete dictation", () => send(action, { id: Number(id) }));
+      break;
     case "close_entry": $("entry-dialog").close(); break;
     case "copy_open_entry": if (currentEntry) send("copy", { id: currentEntry.id }); break;
     case "delete_open_entry": {
       if (!currentEntry) break;
       const entryId = currentEntry.id;
-      askConfirmation("Delete this dictation?", "The text will be removed from this device’s history.", "Delete dictation", () => {
+      askConfirmation("Delete this dictation?", "Its transcript and any saved recording will be removed from this device.", "Delete dictation", () => {
         send("delete_entry", { id: entryId });
         $("entry-dialog").close();
       });
       break;
     }
     case "clear_history":
-      askConfirmation("Clear dictation history?", "All saved transcripts and the stats based on them will be removed from this device.", "Clear history", () => send("clear_history"));
+      askConfirmation("Clear dictation history?", "All transcripts, favorites, and saved recordings will be removed from this device.", "Clear history", () => send("clear_history"));
       break;
     case "remove_key": {
       const endpoint = state.settings.custom_endpoint.url;
@@ -509,12 +751,44 @@ function handleAction(button) {
       askConfirmation("Delete this snippet?", `Hanasu will stop expanding “${trigger}.”`, "Delete snippet", () => send("delete_snippet", { trigger }));
       break;
     case "cancel_snippet": resetSnippetForm(); break;
-    case "set_style": send("set_style", { style }); break;
+    case "new_prompt":
+    case "duplicate_prompt":
+      showPrompt(action === "duplicate_prompt" ? { label: "Improve Transcriptions (copy)", instructions: state.improve_prompt } : null, true);
+      renderStyles();
+      $("prompt-label").focus();
+      break;
+    case "cancel_prompt":
+      editingPrompt = false;
+      renderStyles();
+      $("selected-prompt").focus();
+      break;
+    case "delete_prompt": {
+      const selectedId = promptId;
+      askConfirmation("Delete this prompt?", "The saved instructions will be removed.", "Delete prompt", () => send(action, { id: selectedId }));
+      break;
+    }
+    case "remove_cleanup_key":
+      askConfirmation("Remove the saved cleanup API key?", "Hanasu will stop using this key for the cleanup endpoint.", "Remove key", () => send(action));
+      break;
+    case "disconnect_cleanup":
+      askConfirmation("Disconnect the cleanup endpoint?", "Your prompts will stay saved. Dictation will use the original transcript.", "Disconnect", () => submitCleanup(true));
+      break;
+    case "dismiss_update": $("update-dialog").close(); break;
+    case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
     case "check_codex":
     case "install_codex":
     case "open_codex_install_guide":
     case "sign_in_codex":
+    case "open_source":
+    case "open_releases":
+    case "open_license":
+    case "open_issues":
+    case "open_app_data":
+    case "open_logs":
+    case "open_recordings":
+    case "transcribe_file":
+    case "cancel_recording":
     case "quit":
     case "cancel_codex_setup": send(action); break;
   }
@@ -556,16 +830,43 @@ $("snippet-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("save_snippet", { previous: editingSnippet, snippet: { trigger: $("snippet-trigger").value, expansion: $("snippet-text").value } });
 });
-$("settings-form").addEventListener("input", () => { settingsDirty = true; });
+$("settings-form").addEventListener("input", (event) => {
+  if (!state) return;
+  settingsDirty = true;
+  if (event.target.id === "microphone") renderChannels("");
+  if (event.target.id === "show-tray" && !event.target.checked) $("start-hidden").checked = false;
+  syncSettingsControls();
+});
 $("settings-form").addEventListener("submit", (event) => {
   event.preventDefault();
+  if (!state || phase !== "idle") return;
   send("save_settings", {
     shortcut: $("shortcut").value,
     microphone: $("microphone").value || null,
     auto_paste: $("auto-paste").checked,
     save_history: $("save-history").checked,
+    save_recordings: $("save-recordings").checked,
     show_overlay: $("show-overlay").checked,
-    start_hidden: $("start-hidden").checked,
+    start_hidden: !$("start-hidden").disabled && $("start-hidden").checked,
+    dictation: {
+      behavior: $("shortcut-behavior").value,
+      cancel_shortcut: $("cancel-shortcut").value,
+      languages: selectedLanguages(),
+      channel: Number($("input-channel").value) || null,
+      mute_while_recording: $("mute-while-recording").checked,
+      audio_feedback: $("audio-feedback").checked,
+      output_device: $("output-device").value || null,
+      feedback_volume: Number($("feedback-volume").value),
+    },
+    advanced: {
+      launch_at_login: $("launch-at-login").checked,
+      show_tray: $("show-tray").checked,
+      overlay_at_top: $("overlay-position").value === "top",
+      paste_shortcut: $("paste-shortcut").value,
+      trailing_space: $("trailing-space").checked,
+      history_limit: Number($("history-limit").value),
+      recording_days: Number($("recording-days").value) || null,
+    },
   });
 });
 $("provider-form").addEventListener("input", (event) => {
@@ -581,13 +882,50 @@ $("provider-form").addEventListener("submit", (event) => {
   const provider = $("provider").value;
   const update = provider === "codex"
     ? { provider, path: $("codex-path").value }
-    : { provider, url: $("endpoint-url").value, model: $("transcription-model").value, cleanup_model: $("cleanup-model").value };
+    : { provider, url: $("endpoint-url").value, model: $("transcription-model").value };
   providerPending = true;
   showProviderMessage();
   send("save_provider", { update, key: provider === "custom" ? $("endpoint-key").value : "" });
   $("endpoint-key").value = "";
   renderProvider();
 });
+$("cleanup-form").addEventListener("input", (event) => {
+  if (!state) return;
+  cleanupDirty = true;
+  if (event.target.id === "reuse-cleanup") $("cleanup-key").value = "";
+  showCleanupMessage();
+  renderStyles();
+});
+$("cleanup-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitCleanup();
+});
+$("cleanup-shortcut-form").addEventListener("input", () => { cleanupShortcutDirty = true; });
+$("cleanup-shortcut-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!state || phase !== "idle") return;
+  send("save_cleanup_shortcut", { shortcut: $("cleanup-shortcut").value, apply_to_regular: $("cleanup-regular").checked });
+});
+$("selected-prompt").addEventListener("change", () => {
+  const [style, id] = $("selected-prompt").value.split(":");
+  send("select_prompt", { style, custom_id: id ? Number(id) : null });
+});
+$("prompt-form").addEventListener("input", () => {
+  editingPrompt = true;
+  $("cancel-prompt").hidden = false;
+});
+$("prompt-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!state || phase !== "idle") return;
+  send("save_prompt", { id: promptId, label: $("prompt-label").value, instructions: $("prompt-instructions").value });
+});
+for (const id of ["app-theme", "show-whats-new"]) {
+  $(id).addEventListener("change", () => {
+    send("save_appearance", { theme: $("app-theme").value, show_whats_new: $("show-whats-new").checked });
+  });
+}
+document.addEventListener("visibilitychange", () => { if (state && !document.hidden) renderAbout(); });
+$("update-dialog").addEventListener("close", () => send("dismiss_update"));
 $("confirm-dialog").addEventListener("close", () => {
   if ($("confirm-dialog").returnValue === "confirm") confirmAction?.();
   confirmAction = null;
@@ -602,22 +940,34 @@ window.hanasuReceive = ({ type, data }) => {
     case "history_results":
       if (data.query === $("history-search").value) renderHistory(data.rows, data.query);
       break;
+    case "playback":
+      playback = data.playing ? data : null;
+      document.querySelectorAll(`.recording-controls:has(input[data-recording="${data.id}"])`).forEach((controls) => updatePlaybackControls(controls, data));
+      break;
     case "provider_saved": {
       providerPending = false;
       if (!data.error) providerDirty = false;
       renderProvider();
       const error = data.error || providerStatus().error;
       showProviderMessage(error, Boolean(error));
-      if (!data.error) {
-        if (currentView === "settings" && state.settings.provider === "codex" && !providerStatus().ready) showView("home");
-        showToast("Transcription settings saved.");
-      }
+      if (!data.error) showToast("Transcription settings saved.");
       break;
     }
+    case "cleanup_saved":
+      cleanupPending = false;
+      if (!data.error) cleanupDirty = false;
+      renderStyles();
+      showCleanupMessage(data.error || "Cleanup settings saved.", Boolean(data.error));
+      break;
     case "notice":
       if (data.text === "Settings saved.") { settingsDirty = false; renderSettings(); }
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
       if (data.text === "Snippet saved.") resetSnippetForm();
+      if (data.text === "Post-processing shortcut saved.") { cleanupShortcutDirty = false; renderStyles(); }
+      if (["Prompt saved.", "Prompt deleted.", "Post-processing prompt selected."].includes(data.text)) {
+        editingPrompt = false;
+        renderStyles();
+      }
       showToast(data.text, data.failed);
       break;
   }

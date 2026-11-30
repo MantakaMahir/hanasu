@@ -44,7 +44,7 @@ Maintainer: MantakaMahir <MantakaMahir@users.noreply.github.com>
 Homepage: https://github.com/MantakaMahir/hanasu-dictation
 Conflicts: flow-dictation
 Replaces: flow-dictation
-Depends: $deps, libayatana-appindicator3-1, ca-certificates, curl, xdg-utils
+Depends: $deps, libayatana-appindicator3-1, ca-certificates, curl, xdg-utils, pulseaudio-utils
 Recommends: gnome-keyring, glib-networking
 Description: Hanasu desktop dictation
  Record with a hold-to-talk shortcut on X11 or from the dashboard on Wayland.

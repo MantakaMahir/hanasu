@@ -1,6 +1,7 @@
 #[path = "delivery_linux.rs"]
 mod native;
 
+use crate::settings::PasteShortcut;
 use native::Clipboard;
 use std::time::{Duration, Instant};
 
@@ -16,14 +17,20 @@ pub struct PendingDelivery {
     text: String,
     target: Option<Target>,
     written: Option<(Clipboard, Instant)>,
+    shortcut: PasteShortcut,
 }
 
 impl PendingDelivery {
     pub fn new(text: String, target: Option<Target>) -> Self {
+        Self::with_shortcut(text, target, PasteShortcut::default())
+    }
+
+    pub fn with_shortcut(text: String, target: Option<Target>, shortcut: PasteShortcut) -> Self {
         Self {
             text,
             target,
             written: None,
+            shortcut,
         }
     }
 
@@ -53,7 +60,7 @@ impl PendingDelivery {
         if !target.keys_released() {
             return (age >= Duration::from_millis(600)).then_some(Delivery::Copied);
         }
-        Some(if target.is_current() && target.paste() {
+        Some(if target.is_current() && target.paste(self.shortcut) {
             Delivery::Pasted
         } else {
             Delivery::Copied

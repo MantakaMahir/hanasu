@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Hanasu — Desktop Dictation</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Hanasu</title>
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
 </head>
@@ -19,10 +19,12 @@
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="snippets"><span data-icon="scissors"></span><span>Snippets</span></button>
         <button class="nav-link" data-view="styles"><span data-icon="pen"></span><span>Styles</span></button>
-        <button class="nav-link settings-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
+        <button class="nav-link settings-link" data-view="setup"><span data-icon="terminal"></span><span>Setup</span></button>
+        <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
+        <button class="nav-link" data-view="about"><span data-icon="info"></span><span>About</span></button>
       </nav>
       <footer class="sidebar-footer">
-        <button class="connection" data-go="settings" aria-label="Transcription settings">
+        <button class="connection" data-go="setup" aria-label="Provider setup">
           <span class="connection-light"></span><span><strong id="connection-provider">Transcription</strong><small id="connection-status">Loading…</small></span><span data-icon="chevron"></span>
         </button>
         <p id="platform-label">Hanasu</p>
@@ -31,11 +33,10 @@
 
     <main id="content" class="main" tabindex="-1">
       <div class="workspace">
-        <header class="topline"><span id="breadcrumb">Overview</span><span class="tray-status" id="tray-status" hidden><span class="tiny-dot"></span><span id="tray-label">Runs in your tray</span></span></header>
         <p class="inline-error" id="library-error" hidden></p>
 
         <section id="home" class="view" aria-labelledby="home-title">
-          <header class="page-title"><h1 id="home-title">Welcome back.</h1><p id="home-description">Record a dictation and find your recent words here.</p></header>
+          <header class="page-title"><h1 id="home-title">Home</h1></header>
           <section id="codex-setup" class="panel setup-panel" aria-labelledby="setup-title" hidden>
             <div class="setup-symbol" data-icon="terminal"></div>
             <div class="setup-copy" role="status" aria-atomic="true">
@@ -44,7 +45,7 @@
             </div>
             <div class="setup-actions">
               <button type="button" class="button primary" id="setup-action" hidden><span id="setup-action-icon" data-icon="arrow"></span><span id="setup-action-text"></span></button>
-              <button type="button" class="button outline" id="setup-alternative" data-go="settings">Use an endpoint instead</button>
+              <button type="button" class="button outline" id="setup-alternative" data-go="setup">Use an endpoint instead</button>
             </div>
             <div id="setup-help" class="setup-help" hidden>
               <button type="button" class="text-button" id="setup-guide" data-action="open_codex_install_guide" hidden>Open the Codex install guide</button>
@@ -59,11 +60,12 @@
             </svg>
             <div class="hero-inner">
               <div class="hero-symbol" data-icon="mic"></div>
-              <h2 id="hero-title">Speak. Let Hanasu type.</h2>
+              <h2 id="hero-title">Dictate</h2>
               <p id="codex-ready" class="ready-line" role="status" hidden><span data-icon="check"></span>Codex connected. Ready to dictate.</p>
-              <p id="hero-description"><span id="hero-shortcut">Hold <kbd id="hotkey-label">Ctrl + Shift + F9</kbd> anywhere you type. Release to transcribe.</span><span id="hero-manual" hidden></span></p>
+              <p id="hero-description"><span id="hero-shortcut"><span id="shortcut-prefix">Hold</span> <kbd id="hotkey-label">Ctrl + Shift + F9</kbd><span id="shortcut-suffix"> to record. Release to transcribe.</span></span><span id="hero-manual" hidden></span></p>
               <div class="hero-actions">
                 <button id="try-button" class="button lavender" data-action="record" disabled><span data-icon="mic"></span><span id="try-label">Try dictation</span></button>
+                <button id="cancel-recording" class="hero-link" type="button" data-action="cancel_recording" hidden>Cancel recording</button>
                 <button class="hero-link" data-go="settings"><span id="shortcut-link">Change shortcut</span> <span data-icon="arrow"></span></button>
               </div>
               <p class="hero-message" id="record-message" role="status" hidden></p>
@@ -77,19 +79,25 @@
           </section>
 
           <section id="recent-dictations" class="recent" aria-labelledby="recent-title">
-            <header class="section-heading"><div><h2 id="recent-title">Recent dictations</h2><p>Pick up where you left off.</p></div><button class="button quiet" data-go="history">View history <span data-icon="arrow"></span></button></header>
+            <header class="section-heading"><h2 id="recent-title">Recent dictations</h2><button class="button quiet" data-go="history">View history <span data-icon="arrow"></span></button></header>
             <div id="recent-list" class="list"></div>
           </section>
         </section>
 
         <section id="history" class="view" aria-labelledby="history-title" hidden>
-          <header class="page-title"><h1 id="history-title">History</h1><p>Find, reopen, or copy a transcript. Recordings are not stored.</p></header>
-          <div class="toolbar">
-            <label class="search-field"><span data-icon="search"></span><input type="search" id="history-search" aria-label="Search dictations" placeholder="Search dictations" maxlength="128" autocomplete="off"></label>
+          <header class="page-title"><h1 id="history-title">History</h1><p id="history-description">Review and copy your saved transcripts.</p></header>
+          <div class="history-actions form-actions">
+            <button type="button" class="button primary" data-action="transcribe_file"><span data-icon="plus"></span>Transcribe a WAV file</button>
+            <button type="button" class="button outline" data-action="open_recordings"><span data-icon="folder"></span>Recordings folder</button>
             <button type="button" id="clear-history" class="button outline" data-action="clear_history"><span data-icon="trash"></span>Clear history</button>
           </div>
+          <div class="toolbar history-toolbar">
+            <label class="search-field"><span data-icon="search"></span><input type="search" id="history-search" aria-label="Search dictations" placeholder="Search dictations" maxlength="128" autocomplete="off"></label>
+            <button type="button" id="history-favorites" class="button outline" aria-pressed="false" data-action="history_favorites"><span data-icon="star"></span>Favorites</button>
+          </div>
+          <p id="history-status" class="helper" role="status" hidden></p>
           <p class="helper" id="history-count"></p>
-          <div id="history-list" class="list"></div>
+          <div id="history-list" class="history-list"></div>
         </section>
 
         <section id="dictionary" class="view" aria-labelledby="dictionary-title" hidden>
@@ -114,25 +122,52 @@
         </section>
 
         <section id="styles" class="view" aria-labelledby="styles-title" hidden>
-          <header class="page-title"><h1 id="styles-title">Styles</h1><p>Choose how your words should read when they land.</p></header>
-          <p class="style-note"><span data-icon="info"></span><span id="style-explanation">Writing styles require a cleanup model on an OpenAI-compatible endpoint.</span></p>
-          <div id="style-list" class="style-list" aria-label="Dictation style"></div>
+          <header class="page-title"><h1 id="styles-title">Styles</h1><p>Edit transcripts after speech recognition with a prompt and a cleanup model.</p></header>
+          <form id="cleanup-shortcut-form" class="panel form-panel" aria-labelledby="cleanup-shortcut-title">
+            <h2 id="cleanup-shortcut-title">Post-processing shortcut</h2>
+            <label class="field-label" for="cleanup-shortcut">Shortcut <span class="helper">(optional)</span></label><input id="cleanup-shortcut" maxlength="64" placeholder="e.g. Ctrl+Shift+F10" autocomplete="off" aria-describedby="cleanup-shortcut-hint">
+            <p class="helper" id="cleanup-shortcut-hint">Record a dictation and always apply the selected cleanup prompt.</p>
+            <label class="switch-row"><span><strong>Apply to regular dictation</strong><small>Use the selected prompt with the main shortcut and recordings from Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
+            <div class="form-actions"><button type="submit" class="button primary">Save shortcut preferences</button></div>
+          </form>
+          <form id="cleanup-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="cleanup-title">
+            <h2 id="cleanup-title">Cleanup endpoint</h2>
+            <p id="style-explanation">Cleanup uses an OpenAI-compatible chat model. If cleanup fails, Hanasu keeps the original transcript.</p>
+            <label id="reuse-cleanup-row" class="switch-row" hidden><span><strong>Use my transcription endpoint’s connection</strong><small>Reuse the same API key and send text to its chat completions route.</small></span><input id="reuse-cleanup" type="checkbox" role="switch"></label>
+            <div id="cleanup-url-fields">
+              <label class="field-label" for="cleanup-url">API base URL</label><input id="cleanup-url" type="url" maxlength="2048" placeholder="https://api.openai.com/v1" spellcheck="false">
+              <label class="field-label" for="cleanup-key">Cleanup API key <span class="helper">(if required)</span></label>
+              <div class="field-row"><input id="cleanup-key" type="password" maxlength="512" autocomplete="new-password" spellcheck="false"><button type="button" class="button quiet" data-action="remove_cleanup_key" id="remove-cleanup-key" hidden>Remove saved key</button></div>
+            </div>
+            <label class="field-label" for="cleanup-model">Cleanup model</label><input id="cleanup-model" maxlength="200" placeholder="Model ID from your provider" spellcheck="false">
+            <p class="helper" id="cleanup-message" role="status" hidden></p>
+            <div class="form-actions"><button type="submit" class="button primary" id="save-cleanup">Save cleanup endpoint</button><button type="button" class="button quiet" data-action="disconnect_cleanup" id="disconnect-cleanup" hidden>Disconnect</button></div>
+          </form>
+          <div class="panel form-panel" aria-labelledby="prompt-title">
+            <h2 id="prompt-title">Prompt</h2>
+            <p>Add <code>${output}</code> where the transcript goes. Choose Verbatim to skip cleanup.</p>
+            <label class="field-label" for="selected-prompt">Selected prompt</label>
+            <div class="field-row"><select id="selected-prompt"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <div class="form-actions" id="copy-prompt-row" hidden><button type="button" class="button outline" data-action="duplicate_prompt">Customize a copy</button></div>
+            <form id="prompt-form" hidden>
+              <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
+              <label class="field-label" for="prompt-instructions">Instructions</label><textarea id="prompt-instructions" rows="10" maxlength="10000" spellcheck="false" required></textarea>
+              <div class="form-actions"><button type="submit" class="button primary" id="save-prompt">Save prompt</button><button type="button" class="button quiet" id="delete-prompt" data-action="delete_prompt" hidden>Delete prompt</button><button type="button" class="button quiet" id="cancel-prompt" data-action="cancel_prompt" hidden>Cancel</button></div>
+            </form>
+          </div>
         </section>
 
-        <section id="settings" class="view" aria-labelledby="settings-title" hidden>
-          <header class="page-title"><h1 id="settings-title">Settings</h1><p>Choose your microphone, transcription provider, and dictation controls.</p></header>
+        <section id="setup" class="view" aria-labelledby="setup-page-title" hidden>
+          <header class="page-title"><h1 id="setup-page-title">Setup</h1><p>Connect a transcription provider.</p></header>
           <form id="provider-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="provider-title">
-            <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose where Hanasu sends audio when you finish speaking.</p></div><span class="tag" id="provider-status" role="status"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
+            <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose where Hanasu sends audio when you finish speaking.</p></div><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
             <label class="field-label" for="provider">Transcription provider</label>
             <select id="provider" disabled><option value="codex">Codex CLI · ChatGPT subscription</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div id="custom-fields" class="provider-fields">
               <label class="field-label" for="endpoint-url">Transcription URL</label>
               <input id="endpoint-url" type="url" maxlength="2048" placeholder="https://example.com/v1/audio/transcriptions" aria-describedby="endpoint-hint" spellcheck="false" required>
               <p class="helper detail" id="endpoint-hint">Enter the full URL, including the transcription path. HTTP is allowed for localhost.</p>
-              <div class="model-fields">
-                <div><label class="field-label" for="transcription-model">Transcription model</label><input id="transcription-model" maxlength="200" spellcheck="false" required></div>
-                <div><label class="field-label" for="cleanup-model">Cleanup model <span class="helper">(optional)</span></label><input id="cleanup-model" maxlength="200" placeholder="Leave blank for Verbatim" spellcheck="false"></div>
-              </div>
+              <label class="field-label" for="transcription-model">Transcription model</label><input id="transcription-model" maxlength="200" spellcheck="false" required>
               <label class="field-label" for="endpoint-key">API key</label>
               <div class="field-row"><input id="endpoint-key" type="password" maxlength="512" placeholder="Paste a key if required" autocomplete="new-password" spellcheck="false" aria-describedby="key-hint"><button class="button quiet" id="remove-key" type="button" data-action="remove_key" hidden>Remove saved key</button></div>
               <p class="helper detail" id="key-hint">Saved keys are scoped to the exact transcription URL.</p>
@@ -143,23 +178,85 @@
               <input id="codex-path" maxlength="2048" placeholder="Detect automatically" spellcheck="false">
             </div>
             <p id="provider-message" class="helper detail" role="status" hidden></p>
-            <div class="form-actions"><button id="save-provider" type="submit" class="button primary" disabled>Save provider</button><button id="open-codex-setup" type="button" class="button outline" data-go="home" hidden>Open Codex setup</button><button id="check-codex" type="button" class="button outline" data-action="check_codex" hidden>Check sign-in</button></div>
+            <div class="form-actions"><button id="save-provider" type="submit" class="button primary" disabled>Save provider</button><button id="provider-codex-action" type="button" class="button outline" hidden></button><button id="check-codex" type="button" class="button outline" data-action="check_codex" hidden>Check sign-in</button><button id="provider-install-guide" type="button" class="text-button" data-action="open_codex_install_guide" hidden>Open the Codex install guide</button></div>
           </form>
-          <form id="settings-form" class="panel form-panel">
-            <h2>Dictation controls</h2>
-            <label class="field-label" for="shortcut">Hold-to-talk shortcut</label><input id="shortcut" maxlength="64" autocomplete="off" aria-describedby="shortcut-help" required>
-            <p class="helper" id="shortcut-help"></p>
-            <label class="field-label" for="microphone">Microphone</label>
-            <div class="field-row"><select id="microphone"><option value="">System default</option></select><button class="button quiet" type="button" data-action="refresh_microphones"><span data-icon="refresh"></span>Refresh</button></div>
-            <div class="switches">
-              <label class="switch-row"><span><strong>Paste into the original window</strong><small>Hanasu copies to the clipboard when it can't safely paste.</small></span><input id="auto-paste" type="checkbox" role="switch"></label>
-              <label class="switch-row"><span><strong>Save dictation history</strong><small>Save transcripts on this device. Turning this off leaves existing entries intact.</small></span><input id="save-history" type="checkbox" role="switch"></label>
-              <label class="switch-row"><span><strong>Show the floating indicator</strong><small id="overlay-hint">Display listening and processing status without taking focus.</small></span><input id="show-overlay" type="checkbox" role="switch"></label>
-              <label class="switch-row"><span><strong>Start with the dashboard hidden</strong><small>Open Hanasu again from your app launcher or the tray.</small></span><input id="start-hidden" type="checkbox" role="switch"></label>
+        </section>
+
+        <section id="settings" class="view" aria-labelledby="settings-title" hidden>
+          <header class="page-title"><h1 id="settings-title">Settings</h1></header>
+          <form id="settings-form">
+            <h2 class="group-heading" id="dictation-settings-title">Dictation controls</h2>
+            <div class="panel settings-group" aria-labelledby="dictation-settings-title">
+              <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" maxlength="64" autocomplete="off" aria-describedby="shortcut-help" required></div>
+              <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
+              <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Active only while recording. Leave blank to disable.</p></div><input id="cancel-shortcut" maxlength="64" placeholder="Escape" autocomplete="off" aria-describedby="cancel-shortcut-hint"></div>
             </div>
-            <div class="form-actions"><button type="submit" class="button primary">Save settings</button></div>
+            <h2 class="group-heading" id="languages-title">Languages</h2>
+            <div class="panel settings-group" aria-labelledby="languages-title">
+              <div class="setting-row path-row"><strong id="preferred-label">Preferred languages</strong><p class="helper" id="languages-help">Choose up to five language hints for an OpenAI-compatible endpoint. Codex detects the spoken language automatically.</p><details class="language-picker"><summary id="selected-languages">Automatic detection</summary><div id="language-options" class="language-options" role="group" aria-labelledby="preferred-label"></div></details></div>
+            </div>
+            <h2 class="group-heading" id="sound-title">Sound</h2>
+            <div class="panel settings-group" aria-labelledby="sound-title">
+              <div class="setting-row"><label for="microphone">Microphone</label><div class="inline-controls"><select id="microphone"><option value="">System default</option></select><button class="icon-button" type="button" data-action="refresh_microphones" aria-label="Refresh audio devices" title="Refresh audio devices"><span data-icon="refresh"></span></button></div></div>
+              <div class="setting-row"><label for="input-channel">Input channel</label><select id="input-channel"><option value="">Average all channels</option></select></div>
+              <label class="switch-row setting-row"><span><strong>Mute while recording</strong><small>Mute the default audio output while the microphone is recording.</small></span><input id="mute-while-recording" type="checkbox" role="switch"></label>
+              <label class="switch-row setting-row"><span><strong>Audio feedback</strong><small>Play start and stop sounds. When muting is on, only the stop sound plays.</small></span><input id="audio-feedback" type="checkbox" role="switch"></label>
+              <div class="setting-row"><label for="output-device">Output device</label><select id="output-device"><option value="">System default</option></select></div>
+              <div class="setting-row"><label for="feedback-volume">Feedback volume</label><div class="inline-controls"><span class="volume-value" id="volume-label">100%</span><input id="feedback-volume" type="range" min="0" max="100" value="100"><button type="button" class="icon-button" id="preview-sound" data-action="preview_sound" aria-label="Test feedback sound" title="Test feedback sound"><span data-icon="play"></span></button></div></div>
+            </div>
+            <details class="advanced-settings" id="advanced-settings">
+              <summary>Advanced</summary>
+              <h2 class="group-heading" id="advanced-app-title">App</h2>
+              <div class="panel settings-group" aria-labelledby="advanced-app-title">
+                <label class="switch-row setting-row"><span><strong>Start hidden</strong><small>Open Hanasu from the tray or your app launcher.</small></span><input id="start-hidden" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Launch at login</strong><small>Start Hanasu when you sign in to this computer.</small></span><input id="launch-at-login" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Show tray icon</strong><small id="tray-hint">Closing the window leaves Hanasu in the tray.</small></span><input id="show-tray" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Show the floating indicator</strong><small id="overlay-hint">Display recording and processing without taking focus.</small></span><input id="show-overlay" type="checkbox" role="switch"></label>
+                <div class="setting-row"><label for="overlay-position">Indicator position</label><select id="overlay-position"><option value="bottom">Bottom</option><option value="top">Top</option></select></div>
+              </div>
+              <h2 class="group-heading" id="advanced-output-title">Output</h2>
+              <div class="panel settings-group" aria-labelledby="advanced-output-title">
+                <label class="switch-row setting-row"><span><strong>Paste into the original window</strong><small>Copy to the clipboard if the original window can’t receive the paste.</small></span><input id="auto-paste" type="checkbox" role="switch"></label>
+                <div class="setting-row"><label for="paste-shortcut">Paste shortcut</label><select id="paste-shortcut"><option value="ctrl_v">Ctrl+V</option><option value="ctrl_shift_v">Ctrl+Shift+V</option><option value="shift_insert">Shift+Insert</option></select></div>
+                <label class="switch-row setting-row"><span><strong>Append a trailing space</strong><small>Add a space after dictated text when it’s pasted or copied.</small></span><input id="trailing-space" type="checkbox" role="switch"></label>
+              </div>
+              <h2 class="group-heading" id="advanced-transcription-title">Transcription</h2>
+              <div class="panel settings-group" aria-labelledby="advanced-transcription-title">
+                <div class="setting-row"><div><strong>Custom words</strong><p class="helper">Send hints for names, acronyms, and terms you use often.</p></div><button type="button" class="button outline" data-go="dictionary">Open Dictionary</button></div>
+                <div class="setting-row"><div><strong>Transcript cleanup</strong><p class="helper">Remove fillers and fix punctuation with the Improve Transcriptions prompt.</p></div><button type="button" class="button outline" data-go="styles">Open Styles</button></div>
+              </div>
+              <h2 class="group-heading" id="advanced-history-title">History</h2>
+              <div class="panel settings-group" aria-labelledby="advanced-history-title">
+                <label class="switch-row setting-row"><span><strong>Save dictation history</strong><small>Save new transcripts on this device. Existing entries stay in History.</small></span><input id="save-history" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Save recordings</strong><small>Keep audio locally for playback and re-transcription.</small></span><input id="save-recordings" type="checkbox" role="switch"></label>
+                <div class="setting-row"><div><label for="history-limit">History limit</label><p class="helper">Favorites don’t count toward the limit.</p></div><select id="history-limit"><option>25</option><option>50</option><option>100</option><option>200</option><option>500</option></select></div>
+                <div class="setting-row"><div><label for="recording-days">Recording retention</label><p class="helper">Favorites keep their audio. Expiry leaves the transcript in History.</p></div><select id="recording-days"><option value="">Until the entry is deleted</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
+              </div>
+            </details>
+            <div class="form-actions settings-save"><button type="submit" class="button primary" id="save-settings" disabled>Save settings</button><button type="button" class="button quiet" data-action="quit">Quit Hanasu</button></div>
           </form>
-          <div class="form-actions" id="quit-actions" hidden><button type="button" class="button quiet" data-action="quit">Quit Hanasu</button></div>
+        </section>
+
+        <section id="about" class="view" aria-labelledby="about-title" hidden>
+          <header class="page-title"><h1 id="about-title">About</h1><p><span lang="ja">話す</span> (hanasu) is Japanese for “to speak.”</p></header>
+          <div class="panel settings-group" role="group" aria-label="Application">
+            <div class="setting-row"><strong>Version</strong><span id="app-version" class="version-label" aria-live="polite"></span></div>
+            <div class="setting-row"><strong>Application language</strong><span>English</span></div>
+            <div class="setting-row"><label for="app-theme">Application theme</label><select id="app-theme" disabled><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
+            <label class="switch-row setting-row"><span><strong>Show what’s new</strong><small>Show release notes the first time you open a new version.</small></span><input id="show-whats-new" type="checkbox" role="switch" disabled></label>
+          </div>
+          <h2 class="group-heading">Project</h2>
+          <div class="panel settings-group" role="group" aria-label="Project">
+            <div class="setting-row"><strong>Release notes</strong><button type="button" class="button outline" data-action="open_releases">What’s new <span data-icon="external"></span></button></div>
+            <div class="setting-row"><strong>Source code</strong><button type="button" class="button outline" data-action="open_source">View on GitHub <span data-icon="external"></span></button></div>
+            <div class="setting-row"><strong>License</strong><button type="button" class="button outline" data-action="open_license">MIT License <span data-icon="external"></span></button></div>
+            <div class="setting-row"><strong>Support development</strong><button type="button" class="button outline" data-action="open_issues">Share feedback <span data-icon="external"></span></button></div>
+          </div>
+          <h2 class="group-heading">Local files</h2>
+          <div class="panel settings-group" role="group" aria-label="Local files">
+            <div class="setting-row path-row"><label for="app-data-path">App data directory</label><div class="field-row"><input id="app-data-path" readonly spellcheck="false"><button type="button" class="button outline" data-action="open_app_data" aria-label="Open app data directory"><span data-icon="folder"></span>Open</button></div></div>
+            <div class="setting-row path-row"><label for="app-log-path">Log directory</label><div class="field-row"><input id="app-log-path" readonly spellcheck="false"><button type="button" class="button outline" data-action="open_logs" aria-label="Open log directory"><span data-icon="folder"></span>Open</button></div><p class="helper">Diagnostics contain app events and errors, without transcripts, recordings, or credentials.</p></div>
+          </div>
         </section>
       </div>
     </main>
@@ -173,6 +270,12 @@
   <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
     <h2 id="confirm-title"></h2><p id="confirm-description"></p>
     <form method="dialog" class="dialog-actions"><button class="button quiet" value="cancel" autofocus>Cancel</button><button class="button danger" id="confirm-action" value="confirm">Delete</button></form>
+  </dialog>
+  <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-description">
+    <div class="dialog-top"><h2 id="update-title">What’s new</h2><button type="button" class="icon-button" data-action="dismiss_update" aria-label="Close release notes"><span data-icon="close"></span></button></div>
+    <p id="update-description"></p>
+    <ul id="update-items" class="update-items" hidden></ul>
+    <footer class="dialog-actions"><button type="button" class="button quiet" data-action="open_releases">Read release notes <span data-icon="external"></span></button><button type="button" class="button primary" data-action="dismiss_update" autofocus>Done</button></footer>
   </dialog>
 </body>
 </html>

@@ -4,23 +4,66 @@
 
 The name comes from *hanasu* (話す), Japanese for “to speak.” Hanasu is free to download and [MIT-licensed](LICENSE). You can use a compatible ChatGPT subscription through Codex CLI without a separate transcription API key or bill, or bring your own OpenAI-compatible speech-to-text endpoint.
 
+[Website](https://mantakamahir.github.io/hanasu/) · [Setup and troubleshooting](https://mantakamahir.github.io/hanasu/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu-dictation/releases)
+
 ## Download Hanasu
 
 | Platform | Download | How to run |
 | --- | --- | --- |
-| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.0/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.0/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
-| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.0/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
-| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.0/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
+| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
+| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
+| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
 Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. Both Windows downloads are unsigned preview builds, so Windows may show a SmartScreen warning. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**. Your local dictation data is kept for reinstalling.
 
-Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.0 preview release](https://github.com/MantakaMahir/hanasu-dictation/releases/tag/v0.4.0) for checksums and [Releases](https://github.com/MantakaMahir/hanasu-dictation/releases) for other versions.
+Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.1 preview release](https://github.com/MantakaMahir/hanasu-dictation/releases/tag/v0.4.1) for checksums and [Releases](https://github.com/MantakaMahir/hanasu-dictation/releases) for other versions.
+
+### Install and open with one paste
+
+Paste the whole block for your system. To update, quit Hanasu from Settings or the tray first (quit the earlier Flow preview from the tray).
+
+**Windows x64**, in PowerShell (as your regular user):
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
+    try {
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
+        if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
+        Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
+    } finally {
+        Remove-Item -LiteralPath $setup -ErrorAction SilentlyContinue
+    }
+}
+```
+
+**Ubuntu 24.04**, in a terminal in your desktop session (selects x64 or ARM64 automatically):
+
+```bash
+(
+    set -e
+    case "$(dpkg --print-architecture)" in
+        amd64) arch=x64 ;;
+        arm64) arch=arm64 ;;
+        *) printf '%s\n' 'Hanasu supports Ubuntu 24.04 on x64 and ARM64.' >&2; exit 1 ;;
+    esac
+    command -v curl >/dev/null || sudo apt install -y curl
+    download=$(mktemp -d)
+    trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
+    curl -fsSL "https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    chmod 755 "$download"
+    sudo apt install -y "$download/hanasu.deb"
+    nohup hanasu-dictation >/dev/null 2>&1 &
+)
+```
 
 ### X11 and Wayland support
 
 | Desktop session | How to dictate | Where the text goes |
 | --- | --- | --- |
-| Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. The shortcut is configurable, and a floating pill shows when the microphone is listening. | Hanasu pastes into the original window when it can verify the destination. If you switch apps or paste is unavailable, the transcript goes to the clipboard. |
+| Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the original window when it can verify the destination. If you switch apps or paste is unavailable, the transcript goes to the clipboard. |
 | Linux Wayland | On **Home**, select **Try dictation** and then **Stop recording**. | Hanasu copies the transcript. Paste it wherever you want. Global hold-to-talk, auto-paste, and the floating pill require X11 on Linux. |
 
 From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 60 seconds. Linux tray controls require desktop support for app indicators.
@@ -37,19 +80,25 @@ Hanasu offers two separate providers in **Settings → Transcription**.
 
 1. Open Hanasu. It checks for Codex CLI and your ChatGPT sign-in. If Codex is missing, select **Install Codex** or follow [OpenAI’s install guide](https://github.com/openai/codex#installing-and-running-codex-cli). The app uses WinGet on Windows and OpenAI’s user-level installer pinned to Codex CLI `0.163.0` on Linux.
 2. Select **Sign in with ChatGPT** if prompted and complete the sign-in in your browser. Hanasu checks again automatically and shows **Ready to dictate** when it verifies the sign-in.
-3. Select **Try dictation** on Home. If detection missed an existing install, enter the full Codex executable path in **Settings → Transcription** and check again.
+3. Select **Try dictation** on Home. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
 
-Codex mode requires a compatible ChatGPT subscription and workspace. Hanasu uses that signed-in session for speech-to-text, so there is no separate transcription API key or bill from the app. The subscription has its own price and limits. Codex mode uses **Verbatim**, with no AI cleanup pass.
+Codex mode requires a compatible ChatGPT subscription and workspace. Hanasu uses that signed-in session for speech-to-text, so there is no separate transcription API key or bill from the app. The subscription has its own price and limits. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
 This mode is an unofficial integration that relies on Codex CLI account information and an undocumented ChatGPT voice endpoint. OpenAI can change which CLI versions and workspaces work with it. A verified sign-in confirms the CLI connection; the first dictation confirms transcription access. Hanasu starts no Codex agent session.
 
-![Hanasu on Ubuntu: Transcription settings show the Codex CLI provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
+![Hanasu on Ubuntu: Setup shows the Codex CLI provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ### OpenAI-compatible endpoint
 
 Choose **OpenAI-compatible endpoint** in Settings and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
 
-A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose. For **Clean**, **Conversational**, or **Professional** style, set a cleanup model and use a transcription route ending in `/audio/transcriptions`. Hanasu sends the text to the sibling `/chat/completions` route and keeps the original transcript if cleanup fails.
+A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose. Configure the transcription URL, model, and optional key in **Setup**.
+
+## Styles, history, and updates
+
+- **Styles:** Connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. Choose **Improve Transcriptions** or write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
+- **History:** Search, copy, and star transcripts. Transcribe a local WAV file. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
+- **About:** See the installed version, change the theme, and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 
 ## Features
 
@@ -72,7 +121,7 @@ Codex mode needs an internet connection. Hanasu does not bundle a speech model. 
 
 ## Where do my recordings and transcripts go?
 
-Hanasu keeps recorded audio in memory and sends it after recording to either ChatGPT’s transcription service or the endpoint you configured. Dictionary hints are included in that request. History, dictionary entries, and snippets are stored on your device. There is no Hanasu transcription server. The app does not store a copy of your Codex token; custom API keys are saved per URL in Windows Credential Manager or the Linux desktop keyring (Secret Service).
+Hanasu sends the recording and dictionary hints directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. The app does not store a copy of your Codex token; custom API keys are saved per URL in Windows Credential Manager or the Linux desktop keyring (Secret Service).
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
 

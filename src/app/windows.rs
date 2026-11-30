@@ -8,10 +8,13 @@ use std::ptr::{null, null_mut};
 use std::sync::mpsc::{self, Sender};
 use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT,
-    WPARAM,
+    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, GetLastError, HANDLE,
+    HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Registry::{
+    HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW,
+};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -19,6 +22,36 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const WM_OPEN_DASHBOARD: u32 = WM_APP + 4;
 const WM_WAKE: u32 = WM_APP + 1;
 const TIMER_ID: usize = 1;
+
+pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
+    let error = "Couldn't change the Windows startup setting.";
+    let path = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    let name = wide(APP_NAME);
+    let result = if enabled {
+        use std::os::windows::ffi::OsStrExt;
+        let exe = std::env::current_exe().map_err(|_| error)?;
+        let value: Vec<_> = [u16::from(b'"')]
+            .into_iter()
+            .chain(exe.as_os_str().encode_wide())
+            .chain([u16::from(b'"'), 0])
+            .collect();
+        unsafe {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                name.as_ptr(),
+                REG_SZ,
+                value.as_ptr().cast(),
+                std::mem::size_of_val(value.as_slice()) as u32,
+            )
+        }
+    } else {
+        unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, path.as_ptr(), name.as_ptr()) }
+    };
+    (result == ERROR_SUCCESS || (!enabled && result == ERROR_FILE_NOT_FOUND))
+        .then_some(())
+        .ok_or(error)
+}
 
 #[derive(Clone)]
 pub(super) struct Waker {

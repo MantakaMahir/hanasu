@@ -3,3 +3,25 @@
 1 RT_MANIFEST "assets/app.manifest"
 
 101 ICON "assets/hanasu.ico"
+
+1 VERSIONINFO
+ FILEVERSION HANASU_VERSION
+ PRODUCTVERSION HANASU_VERSION
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "Hanasu"
+            VALUE "ProductName", "Hanasu"
+            VALUE "FileVersion", HANASU_VERSION_TEXT
+            VALUE "ProductVersion", HANASU_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

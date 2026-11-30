@@ -17,6 +17,49 @@ use tao::platform::unix::EventLoopBuilderExtUnix;
 
 const APP_ID: &str = "com.mantakamahir.hanasu";
 
+pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
+    use std::io::Write;
+
+    let error = "Couldn't change the desktop startup setting.";
+    let directory = dirs::config_dir().ok_or(error)?.join("autostart");
+    let path = directory.join(format!("{APP_ID}.desktop"));
+    if !enabled {
+        return match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(failure) if failure.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(error),
+        };
+    }
+    let exe = std::env::current_exe().map_err(|_| error)?;
+    let exe = exe
+        .to_str()
+        .filter(|path| !path.chars().any(char::is_control))
+        .ok_or(error)?;
+    let mut exec = String::from("\"");
+    // The desktop entry layer unescapes backslashes before parsing the Exec field.
+    for character in exe.chars() {
+        match character {
+            '\\' => exec.push_str("\\\\\\\\"),
+            '"' | '$' | '`' => {
+                exec.push_str("\\\\");
+                exec.push(character);
+            }
+            '%' => exec.push_str("%%"),
+            _ => exec.push(character),
+        }
+    }
+    exec.push('"');
+    std::fs::create_dir_all(&directory).map_err(|_| error)?;
+    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|_| error)?;
+    writeln!(
+        file,
+        "[Desktop Entry]\nType=Application\nName=Hanasu\nExec={exec}\nTerminal=false"
+    )
+    .map_err(|_| error)?;
+    file.persist(path).map_err(|_| error)?;
+    Ok(())
+}
+
 #[derive(Clone)]
 pub(super) struct Waker(EventLoopProxy<Event>);
 
@@ -144,7 +187,13 @@ pub fn run() -> Result<(), &'static str> {
                 },
                 Some(app),
             ) if window_id == app.dashboard.window().id() => match event {
-                WindowEvent::CloseRequested => app.dashboard.window().set_visible(false),
+                WindowEvent::CloseRequested if app.tray_visible() => {
+                    app.dashboard.window().set_visible(false)
+                }
+                WindowEvent::CloseRequested => {
+                    *control = ControlFlow::Exit;
+                    return;
+                }
                 WindowEvent::Focused(true) => app.refresh_dashboard(),
                 _ => {}
             },

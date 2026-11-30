@@ -1,11 +1,13 @@
-use crate::audio::{MAX_RECORDING, Recording};
+use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::codex;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
 use crate::delivery::{Delivery, PendingDelivery, Target};
 use crate::library::{self, Library, Snippet, Style};
-use crate::settings::{self, CustomEndpoint, Provider, Settings};
+use crate::settings::{
+    self, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings, ShortcutBehavior,
+};
 use crate::status::StatusWindow;
-use crate::transcription::{Source, TranscriptionClient};
+use crate::transcription::{PostProcess, Source, TranscriptionClient};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use std::path::PathBuf;
@@ -26,11 +28,82 @@ pub use platform::{message_box, run};
 
 const APP_NAME: &str = "Hanasu";
 const TICK_MS: u32 = 30;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
+const RELEASES_URL: &str = concat!(
+    env!("CARGO_PKG_REPOSITORY"),
+    "/releases/tag/v",
+    env!("CARGO_PKG_VERSION")
+);
+const LICENSE_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICENSE");
+const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
+const TAP_TIME: Duration = Duration::from_millis(250);
+
+fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.split(['.', '-']);
+    Some((
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    ))
+}
+
+fn update_from(settings: &Settings, existing_install: bool) -> Option<String> {
+    if !settings.show_whats_new {
+        return None;
+    }
+    match &settings.last_seen_version {
+        Some(previous)
+            if version_parts(previous)
+                .zip(version_parts(VERSION))
+                .is_some_and(|(old, new)| old < new) =>
+        {
+            Some(previous.clone())
+        }
+        None if existing_install => Some(String::new()),
+        _ => None,
+    }
+}
+
+fn release_notes() -> &'static [&'static str] {
+    match VERSION {
+        "0.4.1" => &[
+            "Connect Codex or a custom transcription endpoint in the new Setup tab.",
+            "Choose Hold, Toggle, or Auto for dictation, with more sound and output controls in Settings.",
+            "Use editable cleanup prompts in Styles, and keep, play, or transcribe WAV recordings from History.",
+        ],
+        _ => &[],
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    #[test]
+    fn release_notes_are_for_upgrades_and_respect_the_preference() {
+        let mut settings = Settings::default();
+        assert_eq!(update_from(&settings, false), None);
+        assert_eq!(update_from(&settings, true), Some(String::new()));
+
+        settings.last_seen_version = Some("0.0.1".into());
+        assert_eq!(update_from(&settings, true).as_deref(), Some("0.0.1"));
+        settings.show_whats_new = false;
+        assert_eq!(update_from(&settings, true), None);
+
+        settings.show_whats_new = true;
+        settings.last_seen_version = Some(VERSION.into());
+        assert_eq!(update_from(&settings, true), None);
+        settings.last_seen_version = Some("999.0.0".into());
+        assert_eq!(update_from(&settings, true), None);
+    }
+}
 
 struct Transcript {
     text: String,
     audio_ms: u64,
     style: Style,
+    wav: Option<Vec<u8>>,
 }
 
 type Feedback = Result<Option<Transcript>, &'static str>;
@@ -48,20 +121,39 @@ enum Event {
     #[cfg(windows)]
     OpenDashboard,
     Dashboard(Command),
-    Microphones(Result<Vec<crate::audio::Microphone>, &'static str>),
+    Devices(Result<Devices, &'static str>),
     CodexChecked(Result<(), codex::SetupError>),
-    Started(Result<(), &'static str>),
+    Started,
     Processing,
-    Finished(Feedback),
+    Finished {
+        result: Feedback,
+        cancelled: bool,
+    },
 }
 
 struct Job {
     source: Source,
     style: Style,
-    microphone: Option<String>,
+    cleanup: Option<PostProcess>,
+    languages: Vec<String>,
     dictionary: Vec<String>,
     snippets: Vec<Snippet>,
-    stop: Receiver<()>,
+    input: Input,
+    keep_audio: bool,
+}
+
+enum Input {
+    Microphone {
+        device: Option<String>,
+        channel: Option<u16>,
+        stop: Receiver<Stop>,
+    },
+    File(PathBuf),
+}
+
+enum Stop {
+    Transcribe,
+    Discard,
 }
 
 fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>, data_dir: PathBuf) {
@@ -69,79 +161,117 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>, data_dir: Pa
     while let Ok(Job {
         source,
         style,
-        microphone,
+        cleanup,
+        languages,
         dictionary,
         snippets,
-        stop,
+        input,
+        keep_audio,
     }) = jobs.recv()
     {
-        match stop.try_recv() {
-            Ok(()) => {
-                waker.post(Event::Finished(Ok(None)));
-                continue;
-            }
-            Err(mpsc::TryRecvError::Disconnected) => return,
-            Err(mpsc::TryRecvError::Empty) => {}
-        }
-        let capture = client
-            .as_mut()
-            .map_err(|&mut error| error)
-            .and_then(|client| client.ready(source.destination()))
-            .and_then(|()| Recording::start(microphone.as_deref(), &level));
-        let recording = match capture {
-            Ok(recording) => recording,
-            Err(error) => {
-                waker.post(Event::Started(Err(error)));
-                continue;
-            }
-        };
-        waker.post(Event::Started(Ok(())));
-        let until = Instant::now() + MAX_RECORDING;
-        loop {
-            let remaining = until.saturating_duration_since(Instant::now());
-            match stop.recv_timeout(remaining.min(Duration::from_millis(100))) {
-                Ok(()) => break,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                Err(mpsc::RecvTimeoutError::Timeout)
-                    if remaining.is_zero() || recording.failed() =>
-                {
-                    break;
-                }
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-            }
-        }
-        waker.post(Event::Processing);
-        let result = recording.finish().and_then(|clip| {
-            let Some(clip) = clip else { return Ok(None) };
+        let mut cancelled = false;
+        let result = (|| {
             let client = client.as_mut().map_err(|&mut error| error)?;
-            let text = client.transcribe(&source, &data_dir, clip.wav, &dictionary)?;
+            client.ready(source.destination())?;
+            let clip = match input {
+                Input::Microphone {
+                    device,
+                    channel,
+                    stop,
+                } => {
+                    match stop.try_recv() {
+                        Ok(Stop::Transcribe) => return Ok(None),
+                        Ok(Stop::Discard) | Err(mpsc::TryRecvError::Disconnected) => {
+                            cancelled = true;
+                            return Ok(None);
+                        }
+                        Err(mpsc::TryRecvError::Empty) => {}
+                    }
+                    let recording = Recording::start(device.as_deref(), channel, &level)?;
+                    waker.post(Event::Started);
+                    if !wait_for_recording(&recording, &stop) {
+                        drop(recording);
+                        cancelled = true;
+                        return Ok(None);
+                    }
+                    waker.post(Event::Processing);
+                    recording.finish()?
+                }
+                Input::File(path) => Some(audio::load_clip(&path)?),
+            };
+            let Some(clip) = clip else { return Ok(None) };
+            let Clip { wav, audio_ms } = clip;
+            let saved_audio = keep_audio.then(|| wav.clone());
+            let text = if languages.is_empty() {
+                client.transcribe(&source, &data_dir, wav, &dictionary)?
+            } else {
+                client.transcribe_with_languages(
+                    &source,
+                    &data_dir,
+                    wav,
+                    &dictionary,
+                    &languages,
+                )?
+            };
             Ok(text.map(|text| {
                 let expanded = library::apply_snippets(text, &snippets);
-                let text = if expanded.matched {
-                    expanded.text
-                } else if let Some(instructions) = style.instructions() {
-                    client
-                        .clean_up(&source, &expanded.text, instructions)
-                        .unwrap_or(expanded.text)
-                } else {
-                    expanded.text
-                };
+                let cleaned = cleanup
+                    .as_ref()
+                    .filter(|_| !expanded.matched)
+                    .and_then(|cleanup| client.clean_up(cleanup, &expanded.text));
                 Transcript {
-                    text,
-                    audio_ms: clip.audio_ms,
-                    style,
+                    style: if cleaned.is_some() {
+                        style
+                    } else {
+                        Style::Verbatim
+                    },
+                    text: cleaned.unwrap_or(expanded.text),
+                    audio_ms,
+                    wav: saved_audio,
                 }
             }))
-        });
-        waker.post(Event::Finished(result));
+        })();
+        waker.post(Event::Finished { result, cancelled });
+    }
+}
+
+fn wait_for_recording(recording: &Recording, stop: &Receiver<Stop>) -> bool {
+    let until = Instant::now() + MAX_RECORDING;
+    loop {
+        let remaining = until.saturating_duration_since(Instant::now());
+        match stop.recv_timeout(remaining.min(Duration::from_millis(100))) {
+            Ok(Stop::Transcribe) => return true,
+            Ok(Stop::Discard) | Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+            Err(mpsc::RecvTimeoutError::Timeout) if remaining.is_zero() || recording.failed() => {
+                return true;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
     }
 }
 
 enum Phase {
     Idle,
-    Listening { stop: Sender<()> },
+    Listening {
+        stop: Sender<Stop>,
+        shortcut: Option<ShortcutPress>,
+    },
+    Cancelling,
+    ChoosingFile,
     Transcribing,
     Delivering(PendingDelivery),
+}
+
+struct ShortcutPress {
+    id: u32,
+    at: Instant,
+    behavior: ShortcutBehavior,
+}
+
+enum JobDestination {
+    Dictation,
+    Import,
+    Replace(u64),
 }
 
 #[derive(serde::Serialize)]
@@ -197,16 +327,23 @@ struct App {
     library: Library,
     library_error: Option<&'static str>,
     data_dir: PathBuf,
-    microphones: Vec<crate::audio::Microphone>,
+    audio_devices: Devices,
+    playback: Option<(Option<u64>, Playback)>,
+    playback_event_at: Option<Instant>,
+    output_mute: Option<OutputMute>,
     codex_connection: CodexConnection,
     codex_setup: Option<CodexSetupProcess>,
     can_install_codex: bool,
     waker: Waker,
     level: Arc<AtomicU32>,
-    registered: Option<HotKey>,
+    registered: [Option<HotKey>; 2],
+    registered_cancel: Option<HotKey>,
     worker: Sender<Job>,
     phase: Phase,
-    holding: bool,
+    microphone_open: bool,
+    key_down: Option<u32>,
+    destination: JobDestination,
+    update_from: Option<String>,
     target: Option<Target>,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
@@ -242,6 +379,20 @@ impl App {
             .spawn(move || worker(command_receiver, worker_events, worker_level, worker_data))
             .map_err(|_| "Couldn't start the dictation worker.")?;
 
+        let update_from = settings_error
+            .is_none()
+            .then(|| {
+                update_from(
+                    &settings,
+                    Settings::exists() || data_dir.join("library.json").is_file(),
+                )
+            })
+            .flatten();
+        let cleanup_hotkey = settings
+            .cleanup_hotkey()
+            .ok()
+            .flatten()
+            .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
         let mut app = Self {
             tray,
             status,
@@ -251,21 +402,30 @@ impl App {
             library: library.unwrap_or_default(),
             library_error,
             data_dir,
-            microphones: Vec::new(),
+            audio_devices: Devices::default(),
+            playback: None,
+            playback_event_at: None,
+            output_mute: None,
             codex_connection: CodexConnection::Unchecked,
             codex_setup: None,
             can_install_codex: codex::can_install(),
             waker,
             level,
-            registered,
+            registered: [registered, cleanup_hotkey],
+            registered_cancel: None,
             worker: commands,
             phase: Phase::Idle,
-            holding: false,
+            microphone_open: false,
+            key_down: None,
+            destination: JobDestination::Dictation,
+            update_from,
             target: None,
             released_at: None,
             overlay_until: None,
             desktop,
         };
+        app.apply_tray_setting()?;
+        app.prune_saved_history();
         if app.settings.provider == Provider::Codex
             && let Err(error) = app.check_codex()
         {
@@ -273,7 +433,9 @@ impl App {
         }
         app.refresh_ready_status();
         if !app.settings.start_hidden
-            || app.registered.is_none()
+            || app.registered[0].is_none()
+            || !app.tray_visible()
+            || app.update_from.is_some()
             || (app.settings.provider == Provider::Custom && app.provider_issue().is_some())
             || settings_error.is_some()
         {
@@ -281,35 +443,91 @@ impl App {
         }
         if let Some(error) = settings_error {
             app.complete(error);
+            app.log(error);
+        } else if app.update_from.is_none()
+            && app
+                .settings
+                .last_seen_version
+                .as_deref()
+                .and_then(version_parts)
+                < version_parts(VERSION)
+        {
+            // Establish a baseline on a fresh install, and remember updates while notices are off.
+            app.settings.last_seen_version = Some(VERSION.into());
+            if let Err(error) = app.settings.save() {
+                app.log(error);
+            }
+        }
+        app.log("Hanasu started.");
+        if app.settings.advanced.launch_at_login
+            && let Err(error) = platform::set_autostart(true)
+        {
+            app.log(error);
         }
         Ok(app)
     }
 
     fn update_settings(&mut self, settings: Settings) -> Result<(), &'static str> {
-        let hotkey = settings.hotkey()?;
-        let differs = self.desktop.shortcut_limit().is_none() && self.registered != Some(hotkey);
-        if differs {
-            if !matches!(self.phase, Phase::Idle) {
-                return Err("Wait for the current dictation before changing the shortcut.");
-            }
-            self.desktop.register(hotkey)?;
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation before saving settings.");
         }
-        if let Err(error) = settings.save() {
-            if differs {
-                self.desktop.unregister(hotkey);
+        let requested = settings.hotkeys()?;
+        let previous = self.settings.hotkeys().ok();
+        let mut desired = self.registered;
+        let mut new_keys = Vec::new();
+        if self.desktop.shortcut_limit().is_none() {
+            for (index, hotkey) in requested.into_iter().enumerate() {
+                desired[index] = hotkey;
+                let Some(key) = hotkey.filter(|key| !self.registered.contains(&Some(*key))) else {
+                    continue;
+                };
+                if let Err(error) = self.desktop.register(key) {
+                    if previous.is_some_and(|before| before[index] == Some(key)) {
+                        desired[index] = None;
+                        continue;
+                    }
+                    new_keys
+                        .into_iter()
+                        .for_each(|key| self.desktop.unregister(key));
+                    return Err(error);
+                }
+                new_keys.push(key);
             }
+        }
+        let startup_changed =
+            settings.advanced.launch_at_login != self.settings.advanced.launch_at_login;
+        let result = (|| {
+            if startup_changed {
+                platform::set_autostart(settings.advanced.launch_at_login)?;
+            }
+            if let Err(error) = settings.save() {
+                if startup_changed {
+                    let _ = platform::set_autostart(self.settings.advanced.launch_at_login);
+                }
+                return Err(error);
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            new_keys
+                .into_iter()
+                .for_each(|key| self.desktop.unregister(key));
             return Err(error);
         }
-        if differs {
-            if let Some(old) = self.registered.replace(hotkey) {
-                self.desktop.unregister(old);
-            }
-            self.holding = false;
+        for key in self
+            .registered
+            .into_iter()
+            .flatten()
+            .filter(|key| !desired.contains(&Some(*key)))
+        {
+            self.desktop.unregister(key);
         }
+        if self.registered != desired {
+            self.key_down = None;
+        }
+        self.registered = desired;
         self.settings = settings;
-        if matches!(self.phase, Phase::Idle) {
-            self.refresh_ready_status();
-        }
+        self.refresh_ready_status();
         Ok(())
     }
 
@@ -326,8 +544,9 @@ impl App {
                 "state",
                 serde_json::json!({
                     "settings": self.settings,
-                    "style": self.settings.active_style(),
+                    "style": self.settings.style(),
                     "can_clean_up": self.settings.can_clean_up(),
+                    "has_cleanup_key": self.settings.cleanup_endpoint.as_ref().and_then(|endpoint| endpoint.url().ok()).is_some_and(|url| !matches!(self.settings.endpoint_key(url.as_str()), Ok(None))),
                     "has_key": matches!(custom_key, Ok(Some(Some(_)))),
                     "custom_key_error": custom_key.err(),
                     "codex": self.codex_connection,
@@ -337,15 +556,23 @@ impl App {
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else { "Linux" },
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
-                    "shortcut_available": self.registered.is_some(),
+                    "shortcut_available": self.registered[0].is_some(),
+                    "cleanup_shortcut_available": self.registered[1].is_some(),
                     "shortcut_limit": self.desktop.shortcut_limit(),
-                    "has_tray": self.tray.is_some(),
+                    "can_show_tray": self.tray.is_some(),
                     "can_float": self.status.available(),
+                    "version": VERSION,
+                    "update_from": self.update_from,
+                    "release_notes": release_notes(),
+                    "improve_prompt": library::IMPROVE_TRANSCRIPTIONS,
+                    "data_dir": self.data_dir.to_string_lossy(),
+                    "log_dir": self.data_dir.join("logs").to_string_lossy(),
                     "history": self.library.history_rows(""),
                     "metrics": self.library.metrics(),
                     "dictionary": self.library.dictionary,
                     "snippets": self.library.snippets,
-                    "microphones": self.microphones,
+                    "audio_devices": self.audio_devices,
+                    "languages": settings::LANGUAGES,
                     "library_error": self.library_error,
                 }),
             );
@@ -353,6 +580,9 @@ impl App {
     }
 
     fn notice(&self, text: &str, failed: bool) {
+        if failed {
+            self.log(text);
+        }
         self.dashboard.event(
             "notice",
             serde_json::json!({ "text": text, "failed": failed }),
@@ -364,8 +594,56 @@ impl App {
         let _ = std::thread::Builder::new()
             .name("microphone-list".into())
             .spawn(move || {
-                waker.post(Event::Microphones(crate::audio::microphones()));
+                waker.post(Event::Devices(audio::devices()));
             });
+    }
+
+    fn log(&self, text: &str) {
+        use std::io::Write;
+        let directory = self.data_dir.join("logs");
+        let result = (|| -> std::io::Result<()> {
+            std::fs::create_dir_all(&directory)?;
+            let path = directory.join("hanasu.log");
+            if path
+                .metadata()
+                .is_ok_and(|metadata| metadata.len() >= 256 * 1024)
+            {
+                let previous = directory.join("hanasu.previous.log");
+                let _ = std::fs::remove_file(&previous);
+                let _ = std::fs::rename(&path, previous);
+            }
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)?;
+            let now = time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default();
+            writeln!(file, "{now} v{VERSION} {text}")
+        })();
+        let _ = result;
+    }
+
+    fn tray_visible(&self) -> bool {
+        self.tray.is_some() && self.settings.advanced.show_tray
+    }
+
+    fn set_tray_visible(&self, visible: bool) -> Result<(), &'static str> {
+        if let Some(tray) = &self.tray {
+            tray.icon
+                .set_visible(visible)
+                .map_err(|_| "Couldn't change the system tray icon.")?;
+        }
+        Ok(())
+    }
+
+    fn apply_tray_setting(&self) -> Result<(), &'static str> {
+        if !self.settings.advanced.show_tray {
+            self.set_tray_visible(false)?;
+        }
+        #[cfg(windows)]
+        self.dashboard.hide_on_close(self.tray_visible());
+        Ok(())
     }
 
     fn check_codex(&mut self) -> Result<(), &'static str> {
@@ -397,7 +675,7 @@ impl App {
 
     fn begin_codex_setup(&mut self, action: CodexAction) -> Result<(), &'static str> {
         if self.settings.provider != Provider::Codex {
-            return Err("Choose Codex CLI in Transcription settings first.");
+            return Err("Choose Codex CLI in Setup first.");
         }
         if !matches!(self.phase, Phase::Idle)
             || self.codex_setup.is_some()
@@ -500,7 +778,17 @@ impl App {
                 model,
                 cleanup_model,
             } => {
-                let endpoint = CustomEndpoint::new(&url, &model, &cleanup_model)?;
+                let old = settings.custom_endpoint.as_ref();
+                let endpoint = CustomEndpoint::new(&url, &model, "")?;
+                let keep_cleanup = old
+                    .filter(|old| old.url == endpoint.url)
+                    .and_then(|old| old.cleanup_model.as_deref());
+                let cleanup_model = if cleanup_model.is_empty() {
+                    keep_cleanup.unwrap_or_default()
+                } else {
+                    &cleanup_model
+                };
+                let endpoint = CustomEndpoint::new(&endpoint.url, &model, cleanup_model)?;
                 settings.custom_endpoint = Some(endpoint);
                 settings.provider = Provider::Custom;
             }
@@ -547,6 +835,100 @@ impl App {
             .ok_or("Save this endpoint before changing its API key.")
     }
 
+    fn save_cleanup(
+        &mut self,
+        base_url: &str,
+        model: &str,
+        key: &str,
+        reuse: bool,
+    ) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation before changing the cleanup endpoint.");
+        }
+        let mut settings = self.settings.clone();
+        if reuse {
+            let endpoint = settings
+                .custom_endpoint
+                .as_ref()
+                .filter(|_| settings.provider == Provider::Custom)
+                .ok_or("Connect an OpenAI-compatible transcription endpoint in Setup first.")?;
+            settings.custom_endpoint =
+                Some(CustomEndpoint::new(&endpoint.url, &endpoint.model, model)?);
+            settings.cleanup_endpoint = None;
+        } else if base_url.trim().is_empty() && model.trim().is_empty() && key.trim().is_empty() {
+            settings.cleanup_endpoint = None;
+            if let Some(endpoint) = &mut settings.custom_endpoint {
+                endpoint.cleanup_model = None;
+            }
+        } else {
+            settings.cleanup_endpoint = Some(CleanupEndpoint::new(base_url, model)?);
+        }
+        if !key.trim().is_empty()
+            && let Some(endpoint) = &settings.cleanup_endpoint
+        {
+            let url = endpoint.url()?;
+            settings.set_endpoint_key(url.as_str(), Some(key))?;
+        } else {
+            settings.save()?;
+        }
+        self.settings = settings;
+        self.refresh_dashboard();
+        Ok(())
+    }
+
+    fn save_prompt(
+        &mut self,
+        id: Option<u32>,
+        label: String,
+        instructions: String,
+    ) -> Result<(), &'static str> {
+        let label = label.trim();
+        let instructions = instructions.trim();
+        if label.is_empty() || label.chars().count() > 64 || label.chars().any(char::is_control) {
+            return Err("Enter a prompt name of up to 64 characters.");
+        }
+        if instructions.is_empty() || instructions.len() > 10_000 || instructions.contains('\0') {
+            return Err("Enter instructions of up to 10,000 bytes.");
+        }
+        let mut settings = self.settings.clone();
+        let prompts = &mut settings.cleanup_prompts;
+        let id = match id {
+            Some(id) => {
+                let prompt = prompts
+                    .iter_mut()
+                    .find(|prompt| prompt.id == id)
+                    .ok_or("That prompt was deleted.")?;
+                prompt.label = label.into();
+                prompt.instructions = instructions.into();
+                id
+            }
+            None => {
+                if prompts.len() >= 16 {
+                    return Err("You can save up to 16 custom prompts.");
+                }
+                let id = prompts
+                    .iter()
+                    .map(|prompt| prompt.id)
+                    .max()
+                    .unwrap_or(0)
+                    .checked_add(1)
+                    .ok_or("Couldn't create another prompt.")?;
+                prompts.push(CleanupPrompt {
+                    id,
+                    label: label.into(),
+                    instructions: instructions.into(),
+                });
+                id
+            }
+        };
+        settings.cleanup_prompt = Some(id);
+        settings.style = Some(Style::Custom);
+        self.update_settings(settings)?;
+        self.refresh_dashboard();
+        self.notice("Prompt saved.", false);
+        Ok(())
+    }
+
     fn dashboard_command(&mut self, command: Command) -> Result<(), &'static str> {
         match command {
             Command::Ready => {
@@ -574,9 +956,12 @@ impl App {
                 shortcut,
                 auto_paste,
                 save_history,
+                save_recordings,
                 microphone,
                 show_overlay,
                 start_hidden,
+                mut dictation,
+                advanced,
             } => {
                 if microphone
                     .as_ref()
@@ -584,21 +969,165 @@ impl App {
                 {
                     return Err("Choose one of the listed microphones.");
                 }
+                dictation.cancel_shortcut = dictation.cancel_shortcut.trim().into();
+                dictation.validate()?;
+                advanced.validate()?;
+                if dictation
+                    .output_device
+                    .as_ref()
+                    .is_some_and(|id| id.len() > 256 || id.parse::<cpal::DeviceId>().is_err())
+                {
+                    return Err("Choose one of the listed output devices.");
+                }
+                if start_hidden && (!advanced.show_tray || self.tray.is_none()) {
+                    return Err("Keep the tray icon visible to start with the window hidden.");
+                }
                 let settings = Settings {
                     shortcut: shortcut.trim().into(),
                     auto_paste,
                     save_history,
+                    save_recordings,
                     microphone,
                     show_overlay,
                     start_hidden,
+                    dictation,
+                    advanced,
                     ..self.settings.clone()
                 };
-                self.update_settings(settings)?;
+                let tray_changed = settings.advanced.show_tray != self.settings.advanced.show_tray;
+                if tray_changed {
+                    self.set_tray_visible(settings.advanced.show_tray)?;
+                }
+                if let Err(error) = self.update_settings(settings) {
+                    if tray_changed {
+                        let _ = self.set_tray_visible(self.settings.advanced.show_tray);
+                    }
+                    return Err(error);
+                }
+                #[cfg(windows)]
+                self.dashboard.hide_on_close(self.tray_visible());
                 if !self.settings.show_overlay {
                     self.status.hide();
                 }
+                self.prune_saved_history();
                 self.refresh_dashboard();
                 self.notice("Settings saved.", false);
+            }
+            Command::SaveAppearance {
+                theme,
+                show_whats_new,
+            } => {
+                let mut settings = Settings {
+                    theme,
+                    show_whats_new,
+                    ..self.settings.clone()
+                };
+                if !show_whats_new && self.update_from.is_some() {
+                    settings.last_seen_version = Some(VERSION.into());
+                }
+                settings.save()?;
+                self.settings = settings;
+                if !show_whats_new {
+                    self.update_from = None;
+                }
+                self.refresh_dashboard();
+            }
+            Command::DismissUpdate => self.dismiss_update()?,
+            Command::OpenSource => self.dashboard.open_link(SOURCE_URL)?,
+            Command::OpenReleases => self.dashboard.open_link(RELEASES_URL)?,
+            Command::OpenLicense => self.dashboard.open_link(LICENSE_URL)?,
+            Command::OpenIssues => self.dashboard.open_link(ISSUES_URL)?,
+            Command::OpenAppData => self.dashboard.open_folder(&self.data_dir)?,
+            Command::OpenLogs => self.dashboard.open_folder(&self.data_dir.join("logs"))?,
+            Command::PreviewSound {
+                output_device,
+                volume,
+            } => {
+                if !matches!(self.phase, Phase::Idle) {
+                    return Err("Wait for the current dictation before testing the sound.");
+                }
+                if volume > 100 {
+                    return Err("Choose a volume from 0 to 100%.");
+                }
+                self.stop_playback();
+                self.playback =
+                    Some((None, Playback::cue(output_device.as_deref(), volume, true)?));
+            }
+            Command::SaveCleanup {
+                base_url,
+                model,
+                key,
+                use_transcription_endpoint,
+            } => {
+                let result = self.save_cleanup(
+                    &base_url,
+                    &model,
+                    &Zeroizing::new(key),
+                    use_transcription_endpoint,
+                );
+                self.dashboard
+                    .event("cleanup_saved", serde_json::json!({"error": result.err()}));
+            }
+            Command::RemoveCleanupKey => {
+                if !matches!(self.phase, Phase::Idle) {
+                    return Err("Wait for the current dictation before changing the API key.");
+                }
+                let url = self
+                    .settings
+                    .cleanup_endpoint
+                    .as_ref()
+                    .ok_or("Save a cleanup endpoint first.")?
+                    .url()?;
+                self.settings.set_endpoint_key(url.as_str(), None)?;
+                self.refresh_dashboard();
+                self.notice("Cleanup API key removed.", false);
+            }
+            Command::SaveCleanupShortcut {
+                shortcut,
+                apply_to_regular,
+            } => {
+                self.update_settings(Settings {
+                    cleanup_shortcut: shortcut.trim().into(),
+                    clean_regular_dictation: apply_to_regular,
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
+                self.notice("Post-processing shortcut saved.", false);
+            }
+            Command::SavePrompt {
+                id,
+                label,
+                instructions,
+            } => self.save_prompt(id, label, instructions)?,
+            Command::DeletePrompt { id } => {
+                let mut settings = self.settings.clone();
+                settings.cleanup_prompts.retain(|prompt| prompt.id != id);
+                if settings.cleanup_prompt == Some(id) {
+                    settings.cleanup_prompt = None;
+                    settings.style = Some(Style::Verbatim);
+                }
+                self.update_settings(settings)?;
+                self.refresh_dashboard();
+                self.notice("Prompt deleted.", false);
+            }
+            Command::SelectPrompt { style, custom_id } => {
+                if style == Style::Custom
+                    && !self
+                        .settings
+                        .cleanup_prompts
+                        .iter()
+                        .any(|prompt| Some(prompt.id) == custom_id)
+                {
+                    return Err("Choose a saved prompt.");
+                }
+                self.update_settings(Settings {
+                    style: Some(style),
+                    cleanup: style != Style::Verbatim,
+                    cleanup_prompt: custom_id.filter(|_| style == Style::Custom),
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
+                self.notice("Post-processing prompt selected.", false);
             }
             Command::RemoveKey { endpoint } => {
                 self.ensure_key_endpoint(&endpoint)?;
@@ -645,7 +1174,53 @@ impl App {
                 })?;
                 self.notice("Dictation deleted.", false);
             }
+            Command::FavoriteEntry { id } => {
+                self.edit_library(|library| {
+                    let entry = library
+                        .history
+                        .iter_mut()
+                        .find(|entry| entry.id == id)
+                        .ok_or("That dictation is no longer in History.")?;
+                    entry.favorite = !entry.favorite;
+                    Ok(())
+                })?;
+            }
+            Command::OpenRecordings => self
+                .dashboard
+                .open_folder(&self.data_dir.join("recordings"))?,
+            Command::TranscribeFile => {
+                if !matches!(self.phase, Phase::Idle) {
+                    return Err("Wait for the current dictation to finish before opening a file.");
+                }
+                self.transcription_source()?;
+                if let Some(error) = self.library_error {
+                    return Err(error);
+                }
+                self.phase = Phase::ChoosingFile;
+                let choice = self.dashboard.pick_wav();
+                self.phase = Phase::Idle;
+                if let Some(path) = choice? {
+                    self.start_file(path, JobDestination::Import)?;
+                }
+            }
+            Command::Retranscribe { id } => {
+                let path = self.saved_recording(id)?;
+                self.start_file(path, JobDestination::Replace(id))?;
+            }
+            Command::PlayRecording { id } => {
+                if self
+                    .playback
+                    .as_ref()
+                    .is_some_and(|(current, _)| *current == Some(id))
+                {
+                    self.stop_playback();
+                } else {
+                    self.play_recording(id, 0)?;
+                }
+            }
+            Command::SeekRecording { id, elapsed_ms } => self.play_recording(id, elapsed_ms)?,
             Command::ClearHistory => {
+                self.stop_playback();
                 self.edit_library(|library| {
                     library.history.clear();
                     Ok(())
@@ -726,19 +1301,8 @@ impl App {
                 })?;
                 self.notice("Snippet deleted.", false);
             }
-            Command::SetStyle { style } => {
-                if style != Style::Verbatim && !self.settings.can_clean_up() {
-                    return Err("Add a cleanup model in Transcription settings to use this style.");
-                }
-                self.update_settings(Settings {
-                    style: Some(style),
-                    cleanup: style.instructions().is_some(),
-                    ..self.settings.clone()
-                })?;
-                self.refresh_dashboard();
-                self.notice("Dictation style saved.", false);
-            }
             Command::ToggleRecording => self.toggle_recording()?,
+            Command::CancelRecording => self.cancel_recording(),
             Command::Quit => unreachable!("quit is handled by the event loop"),
         }
         Ok(())
@@ -753,16 +1317,188 @@ impl App {
         }
         let mut updated = self.library.clone();
         edit(&mut updated)?;
+        self.persist_library(updated)?;
+        self.refresh_dashboard();
+        Ok(())
+    }
+
+    fn persist_library(&mut self, mut updated: Library) -> Result<(), &'static str> {
+        updated.apply_retention(
+            self.settings.advanced.history_limit,
+            self.settings.advanced.recording_days,
+        );
         updated.save(&self.data_dir)?;
+        for old in self
+            .library
+            .history
+            .iter()
+            .filter(|entry| entry.has_recording)
+        {
+            if !updated
+                .history
+                .iter()
+                .any(|entry| entry.id == old.id && entry.has_recording)
+            {
+                let path = library::recording_path(&self.data_dir, old.id);
+                if std::fs::remove_file(path)
+                    .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+                {
+                    self.notice(
+                        "A recording couldn't be removed from the recordings folder.",
+                        true,
+                    );
+                }
+            }
+        }
         self.library = updated;
+        Ok(())
+    }
+
+    fn prune_saved_history(&mut self) {
+        if self.library_error.is_some() {
+            return;
+        }
+        let mut updated = self.library.clone();
+        updated.apply_retention(
+            self.settings.advanced.history_limit,
+            self.settings.advanced.recording_days,
+        );
+        for entry in &mut updated.history {
+            if entry.has_recording && !library::recording_path(&self.data_dir, entry.id).is_file() {
+                entry.has_recording = false;
+            }
+        }
+        if (updated.history.len() != self.library.history.len()
+            || updated
+                .history
+                .iter()
+                .zip(&self.library.history)
+                .any(|(new, old)| new.has_recording != old.has_recording))
+            && let Err(error) = self.persist_library(updated)
+        {
+            self.notice(error, true);
+        }
+    }
+
+    fn store_transcript(
+        &mut self,
+        transcript: Transcript,
+        destination: JobDestination,
+    ) -> Result<(), &'static str> {
+        if let Some(error) = self.library_error {
+            return Err(error);
+        }
+        let mut updated = self.library.clone();
+        if let JobDestination::Replace(id) = destination {
+            let entry = updated
+                .history
+                .iter_mut()
+                .find(|entry| entry.id == id)
+                .ok_or("That dictation is no longer in History.")?;
+            entry.words = transcript.text.split_whitespace().count();
+            entry.text = transcript.text;
+            entry.audio_ms = transcript.audio_ms;
+            entry.style = transcript.style;
+            self.persist_library(updated)?;
+        } else {
+            let id = updated.record(
+                transcript.text,
+                transcript.audio_ms,
+                transcript.style,
+                transcript.wav.is_some(),
+            );
+            if let Some(wav) = &transcript.wav
+                && let Err(error) = library::write_recording(&self.data_dir, id, wav)
+            {
+                updated.history[0].has_recording = false;
+                self.notice(error, true);
+            }
+            if let Err(error) = self.persist_library(updated) {
+                if transcript.wav.is_some() {
+                    let _ = std::fs::remove_file(library::recording_path(&self.data_dir, id));
+                }
+                return Err(error);
+            }
+        }
+        self.refresh_dashboard();
+        Ok(())
+    }
+
+    fn saved_recording(&self, id: u64) -> Result<PathBuf, &'static str> {
+        let path = library::recording_path(&self.data_dir, id);
+        if self
+            .library
+            .history
+            .iter()
+            .any(|entry| entry.id == id && entry.has_recording)
+            && path.is_file()
+        {
+            Ok(path)
+        } else {
+            Err("This dictation doesn't have a saved recording.")
+        }
+    }
+
+    fn play_recording(&mut self, id: u64, elapsed_ms: u64) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation before playing a recording.");
+        }
+        let path = self.saved_recording(id)?;
+        self.stop_playback();
+        let playback = Playback::recording(
+            &path,
+            self.settings.dictation.output_device.as_deref(),
+            elapsed_ms,
+        )?;
+        self.playback = Some((Some(id), playback));
+        self.advance_playback(Instant::now());
+        Ok(())
+    }
+
+    fn stop_playback(&mut self) {
+        if let Some((Some(id), _)) = self.playback.take() {
+            self.dashboard.event(
+                "playback",
+                serde_json::json!({"id": id, "playing": false, "elapsed_ms": 0}),
+            );
+        }
+        self.playback_event_at = None;
+    }
+
+    fn advance_playback(&mut self, now: Instant) {
+        let Some((id, playback)) = &self.playback else {
+            return;
+        };
+        let (elapsed_ms, playing) = playback.progress();
+        if !playing {
+            self.stop_playback();
+        } else if let Some(id) = id
+            && self.playback_event_at.is_none_or(|at| now >= at)
+        {
+            self.dashboard.event(
+                "playback",
+                serde_json::json!({"id": id, "playing": true, "elapsed_ms": elapsed_ms}),
+            );
+            self.playback_event_at = Some(now + Duration::from_millis(120));
+        }
+    }
+
+    fn dismiss_update(&mut self) -> Result<(), &'static str> {
+        let settings = Settings {
+            last_seen_version: Some(VERSION.into()),
+            ..self.settings.clone()
+        };
+        settings.save()?;
+        self.settings = settings;
+        self.update_from = None;
         self.refresh_dashboard();
         Ok(())
     }
 
     fn toggle_recording(&mut self) -> Result<(), &'static str> {
         match &self.phase {
-            Phase::Idle => self.start(None),
-            Phase::Listening { .. } if !self.holding => {
+            Phase::Idle => self.start(None, None, false),
+            Phase::Listening { .. } if self.key_down.is_none() => {
                 self.stop_recording(Instant::now());
                 Ok(())
             }
@@ -772,7 +1508,7 @@ impl App {
     }
 
     fn refresh_ready_status(&mut self) {
-        if self.registered.is_none() {
+        if self.registered[0].is_none() {
             self.update_tray(
                 self.desktop
                     .shortcut_limit()
@@ -783,7 +1519,15 @@ impl App {
         }
         let status = self.provider_issue();
         self.update_tray(
-            status.unwrap_or(&format!("Ready · Hold {}", self.settings.shortcut)),
+            status.unwrap_or(&format!(
+                "Ready · {} {}",
+                if self.settings.dictation.behavior == ShortcutBehavior::Hold {
+                    "Hold"
+                } else {
+                    "Press"
+                },
+                self.settings.shortcut
+            )),
             false,
         );
     }
@@ -797,7 +1541,7 @@ impl App {
     fn provider_issue(&self) -> Option<&'static str> {
         match self.settings.provider {
             Provider::Codex => match self.codex_connection {
-                CodexConnection::Unchecked => Some("Check Codex sign-in in Settings."),
+                CodexConnection::Unchecked => Some("Check Codex sign-in in Setup."),
                 CodexConnection::Checking => Some("Checking Codex sign-in…"),
                 CodexConnection::Missing => Some(codex::NOT_INSTALLED),
                 CodexConnection::SignInRequired => Some(codex::SIGN_IN),
@@ -835,9 +1579,9 @@ impl App {
                     self.notice(error, true);
                 }
             }
-            Event::Microphones(result) => match result {
-                Ok(microphones) => {
-                    self.microphones = microphones;
+            Event::Devices(result) => match result {
+                Ok(devices) => {
+                    self.audio_devices = devices;
                     self.refresh_dashboard();
                 }
                 Err(error) => self.notice(error, true),
@@ -848,33 +1592,57 @@ impl App {
                     Err(error) => error.into(),
                 });
             }
-            Event::Started(Ok(())) => {
+            Event::Started => {
                 if matches!(self.phase, Phase::Listening { .. }) {
-                    self.show_status("Recording… Release to transcribe", true, None);
+                    self.show_recording_status();
                 }
             }
-            Event::Started(Err(error)) => self.complete(error),
             Event::Processing => {
+                self.end_recording_audio(true);
                 if matches!(self.phase, Phase::Listening { .. }) {
                     self.transcribing();
                 }
             }
-            Event::Finished(Ok(Some(transcript))) => {
-                self.phase = Phase::Delivering(PendingDelivery::new(
-                    transcript.text.clone(),
-                    self.target.take(),
-                ));
-                self.tick();
-                if self.settings.save_history
-                    && let Err(error) = self.edit_library(move |library| {
-                        library.record(transcript.text, transcript.audio_ms, transcript.style);
-                        Ok(())
-                    })
-                {
-                    self.notice(error, true);
+            Event::Finished { result, cancelled } => {
+                self.end_recording_audio(false);
+                if cancelled || matches!(self.phase, Phase::Cancelling) {
+                    self.complete("Recording cancelled.");
+                } else {
+                    self.handle_transcript(result);
                 }
             }
-            Event::Finished(Ok(None)) => {
+        }
+        true
+    }
+
+    fn handle_transcript(&mut self, result: Feedback) {
+        let destination = std::mem::replace(&mut self.destination, JobDestination::Dictation);
+        match result {
+            Ok(Some(transcript)) => {
+                if matches!(destination, JobDestination::Dictation) {
+                    let mut text = transcript.text.clone();
+                    if self.settings.advanced.trailing_space {
+                        text.push(' ');
+                    }
+                    let target = self.target.take();
+                    self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
+                        text,
+                        target,
+                        self.settings.advanced.paste_shortcut,
+                    ));
+                    self.tick();
+                    if self.settings.save_history
+                        && let Err(error) = self.store_transcript(transcript, destination)
+                    {
+                        self.notice(error, true);
+                    }
+                } else if let Err(error) = self.store_transcript(transcript, destination) {
+                    self.complete(error);
+                } else {
+                    self.complete("Transcript saved to History.");
+                }
+            }
+            Ok(None) => {
                 // A tap with no speech or an empty response never changes the clipboard.
                 self.finish();
                 self.status.hide();
@@ -884,7 +1652,7 @@ impl App {
                     serde_json::json!({"state": "idle", "text": "No text was detected."}),
                 );
             }
-            Event::Finished(Err(error)) => {
+            Err(error) => {
                 if self.settings.provider == Provider::Codex {
                     let state = match error {
                         codex::SIGN_IN => Some(CodexConnection::SignInRequired),
@@ -895,43 +1663,96 @@ impl App {
                         self.set_codex_connection(state);
                     }
                 }
+                self.log(error);
                 self.complete(error);
             }
         }
-        true
     }
 
     fn press(&mut self, id: u32, origin: Origin) {
-        if self.registered.map(|hotkey| hotkey.id()) != Some(id) || self.holding {
+        if self
+            .registered_cancel
+            .is_some_and(|hotkey| hotkey.id() == id)
+        {
+            self.cancel_recording();
             return;
         }
-        self.holding = true;
-        if matches!(self.phase, Phase::Idle)
-            && let Err(error) = self.start(Some(origin))
-        {
-            self.complete(error);
+        let Some(key) = self
+            .registered
+            .iter()
+            .position(|hotkey| hotkey.is_some_and(|hotkey| hotkey.id() == id))
+        else {
+            return;
+        };
+        if self.key_down.is_some() {
+            return;
+        }
+        self.key_down = Some(id);
+        let now = Instant::now();
+        match &self.phase {
+            Phase::Idle => {
+                let press = ShortcutPress {
+                    id,
+                    at: now,
+                    behavior: self.settings.dictation.behavior,
+                };
+                if let Err(error) = self.start(Some(origin), Some(press), key == 1) {
+                    self.complete(error);
+                }
+            }
+            Phase::Listening {
+                shortcut: Some(press),
+                ..
+            } if press.id == id && press.behavior != ShortcutBehavior::Hold => {
+                self.stop_recording(now)
+            }
+            _ => {}
         }
     }
 
     fn release(&mut self, id: u32, at: Instant) {
-        if self.registered.map(|hotkey| hotkey.id()) != Some(id) || !self.holding {
+        if self.key_down != Some(id) {
             return;
         }
-        self.holding = false;
-        self.stop_recording(at);
+        self.key_down = None;
+        if let Phase::Listening {
+            shortcut: Some(press),
+            ..
+        } = &self.phase
+            && press.id == id
+        {
+            if press.behavior == ShortcutBehavior::Hold
+                || (press.behavior == ShortcutBehavior::Auto
+                    && at.saturating_duration_since(press.at) >= TAP_TIME)
+            {
+                self.stop_recording(at);
+            } else if self.microphone_open {
+                self.show_recording_status();
+            }
+        }
     }
 
     fn stop_recording(&mut self, at: Instant) {
-        if let Phase::Listening { stop } = &self.phase {
-            if stop.send(()).is_ok() {
+        if let Phase::Listening { stop, .. } = &self.phase {
+            if stop.send(Stop::Transcribe).is_ok() {
                 self.released_at = Some(at);
             }
             self.transcribing();
         }
     }
 
-    fn start(&mut self, origin: Option<Origin>) -> Result<(), &'static str> {
-        let source = match self.settings.provider {
+    fn cancel_recording(&mut self) {
+        if let Phase::Listening { stop, .. } = &self.phase
+            && stop.send(Stop::Discard).is_ok()
+        {
+            self.phase = Phase::Cancelling;
+            self.end_recording_audio(false);
+            self.show_status("Cancelling recording…", false, None);
+        }
+    }
+
+    fn transcription_source(&self) -> Result<Source, &'static str> {
+        Ok(match self.settings.provider {
             Provider::Custom => {
                 let endpoint = self
                     .settings
@@ -949,32 +1770,163 @@ impl App {
                     path: self.settings.codex_path.clone(),
                 }
             }
+        })
+    }
+
+    fn job(
+        &self,
+        input: Input,
+        cleanup_shortcut: bool,
+        keep_audio: bool,
+    ) -> Result<Job, &'static str> {
+        let source = self.transcription_source()?;
+        let style = if cleanup_shortcut {
+            self.settings.style()
+        } else {
+            self.settings.active_style()
         };
+        let instructions = self
+            .settings
+            .selected_prompt()
+            .filter(|_| style == Style::Custom)
+            .map(|prompt| prompt.instructions.as_str())
+            .or_else(|| style.instructions());
+        let cleanup = instructions.and_then(|instructions| {
+            let (url, model, key) = if let Some(endpoint) = &self.settings.cleanup_endpoint {
+                let url = endpoint.url().ok()?;
+                let key = self.settings.endpoint_key(url.as_str()).ok()?;
+                (url, endpoint.model.clone(), key)
+            } else if let Source::Custom { endpoint, key } = &source {
+                (
+                    endpoint.cleanup_url()?,
+                    endpoint.cleanup_model.clone()?,
+                    key.clone(),
+                )
+            } else {
+                return None;
+            };
+            Some(PostProcess {
+                url,
+                model,
+                key,
+                instructions: instructions.into(),
+            })
+        });
+        if cleanup_shortcut && cleanup.is_none() {
+            return Err("Configure a cleanup endpoint and choose a prompt in Styles first.");
+        }
+        Ok(Job {
+            source,
+            style,
+            cleanup,
+            languages: self.settings.dictation.languages.clone(),
+            dictionary: self.library.dictionary.clone(),
+            snippets: self.library.snippets.clone(),
+            input,
+            keep_audio,
+        })
+    }
+
+    fn start_file(
+        &mut self,
+        path: PathBuf,
+        destination: JobDestination,
+    ) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation to finish before transcribing a file.");
+        }
+        let keep_audio =
+            self.settings.save_recordings && matches!(destination, JobDestination::Import);
+        let job = self.job(Input::File(path), false, keep_audio)?;
+        self.stop_playback();
+        self.worker
+            .send(job)
+            .map_err(|_| "The dictation worker stopped. Restart Hanasu.")?;
+        self.destination = destination;
+        self.target = None;
         self.released_at = None;
+        self.transcribing();
+        Ok(())
+    }
+
+    fn start(
+        &mut self,
+        origin: Option<Origin>,
+        shortcut: Option<ShortcutPress>,
+        cleanup_shortcut: bool,
+    ) -> Result<(), &'static str> {
+        let (stop, receiver) = mpsc::channel();
+        let input = Input::Microphone {
+            device: self.settings.microphone.clone(),
+            channel: self.settings.dictation.channel,
+            stop: receiver,
+        };
+        let job = self.job(
+            input,
+            cleanup_shortcut,
+            self.settings.save_history && self.settings.save_recordings,
+        )?;
+        self.released_at = None;
+        self.microphone_open = false;
         self.level.store(0, Ordering::Relaxed);
         self.target = if self.settings.auto_paste {
             origin.and_then(|origin| self.desktop.target(origin))
         } else {
             None
         };
-        let (stop, stop_receiver) = mpsc::channel();
-        if self
-            .worker
-            .send(Job {
-                source,
-                style: self.settings.active_style(),
-                microphone: self.settings.microphone.clone(),
-                dictionary: self.library.dictionary.clone(),
-                snippets: self.library.snippets.clone(),
-                stop: stop_receiver,
-            })
-            .is_err()
-        {
+        self.stop_playback();
+        if self.settings.dictation.mute_while_recording {
+            match OutputMute::begin() {
+                Ok(mute) => self.output_mute = Some(mute),
+                Err(error) => self.notice(error, true),
+            }
+        }
+        if self.worker.send(job).is_err() {
+            self.end_recording_audio(false);
             return Err("The dictation worker stopped. Restart Hanasu.");
         }
-        self.phase = Phase::Listening { stop };
+        if self.output_mute.is_none() {
+            self.play_cue(true);
+        }
+        if self.desktop.shortcut_limit().is_none()
+            && let Some(key) = self.settings.cancel_hotkey().ok().flatten()
+        {
+            match self.desktop.register(key) {
+                Ok(()) => self.registered_cancel = Some(key),
+                Err(_) => self.notice(
+                    "The cancel shortcut is in use. You can still cancel from Home.",
+                    true,
+                ),
+            }
+        }
+        self.destination = JobDestination::Dictation;
+        self.phase = Phase::Listening { stop, shortcut };
         self.show_status("Opening microphone…", false, None);
         Ok(())
+    }
+
+    fn end_recording_audio(&mut self, play_cue: bool) {
+        if let Some(key) = self.registered_cancel.take() {
+            self.desktop.unregister(key);
+        }
+        drop(self.output_mute.take());
+        if play_cue {
+            self.play_cue(false);
+        }
+    }
+
+    fn play_cue(&mut self, started: bool) {
+        let options = &self.settings.dictation;
+        if options.audio_feedback && options.feedback_volume > 0 {
+            match Playback::cue(
+                options.output_device.as_deref(),
+                options.feedback_volume,
+                started,
+            ) {
+                Ok(playback) => self.playback = Some((None, playback)),
+                Err(error) => self.notice(error, true),
+            }
+        }
     }
 
     fn transcribing(&mut self) {
@@ -982,9 +1934,25 @@ impl App {
         self.show_status("Transcribing…", false, None);
     }
 
+    fn show_recording_status(&mut self) {
+        let Phase::Listening { shortcut, .. } = &self.phase else {
+            return;
+        };
+        self.microphone_open = true;
+        let text = match shortcut.as_ref().map(|press| press.behavior) {
+            Some(ShortcutBehavior::Hold) => "Recording… Release to transcribe",
+            Some(ShortcutBehavior::Toggle | ShortcutBehavior::Auto) => {
+                "Recording… Press the shortcut to finish"
+            }
+            None => "Recording… Select Stop recording to finish",
+        };
+        self.show_status(text, true, None);
+    }
+
     fn tick(&mut self) {
         let now = Instant::now();
         self.advance_codex_setup(now);
+        self.advance_playback(now);
         if matches!(self.phase, Phase::Listening { .. }) {
             self.status.meter(self.level.load(Ordering::Relaxed));
         }
@@ -1033,17 +2001,22 @@ impl App {
                 recording,
                 completed,
                 working,
+                self.settings.advanced.overlay_at_top,
             );
         }
         if self.dashboard_ready {
-            let state = match self.phase {
-                Phase::Idle => "idle",
-                Phase::Listening { .. } if recording => "recording",
-                Phase::Listening { .. } => "opening",
-                _ => "processing",
+            let (state, can_stop) = match &self.phase {
+                Phase::Idle => ("idle", false),
+                Phase::Listening { shortcut, .. } if recording => {
+                    ("recording", self.key_down.is_none() || shortcut.is_none())
+                }
+                Phase::Listening { .. } => ("opening", false),
+                _ => ("processing", false),
             };
-            self.dashboard
-                .event("phase", serde_json::json!({"state": state, "text": text}));
+            self.dashboard.event(
+                "phase",
+                serde_json::json!({"state": state, "text": text, "can_stop": can_stop}),
+            );
         }
         self.overlay_until = for_time.map(|duration| Instant::now() + duration);
     }
@@ -1052,6 +2025,7 @@ impl App {
         !matches!(self.phase, Phase::Idle)
             || self.overlay_until.is_some()
             || self.codex_setup.is_some()
+            || self.playback.is_some()
     }
 }
 

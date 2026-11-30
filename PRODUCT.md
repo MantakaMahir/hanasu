@@ -16,7 +16,7 @@ People who dictate short bursts into desktop apps, including speakers who altern
 
 ## Capabilities and constraints
 
-Support Codex CLI with ChatGPT sign-in and a separate OpenAI-compatible custom endpoint. Store custom keys per URL in Windows Credential Manager or the Linux Secret Service keyring. Save transcript history and vocabulary locally; recording audio stays in memory until upload. Dictionary hints may travel with the recording. Snippets are applied locally, and cleanup styles send text to the configured custom endpoint. Use real local usage for dashboard metrics.
+Support Codex CLI with ChatGPT sign-in and a separate OpenAI-compatible custom endpoint. Store custom keys per URL in Windows Credential Manager or the Linux Secret Service keyring. Save transcript history and vocabulary locally. Recordings are kept on disk only when the user opts in. Dictionary hints may travel with the recording. Snippets are applied locally, and cleanup styles send text to the selected chat endpoint. Use real local usage for dashboard metrics.
 
 ## Brand commitments
 

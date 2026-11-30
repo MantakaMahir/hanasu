@@ -67,7 +67,14 @@ impl StatusWindow {
         })
     }
 
-    pub fn show(&mut self, text: &str, recording: bool, completed: bool, working: bool) {
+    pub fn show(
+        &mut self,
+        text: &str,
+        recording: bool,
+        completed: bool,
+        working: bool,
+        at_top: bool,
+    ) {
         self.needs_meter = recording;
         self.level = 0;
         let mode = if recording {
@@ -111,7 +118,11 @@ impl StatusWindow {
                 self.window,
                 HWND_TOPMOST,
                 area.left + (area.right - area.left - width) / 2,
-                area.bottom - height - scaled(24),
+                if at_top {
+                    area.top + scaled(24)
+                } else {
+                    area.bottom - height - scaled(24)
+                },
                 width,
                 height,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,

@@ -34,7 +34,14 @@ impl StatusWindow {
         self.inner.is_some()
     }
 
-    pub fn show(&mut self, text: &str, recording: bool, completed: bool, working: bool) {
+    pub fn show(
+        &mut self,
+        text: &str,
+        recording: bool,
+        completed: bool,
+        working: bool,
+        at_top: bool,
+    ) {
         if let Some(pill) = &mut self.inner {
             let state = if recording {
                 "recording"
@@ -51,7 +58,7 @@ impl StatusWindow {
             ));
             pill.recording = recording;
             pill.level = 0;
-            pill.show();
+            pill.show(at_top);
         }
     }
 
@@ -106,7 +113,7 @@ impl Pill {
         })
     }
 
-    fn show(&self) {
+    fn show(&self, at_top: bool) {
         use gtk::prelude::{DeviceExt, GtkWindowExt, MonitorExt, SeatExt, WidgetExt};
         let window = self.window.gtk_window();
         let display = window.display();
@@ -122,7 +129,11 @@ impl Pill {
             let area = monitor.workarea();
             window.move_(
                 area.x() + (area.width() - WIDTH) / 2,
-                area.y() + area.height() - HEIGHT - 20,
+                if at_top {
+                    area.y() + 20
+                } else {
+                    area.y() + area.height() - HEIGHT - 20
+                },
             );
         }
         self.window.set_visible(true);

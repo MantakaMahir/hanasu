@@ -1,4 +1,4 @@
-use crate::settings::wide;
+use crate::settings::{PasteShortcut, wide};
 use std::mem::size_of;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
@@ -108,6 +108,7 @@ pub struct PendingDelivery {
     target: Option<Target>,
     copy_by: Instant,
     clipboard: Option<ClipboardWrite>,
+    shortcut: PasteShortcut,
 }
 
 #[derive(Clone, Copy)]
@@ -124,11 +125,16 @@ pub enum Delivery {
 
 impl PendingDelivery {
     pub fn new(text: String, target: Option<Target>) -> Self {
+        Self::with_shortcut(text, target, PasteShortcut::default())
+    }
+
+    pub fn with_shortcut(text: String, target: Option<Target>, shortcut: PasteShortcut) -> Self {
         Self {
             text: wide(&text.replace("\r\n", "\n").replace('\n', "\r\n")),
             target,
             copy_by: Instant::now() + Duration::from_secs(1),
             clipboard: None,
+            shortcut,
         }
     }
 
@@ -179,7 +185,7 @@ impl PendingDelivery {
                 let paste_here =
                     can_paste && target.is_some_and(Target::is_foreground) && !paste_keys_down();
                 if unsafe { GetClipboardSequenceNumber() } == sequence {
-                    return Some(if paste_here && paste() {
+                    return Some(if paste_here && paste(self.shortcut) {
                         Delivery::Pasted
                     } else {
                         Delivery::Copied
@@ -290,23 +296,41 @@ fn terminal_process(path: &str) -> bool {
 }
 
 fn paste_keys_down() -> bool {
-    [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_V]
-        .into_iter()
-        .any(|key| unsafe { GetAsyncKeyState(i32::from(key)) } < 0)
+    [
+        VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_V, VK_INSERT,
+    ]
+    .into_iter()
+    .any(|key| unsafe { GetAsyncKeyState(i32::from(key)) } < 0)
 }
 
-fn paste() -> bool {
-    let inputs = [
-        key(VK_CONTROL, 0),
-        key(VK_V, 0),
-        key(VK_V, KEYEVENTF_KEYUP),
-        key(VK_CONTROL, KEYEVENTF_KEYUP),
-    ];
+fn paste(shortcut: PasteShortcut) -> bool {
+    let keys: &[VIRTUAL_KEY] = match shortcut {
+        PasteShortcut::CtrlV => &[VK_CONTROL, VK_V],
+        PasteShortcut::CtrlShiftV => &[VK_CONTROL, VK_SHIFT, VK_V],
+        PasteShortcut::ShiftInsert => &[VK_SHIFT, VK_INSERT],
+    };
+    let flags = |vk| {
+        if vk == VK_INSERT {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            0
+        }
+    };
+    let inputs: Vec<_> = keys
+        .iter()
+        .map(|&vk| key(vk, flags(vk)))
+        .chain(
+            keys.iter()
+                .rev()
+                .map(|&vk| key(vk, flags(vk) | KEYEVENTF_KEYUP)),
+        )
+        .collect();
     let size = size_of::<INPUT>() as i32;
     let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size) };
     if sent > 0 && sent < inputs.len() as u32 {
+        let released = &inputs[keys.len()..];
         unsafe {
-            SendInput(2, inputs[2..].as_ptr(), size);
+            SendInput(released.len() as u32, released.as_ptr(), size);
         }
     }
     sent == inputs.len() as u32
