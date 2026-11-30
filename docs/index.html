@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-radius="soft" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFEB">
+  <title>Hanasu Docs | Installation, setup, and troubleshooting</title>
+  <meta name="description" content="Install Hanasu on Windows or Ubuntu, connect Codex CLI or an OpenAI-compatible endpoint, configure shortcuts, and troubleshoot dictation.">
+  <link rel="canonical" href="https://mantakamahir.github.io/hanasu/docs/">
+  <meta property="og:title" content="Hanasu Docs">
+  <meta property="og:description" content="Installation, provider setup, dictation controls, and troubleshooting for Hanasu.">
+  <meta property="og:url" content="https://mantakamahir.github.io/hanasu/docs/">
+  <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
+  <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <link rel="stylesheet" href="../assets/motion/motion.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-bar">
+      <a class="skip" href="#main">Skip to content</a>
+      <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
+      <nav class="site-nav docs-site-nav" aria-label="Main"><a href="../#how">How it works</a><a href="./" aria-current="page">Docs</a><a class="github-nav" href="https://github.com/MantakaMahir/hanasu-dictation">GitHub</a></nav>
+      <a class="btn btn--primary header-download" href="../#download">Download</a>
+    </div>
+  </header>
+  <main id="main" class="wrap docs-layout">
+    <aside class="docs-nav" aria-label="Guide contents">
+      <p>On this page</p>
+      <nav aria-label="On this page"><a href="#install">Install</a><a href="#connect">Connect a provider</a><a href="#dictate">Dictate</a><a href="#styles">Styles and prompts</a><a href="#history">History and recordings</a><a href="#settings">Advanced settings</a><a href="#update">Updates and removal</a><a href="#troubleshooting">Troubleshooting</a><a href="#privacy">Data and privacy</a></nav>
+    </aside>
+    <article class="docs-content">
+      <h1>Hanasu Docs</h1>
+      <p class="docs-lead">Install the app, connect a transcription provider, and run your first dictation.</p>
+
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install and open Hanasu</h2>
+        <p>Quit Hanasu or the earlier Flow preview before installing an update. Paste the whole block for your OS.</p>
+        <h3>Windows 10 or 11, x64</h3>
+        <p>Open PowerShell as your regular user. The installer checks for Microsoft Edge WebView2 and installs the runtime if needed. The Hanasu installer itself is unsigned.</p>
+        <div class="code-block"><div class="code-bar"><span>PowerShell</span><button type="button" class="btn btn--secondary" data-copy="windows-command" hidden>Copy command</button></div><pre><code id="windows-command">&amp; {
+    $ErrorActionPreference = 'Stop'
+    $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
+    try {
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
+        if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
+        Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
+    } finally {
+        Remove-Item -LiteralPath $setup -ErrorAction SilentlyContinue
+    }
+}</code></pre></div>
+        <p>Prefer a manual download? Run <a href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64-Setup.exe">Setup EXE</a> and open Hanasu from the Start menu, or run the <a href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64.exe">portable EXE</a> directly. The portable edition also needs WebView2.</p>
+        <h3>Ubuntu 24.04, x64 or ARM64</h3>
+        <p>Open a terminal in your desktop session. The command picks the right package, installs it with <code>apt</code>, and launches it as your user.</p>
+        <div class="code-block"><div class="code-bar"><span>Bash</span><button type="button" class="btn btn--secondary" data-copy="linux-command" hidden>Copy command</button></div><pre><code id="linux-command">(
+    set -e
+    case "$(dpkg --print-architecture)" in
+        amd64) arch=x64 ;;
+        arm64) arch=arm64 ;;
+        *) printf '%s\n' 'Hanasu supports Ubuntu 24.04 on x64 and ARM64.' &gt;&amp;2; exit 1 ;;
+    esac
+    command -v curl &gt;/dev/null || sudo apt install -y curl
+    download=$(mktemp -d)
+    trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
+    curl -fsSL "https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    chmod 755 "$download"
+    sudo apt install -y "$download/hanasu.deb"
+    nohup hanasu-dictation &gt;/dev/null 2&gt;&amp;1 &amp;
+)</code></pre></div>
+        <p>For a manual install, get the <a href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-x64.deb">x64 package</a> or the <a href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-arm64.deb">ARM64 package</a>, run <code>sudo apt install ./Hanasu-Linux-x64.deb</code> or <code>sudo apt install ./Hanasu-Linux-arm64.deb</code> from the download folder, then open Hanasu from the application menu. SHA-256 checksums are on the <a href="https://github.com/MantakaMahir/hanasu-dictation/releases/tag/v0.4.1">release page</a>.</p>
+      </section>
+
+      <section id="connect" aria-labelledby="connect-title">
+        <h2 id="connect-title">Connect a transcription provider</h2>
+        <h3>Codex CLI · ChatGPT subscription</h3>
+        <ol><li>Open Hanasu. It looks for Codex CLI and checks your ChatGPT sign-in.</li><li>If Codex is missing, choose <strong>Install Codex</strong> or follow the <a href="https://github.com/openai/codex#installing-and-running-codex-cli">official install guide</a>.</li><li>Choose <strong>Sign in with ChatGPT</strong>, finish in the browser, and return to Hanasu. It checks your sign-in again automatically.</li><li>When Hanasu says <strong>Ready to dictate</strong>, press <strong>Try dictation</strong> on Home. If the CLI was installed in a custom location, enter its executable path in <strong>Setup</strong> and check again.</li></ol>
+        <p>A compatible ChatGPT subscription and workspace are required, with no separate transcription API key or bill for this route. This integration relies on a ChatGPT endpoint that OpenAI does not document as a public API. A successful sign-in check and a successful first dictation verify different things. Hanasu does not start a Codex agent session.</p>
+        <h3>OpenAI-compatible endpoint</h3>
+        <ol><li>Open <strong>Setup</strong> and select <strong>OpenAI-compatible endpoint</strong>.</li><li>Enter the full transcription URL, such as <code>https://api.openai.com/v1/audio/transcriptions</code>. For a local server, HTTP is allowed on localhost and loopback addresses.</li><li>Enter a model supported by your provider and an API key if required. Save the provider, then try dictation from Home.</li></ol>
+        <p>The endpoint receives a WAV as multipart form data and must return a JSON object with a <code>text</code> field. Any charges come from that provider. This option does not require ChatGPT or Codex.</p>
+      </section>
+
+      <section id="dictate" aria-labelledby="dictate-title">
+        <h2 id="dictate-title">Record your first dictation</h2>
+        <ol><li>On Home, choose <strong>Try dictation</strong>, speak, then choose <strong>Stop recording</strong>. This copies the result.</li><li>With Windows or Linux X11, click a text field in another app. Hold <strong>Ctrl+Shift+F9</strong>, speak, and release. Hanasu pastes into the original window when it can verify the target.</li><li>Use <strong>Settings</strong> to change the shortcut or pick <strong>Toggle</strong> for two presses or <strong>Auto</strong> for either a tap or a hold. You can also choose a microphone, input channel, preferences for speech languages, or feedback sound.</li></ol>
+        <p>On Wayland, use the Home buttons and paste manually. If focus changes or the target is a recognized terminal, Hanasu leaves the text on the clipboard. Recordings from the microphone are capped at 60 seconds.</p>
+        <p>Use <strong>Dictionary</strong> for names or terms the provider mishears. In <strong>Snippets</strong>, map a phrase you say on its own to text you want inserted as-is.</p>
+      </section>
+
+      <section id="styles" aria-labelledby="styles-title">
+        <h2 id="styles-title">Styles and cleanup prompts</h2>
+        <p>Transcription works on its own. To edit it afterward, open <strong>Styles</strong> and enter a chat completions base URL (for example, <code>https://api.openai.com/v1</code>), a chat model, and a key if required. With an OpenAI-compatible transcription endpoint, you can also reuse its connection.</p>
+        <p>Choose <strong>Improve Transcriptions</strong> to fix spelling, punctuation, numbers, and fillers while keeping the original language and meaning. Customize a copy or create a new prompt; use <code>${output}</code> to indicate the transcript. Turn on <strong>Apply to regular dictation</strong>, or assign a separate shortcut that always uses the selected prompt. Select <strong>Verbatim</strong> to skip the cleanup pass. If cleanup fails, the original transcript is kept.</p>
+      </section>
+
+      <section id="history" aria-labelledby="history-title">
+        <h2 id="history-title">History and recordings</h2>
+        <p>Search saved text, star entries you want to keep, and open an entry to copy or delete it. Under <strong>Settings → Advanced → History</strong>, you can turn on local audio storage. Recordings you keep can be played back or sent to the provider again. The default is to save transcript history without audio.</p>
+        <p><strong>Transcribe a WAV file</strong> opens a local file and adds the resulting transcript to History. It accepts PCM or float WAV up to 10 minutes and 32 million samples. If a provider enforces a smaller upload limit, choose a shorter file.</p>
+        <p>History limits exclude favorites. Expiring a nonfavorite recording leaves its text in History. Deleting an entry also removes its saved audio.</p>
+      </section>
+
+      <section id="settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Advanced settings</h2>
+        <ul><li><strong>App:</strong> launch at login, start hidden, control the tray icon, or put the floating pill at the top or bottom of your screen.</li><li><strong>Output:</strong> choose auto-paste or clipboard-only, configure the paste shortcut, or append a space to new dictations.</li><li><strong>Transcription:</strong> open Dictionary for vocabulary or Styles for cleanup.</li><li><strong>History:</strong> manage transcript limits, saved audio, and recording retention.</li></ul>
+        <p>Choose <strong>Save settings</strong> to apply your changes. Use <strong>About</strong> for the installed version, appearance, release notes, and data and log folders.</p>
+      </section>
+
+      <section id="update" aria-labelledby="update-title">
+        <h2 id="update-title">Updates and removal</h2>
+        <p>Quit Hanasu, then run the new Windows installer, replace the portable EXE, or install the new Ubuntu package. Your saved settings, keys, and history carry forward. On the first launch after an upgrade, Hanasu shows <strong>What’s new</strong>. Turn that dialog off in About.</p>
+        <p>To uninstall, use Windows <strong>Installed apps</strong>, delete the portable EXE, or run <code>sudo apt remove hanasu-dictation</code> on Ubuntu. The app data stays in place for reinstalling. Turn off <strong>Launch at login</strong> first if you enabled it.</p>
+      </section>
+
+      <section id="troubleshooting" aria-labelledby="troubleshooting-title">
+        <h2 id="troubleshooting-title">Troubleshooting</h2>
+        <details><summary>Hanasu can’t find Codex or its sign-in</summary><p>Run <code>codex --version</code> in a terminal. If it works there, set the full path under Setup and check again. Use the browser with the ChatGPT account and workspace you want Hanasu to use. A sign-in can succeed even if the workspace does not allow transcription.</p></details>
+        <details><summary>The microphone or channel doesn’t work</summary><p>Check system microphone permissions and input levels. Refresh audio devices in Settings, select the correct input, and try <strong>Average all channels</strong> if the file or device uses different channels.</p></details>
+        <details><summary>The shortcut or paste doesn’t work</summary><p>On Wayland, use Home and paste manually. On Windows and X11, verify the shortcut is available in Settings and test it in a text editor. Keep the original window in focus. For a recognized terminal, elevated window, or other unsuitable target, paste using the clipboard.</p></details>
+        <details><summary>The endpoint rejects a recording</summary><p>Check the URL, model, key, and provider permissions. On Linux, make sure your desktop keyring is running and unlocked if you use a saved key. If only cleanup fails, verify the chat completions model separately in Styles.</p></details>
+        <details><summary>The Windows window won’t open</summary><p>Install or repair <a href="https://developer.microsoft.com/microsoft-edge/webview2/">Microsoft Edge WebView2 Runtime</a>. If Hanasu is already running, open it from the Start menu or tray. The installer is per user; it doesn’t need elevated permissions.</p></details>
+        <p>For other issues, use <strong>About → Log directory</strong> and <a href="https://github.com/MantakaMahir/hanasu-dictation/issues">report the problem on GitHub</a> with your OS, app version, and what you tried.</p>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Data and privacy</h2>
+        <p>Audio and dictionary hints go directly to the provider you selected. Cleanup, if configured, sends transcript text to its own endpoint. There is no Hanasu transcription server. Hanasu does not store a copy of your Codex token.</p>
+        <p>On Windows, the local library is under <code>%LOCALAPPDATA%\DesktopDictation</code> and settings are in the user registry. On Ubuntu, the app uses <code>~/.local/share/Flow</code> and <code>~/.config/Flow</code> unless you’ve customized the XDG locations. Custom keys are scoped per URL and stored in Windows Credential Manager or your Linux Secret Service keyring.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../#download">Downloads</a><a class="link" href="https://github.com/MantakaMahir/hanasu-dictation">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu-dictation/blob/main/LICENSE">MIT License</a></nav></div></footer>
+  <script type="module" src="../assets/motion/motion.js"></script>
+  <script defer src="../site.js"></script>
+</body>
+</html>
