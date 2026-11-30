@@ -1,16 +1,17 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample};
+use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Resampler};
 use serde::Serialize;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 pub const MAX_RECORDING: Duration = Duration::from_secs(60);
 const WAV_RATE: u32 = 16_000;
+const NO_INPUT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[cfg(windows)]
 pub struct OutputMute {
@@ -205,7 +206,8 @@ pub struct Clip {
 pub struct Recording {
     stream: cpal::Stream,
     samples: Arc<Mutex<Vec<f32>>>,
-    failed: Arc<AtomicBool>,
+    failure: Arc<OnceLock<ErrorKind>>,
+    opened_at: Instant,
     rate: u32,
     channels: usize,
 }
@@ -217,16 +219,17 @@ impl Recording {
         level: &Arc<AtomicU32>,
     ) -> Result<Self, &'static str> {
         let device = if let Some(id) = microphone {
-            find_device(id)
-                .ok_or("The selected microphone is unavailable. Choose another in Settings.")?
+            find_device(id).ok_or(
+                "The selected microphone is unavailable. Choose another in Settings → Sound.",
+            )?
         } else {
             audio_host()
                 .default_input_device()
-                .ok_or("No default microphone is available.")?
+                .ok_or("No default microphone is available. Choose an input in Settings → Sound.")?
         };
         let native = device
             .default_input_config()
-            .map_err(|_| "Can't open the microphone. Check your system sound settings.")?;
+            .map_err(|error| microphone_error(error.kind()))?;
         let config = native.config();
         let channel = channel.map(|number| usize::from(number.saturating_sub(1)));
         if channel.is_some_and(|index| index >= usize::from(config.channels)) {
@@ -249,7 +252,7 @@ impl Recording {
             .try_reserve_exact(max_samples)
             .map_err(|_| "Not enough memory for this microphone format.")?;
         let samples = Arc::new(Mutex::new(buffer));
-        let failed = Arc::new(AtomicBool::new(false));
+        let failure = Arc::new(OnceLock::new());
 
         macro_rules! stream {
             ($sample:ty) => {
@@ -257,7 +260,7 @@ impl Recording {
                     &device,
                     config,
                     &samples,
-                    &failed,
+                    &failure,
                     level,
                     max_samples,
                     channel,
@@ -279,28 +282,39 @@ impl Recording {
             SampleFormat::U64 => stream!(u64),
             _ => return Err("This microphone's sample format isn't supported."),
         }
-        .map_err(|_| "Couldn't open the microphone. Check your system microphone permissions.")?;
+        .map_err(|error| microphone_error(error.kind()))?;
         stream
             .play()
-            .map_err(|_| "Couldn't start recording from the microphone.")?;
+            .map_err(|error| microphone_error(error.kind()))?;
 
         Ok(Self {
             stream,
             samples,
-            failed,
+            failure,
+            opened_at: Instant::now(),
             rate: config.sample_rate,
             channels,
         })
     }
 
-    pub fn failed(&self) -> bool {
-        self.failed.load(Ordering::Relaxed)
+    pub fn failure(&self) -> Option<&'static str> {
+        if let Some(&kind) = self.failure.get() {
+            return Some(microphone_error(kind));
+        }
+        if self.opened_at.elapsed() >= NO_INPUT_TIMEOUT
+            && self.samples.lock().is_ok_and(|samples| samples.is_empty())
+        {
+            return Some(
+                "The microphone sent no audio. Check the input level and selected microphone in Settings → Sound.",
+            );
+        }
+        None
     }
 
     pub fn finish(self) -> Result<Option<Clip>, &'static str> {
         drop(self.stream);
-        if self.failed.load(Ordering::Relaxed) {
-            return Err("The microphone stopped working. Try recording again.");
+        if let Some(&kind) = self.failure.get() {
+            return Err(microphone_error(kind));
         }
         let samples = std::mem::take(&mut *self.samples.lock().unwrap_or_else(|e| e.into_inner()));
         // A quick tap may deliver no audio or only a partial input buffer.
@@ -318,7 +332,7 @@ fn build_stream<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
     samples: &Arc<Mutex<Vec<f32>>>,
-    failed: &Arc<AtomicBool>,
+    failure: &Arc<OnceLock<ErrorKind>>,
     level: &Arc<AtomicU32>,
     max_samples: usize,
     channel: Option<usize>,
@@ -328,7 +342,7 @@ where
     f32: FromSample<T>,
 {
     let samples = Arc::clone(samples);
-    let failed = Arc::clone(failed);
+    let failure = Arc::clone(failure);
     let level = Arc::clone(level);
     let channels = usize::from(config.channels);
     device.build_input_stream(
@@ -352,9 +366,43 @@ where
                 level.store((peak.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
             }
         },
-        move |_| failed.store(true, Ordering::Relaxed),
+        move |error| note_capture_notification(&failure, error.kind()),
         None,
     )
+}
+
+fn note_capture_notification(failure: &OnceLock<ErrorKind>, kind: ErrorKind) {
+    // WASAPI reports a recoverable buffer discontinuity as Xrun and still delivers audio.
+    if !matches!(
+        kind,
+        ErrorKind::Xrun | ErrorKind::RealtimeDenied | ErrorKind::DeviceChanged
+    ) {
+        let _ = failure.set(kind);
+    }
+}
+
+fn microphone_error(kind: ErrorKind) -> &'static str {
+    match kind {
+        ErrorKind::DeviceNotAvailable => {
+            "The microphone is no longer available. Reconnect it or choose another in Settings → Sound."
+        }
+        ErrorKind::PermissionDenied => {
+            "Microphone access is blocked. Allow desktop apps to use the microphone in your system settings."
+        }
+        ErrorKind::DeviceBusy => {
+            "The microphone is busy. Close the other app using it or choose another input in Settings → Sound."
+        }
+        ErrorKind::StreamInvalidated => {
+            "The microphone connection changed. Try again or choose an input in Settings → Sound."
+        }
+        ErrorKind::UnsupportedConfig => {
+            "This microphone's audio format isn't supported. Change its format in system sound settings or choose another input."
+        }
+        ErrorKind::HostUnavailable => {
+            "The system audio service isn't available. Check your system sound settings."
+        }
+        _ => "Couldn't record from the microphone. Check your input in Settings → Sound.",
+    }
 }
 
 pub fn load_clip(path: &Path) -> Result<Clip, &'static str> {
@@ -565,6 +613,22 @@ fn encode_wav(samples: &[f32], channels: usize, rate: u32) -> Result<Vec<u8>, &'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_survives_buffer_glitches_and_reports_the_first_fatal_error() {
+        let failure = OnceLock::new();
+        for kind in [
+            ErrorKind::Xrun,
+            ErrorKind::RealtimeDenied,
+            ErrorKind::DeviceChanged,
+        ] {
+            note_capture_notification(&failure, kind);
+        }
+        assert_eq!(failure.get(), None);
+        note_capture_notification(&failure, ErrorKind::StreamInvalidated);
+        note_capture_notification(&failure, ErrorKind::DeviceNotAvailable);
+        assert_eq!(failure.get(), Some(&ErrorKind::StreamInvalidated));
+    }
 
     #[test]
     fn transcription_wav_is_mono_16khz_signed_pcm() {

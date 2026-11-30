@@ -74,7 +74,7 @@ Hanasu skips auto-paste in recognized terminals and editors with integrated term
 
 ## Set up transcription
 
-Hanasu offers two separate providers in **Settings → Transcription**.
+Hanasu offers two separate providers in **Setup**.
 
 ### Codex CLI · ChatGPT subscription
 
@@ -90,9 +90,9 @@ This mode is an unofficial integration that relies on Codex CLI account informat
 
 ### OpenAI-compatible endpoint
 
-Choose **OpenAI-compatible endpoint** in Settings and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
+Choose **OpenAI-compatible endpoint** in Setup and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
 
-A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose. Configure the transcription URL, model, and optional key in **Setup**.
+A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose.
 
 ## Styles, history, and updates
 

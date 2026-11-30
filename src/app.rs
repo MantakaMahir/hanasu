@@ -71,6 +71,7 @@ fn release_notes() -> &'static [&'static str] {
             "Connect Codex or a custom transcription endpoint in the new Setup tab.",
             "Choose Hold, Toggle, or Auto for dictation, with more sound and output controls in Settings.",
             "Use editable cleanup prompts in Styles, and keep, play, or transcribe WAV recordings from History.",
+            "Fixed a Windows audio-buffer glitch that could end a recording early.",
         ],
         _ => &[],
     }
@@ -189,7 +190,7 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>, data_dir: Pa
                     }
                     let recording = Recording::start(device.as_deref(), channel, &level)?;
                     waker.post(Event::Started);
-                    if !wait_for_recording(&recording, &stop) {
+                    if !wait_for_recording(&recording, &stop)? {
                         drop(recording);
                         cancelled = true;
                         return Ok(None);
@@ -235,17 +236,21 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>, data_dir: Pa
     }
 }
 
-fn wait_for_recording(recording: &Recording, stop: &Receiver<Stop>) -> bool {
+fn wait_for_recording(recording: &Recording, stop: &Receiver<Stop>) -> Result<bool, &'static str> {
     let until = Instant::now() + MAX_RECORDING;
     loop {
         let remaining = until.saturating_duration_since(Instant::now());
         match stop.recv_timeout(remaining.min(Duration::from_millis(100))) {
-            Ok(Stop::Transcribe) => return true,
-            Ok(Stop::Discard) | Err(mpsc::RecvTimeoutError::Disconnected) => return false,
-            Err(mpsc::RecvTimeoutError::Timeout) if remaining.is_zero() || recording.failed() => {
-                return true;
+            Ok(Stop::Transcribe) => return Ok(true),
+            Ok(Stop::Discard) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(false),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if let Some(error) = recording.failure() {
+                    return Err(error);
+                }
+                if remaining.is_zero() {
+                    return Ok(true);
+                }
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
 }
@@ -1996,13 +2001,20 @@ impl App {
         if self.settings.show_overlay {
             let completed = text.starts_with("Pasted") || text.starts_with("Copied");
             let working = matches!(self.phase, Phase::Transcribing);
-            self.status.show(
-                if recording { "Listening…" } else { text },
-                recording,
-                completed,
-                working,
-                self.settings.advanced.overlay_at_top,
-            );
+            if matches!(self.phase, Phase::Idle)
+                && self.dashboard_ready
+                && self.dashboard.is_active()
+            {
+                self.status.hide();
+            } else {
+                self.status.show(
+                    if recording { "Listening…" } else { text },
+                    recording,
+                    completed,
+                    working,
+                    self.settings.advanced.overlay_at_top,
+                );
+            }
         }
         if self.dashboard_ready {
             let (state, can_stop) = match &self.phase {

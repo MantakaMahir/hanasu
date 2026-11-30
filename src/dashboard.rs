@@ -368,6 +368,18 @@ impl Dashboard {
                 .evaluate_script(&format!("window.hanasuReceive?.({payload})"));
         }
     }
+
+    #[cfg(windows)]
+    pub fn is_active(&self) -> bool {
+        unsafe { GetForegroundWindow() == self.hwnd() }
+    }
+
+    #[cfg(not(windows))]
+    pub fn is_active(&self) -> bool {
+        use gtk::prelude::GtkWindowExt;
+        use tao::platform::unix::WindowExtUnix;
+        self.window.gtk_window().is_active()
+    }
 }
 
 fn dashboard_view(

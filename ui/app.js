@@ -665,11 +665,13 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   }
   updateRecordButton();
   const message = $("record-message");
-  message.hidden = !text;
-  message.textContent = text;
+  const homeVisible = currentView === "home" && !$("dictation-hero").hidden;
+  const showOnHome = Boolean(text) && (phase !== "idle" || homeVisible);
+  message.hidden = !showOnHome;
+  message.textContent = showOnHome ? text : "";
   clearTimeout(recordMessageTimer);
   if (phase === "idle") {
-    if (text) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
+    if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
     recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
   $("history-status").hidden = phase === "idle" || !text;
