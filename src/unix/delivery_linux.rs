@@ -1,0 +1,276 @@
+use gtk::gdk;
+use std::cell::OnceCell;
+use x11rb::connection::Connection;
+use x11rb::protocol::xkb::ConnectionExt as _;
+use x11rb::protocol::xproto::{self, AtomEnum, ConnectionExt as _};
+use x11rb::protocol::xtest::ConnectionExt as _;
+use x11rb::rust_connection::RustConnection;
+use x11rb::{CURRENT_TIME, NONE};
+
+const CONTROL_LEFT: u32 = 0xffe3;
+const LETTER_V: u32 = b'v' as u32;
+
+struct X11 {
+    conn: RustConnection,
+    root: u32,
+    active: u32,
+    pid: u32,
+    clipboard: u32,
+}
+
+impl X11 {
+    fn connect() -> Option<Self> {
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let root = conn.setup().roots.get(screen)?.root;
+        let intern = |name: &[u8]| Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
+        let active = intern(b"_NET_ACTIVE_WINDOW")?;
+        let pid = intern(b"_NET_WM_PID")?;
+        let clipboard = intern(b"CLIPBOARD")?;
+        Some(Self {
+            conn,
+            root,
+            active,
+            pid,
+            clipboard,
+        })
+    }
+
+    fn focus(&self) -> Option<Focus> {
+        let active = self
+            .conn
+            .get_property(false, self.root, self.active, AtomEnum::WINDOW, 0, 1)
+            .ok()?;
+        let focused = self.conn.get_input_focus().ok()?;
+        let window = active.reply().ok()?.value32()?.next()?;
+        let focused = focused.reply().ok()?.focus;
+        if window == NONE || focused <= 1 {
+            return None;
+        }
+        // An EWMH window can briefly disagree with the server's actual input focus.
+        let mut ancestor = focused;
+        for _ in 0..32 {
+            if ancestor == window {
+                return Some(Focus { window, focused });
+            }
+            if ancestor == self.root || ancestor == NONE {
+                break;
+            }
+            ancestor = self.conn.query_tree(ancestor).ok()?.reply().ok()?.parent;
+        }
+        None
+    }
+
+    fn permits_paste(&self, window: u32) -> Option<bool> {
+        let pid = self
+            .conn
+            .get_property(false, window, self.pid, AtomEnum::CARDINAL, 0, 1)
+            .ok()?;
+        let class = self
+            .conn
+            .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+            .ok()?;
+        let pid = pid.reply().ok()?.value32()?.next()?;
+        let class = class.reply().ok()?;
+        if pid == 0 || pid == std::process::id() || class.value.is_empty() || class.bytes_after != 0
+        {
+            return Some(false);
+        }
+        let class = String::from_utf8_lossy(&class.value).to_ascii_lowercase();
+        Some(!class.split('\0').any(|name| {
+            [
+                "terminal",
+                "xterm",
+                "konsole",
+                "kitty",
+                "alacritty",
+                "wezterm",
+                "terminator",
+                "tilix",
+                "guake",
+                "foot",
+                "yakuake",
+                "ghostty",
+                "rxvt",
+                "st-256color",
+                "code",
+                "cursor",
+                "vscodium",
+                "jetbrains",
+                "zed",
+            ]
+            .iter()
+            .any(|blocked| name.contains(blocked))
+        }))
+    }
+
+    fn clipboard_owner(&self) -> Option<u32> {
+        let owner = self
+            .conn
+            .get_selection_owner(self.clipboard)
+            .ok()?
+            .reply()
+            .ok()?
+            .owner;
+        (owner != NONE).then_some(owner)
+    }
+
+    fn keys_released(&self) -> Option<bool> {
+        Some(self.conn.query_keymap().ok()?.reply().ok()?.keys == [0; 32])
+    }
+
+    fn paste(&self, target: Focus) -> Option<()> {
+        let xkb = self.conn.xkb_use_extension(1, 0).ok()?.reply().ok()?;
+        if !xkb.supported || self.conn.xkb_get_state(0x0100).ok()?.reply().ok()?.group != 0.into() {
+            return None;
+        }
+        let setup = self.conn.setup();
+        let first = setup.min_keycode;
+        let count = setup.max_keycode.checked_sub(first)?.checked_add(1)?;
+        let mapping = self
+            .conn
+            .get_keyboard_mapping(first, count)
+            .ok()?
+            .reply()
+            .ok()?;
+        let width = usize::from(mapping.keysyms_per_keycode);
+        if width == 0 {
+            return None;
+        }
+        let keycode = |keysym| {
+            let index = mapping
+                .keysyms
+                .chunks_exact(width)
+                .position(|row| row[0] == keysym)?;
+            first.checked_add(u8::try_from(index).ok()?)
+        };
+        let control = keycode(CONTROL_LEFT)?;
+        let v = keycode(LETTER_V)?;
+        if self.focus() != Some(target) || self.keys_released() != Some(true) {
+            return None;
+        }
+        let press = xproto::KEY_PRESS_EVENT;
+        let release = xproto::KEY_RELEASE_EVENT;
+        for (event, code) in [
+            (press, control),
+            (press, v),
+            (release, v),
+            (release, control),
+        ] {
+            let request = self
+                .conn
+                .xtest_fake_input(event, code, CURRENT_TIME, self.root, 0, 0, 0)
+                .ok()?
+                .check();
+            if request.is_err() {
+                // Release a synthetic modifier if a later event failed.
+                for code in [v, control] {
+                    if let Ok(cookie) =
+                        self.conn
+                            .xtest_fake_input(release, code, CURRENT_TIME, self.root, 0, 0, 0)
+                    {
+                        cookie.ignore_error();
+                    }
+                }
+                let _ = self.conn.flush();
+                return None;
+            }
+        }
+        Some(())
+    }
+}
+
+thread_local! {
+    static X11_CONNECTION: OnceCell<Option<X11>> = const { OnceCell::new() };
+}
+
+fn with_x11<T>(use_connection: impl FnOnce(&X11) -> Option<T>) -> Option<T> {
+    X11_CONNECTION.with(|connection| {
+        connection
+            .get_or_init(X11::connect)
+            .as_ref()
+            .and_then(use_connection)
+    })
+}
+
+pub(crate) fn x11_available() -> bool {
+    with_x11(|_| Some(())).is_some()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Focus {
+    window: u32,
+    focused: u32,
+}
+
+pub(crate) type Origin = Option<Focus>;
+
+pub(crate) fn shortcut_origin() -> Origin {
+    with_x11(X11::focus)
+}
+
+pub(crate) struct Target(Focus);
+
+impl Target {
+    pub(crate) fn snapshot(origin: Origin) -> Option<Self> {
+        let focus = origin?;
+        (Some(focus) == shortcut_origin()
+            && with_x11(|x11| x11.permits_paste(focus.window)) == Some(true))
+        .then_some(Self(focus))
+    }
+
+    pub(crate) fn is_current(&self) -> bool {
+        shortcut_origin() == Some(self.0)
+    }
+
+    pub(crate) fn keys_released(&self) -> bool {
+        with_x11(X11::keys_released) == Some(true)
+    }
+
+    pub(crate) fn paste(&self) -> bool {
+        with_x11(|x11| x11.paste(self.0)).is_some()
+    }
+}
+
+pub(super) struct Clipboard {
+    clipboard: gtk::Clipboard,
+    owner: Option<u32>,
+}
+
+impl Clipboard {
+    pub(super) fn write(text: &str, track: bool) -> Result<Self, &'static str> {
+        let display = gdk::Display::default().ok_or("Couldn't access the desktop clipboard.")?;
+        let clipboard = gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD);
+        clipboard.set_text(text);
+        let owner = if track {
+            display.sync();
+            gdk::selection_owner_get_for_display(&display, &gdk::SELECTION_CLIPBOARD).and_then(
+                |window| {
+                    use gtk::glib::translate::ToGlibPtr;
+                    // GTK returns a local GDK window only if Hanasu owns the X11 selection.
+                    let xid = unsafe { gdk_x11_window_get_xid(window.to_glib_none().0) };
+                    u32::try_from(xid).ok()
+                },
+            )
+        } else {
+            display.flush();
+            None
+        };
+        Ok(Self { clipboard, owner })
+    }
+
+    pub(super) fn is_current(&self, expected: &str) -> bool {
+        let owner = with_x11(X11::clipboard_owner);
+        owner.is_some()
+            && (self.owner == owner
+                || (self
+                    .clipboard
+                    .wait_for_text()
+                    .is_some_and(|text| text.as_str() == expected)
+                    && with_x11(X11::clipboard_owner) == owner))
+    }
+}
+
+#[link(name = "gdk-3")]
+unsafe extern "C" {
+    fn gdk_x11_window_get_xid(window: *mut gdk::ffi::GdkWindow) -> libc::c_ulong;
+}

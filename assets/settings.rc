@@ -1,0 +1,5 @@
+#include <windows.h>
+
+1 RT_MANIFEST "assets/app.manifest"
+
+101 ICON "assets/hanasu.ico"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hanasu
+GenericName=Desktop Dictation
+Comment=Record and transcribe dictation
+Exec=hanasu-dictation
+Icon=com.mantakamahir.hanasu
+Terminal=false
+Categories=Utility;Accessibility;

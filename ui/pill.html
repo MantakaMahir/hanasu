@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Hanasu recording indicator</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: transparent; }
+    body { display: grid; place-items: center; color: #FFFFEB; font: 14px -apple-system, system-ui, sans-serif; }
+    main { display: flex; align-items: center; gap: 9px; min-width: 152px; max-width: calc(100% - 6px); min-height: 34px; padding: 6px 13px; background: #1A1A1A; border-radius: 24px; }
+    main[hidden] { display: none; }
+    #signal { flex: 0 0 7px; height: 7px; border-radius: 50%; background: #FFFFEB; }
+    [data-state="recording"] #signal { background: #FFA946; }
+    [data-state="working"] #signal { background: #F0D7FF; }
+    [data-state="complete"] #signal { background: #AAE3B5; }
+    #meter { display: none; gap: 2px; align-items: center; height: 22px; }
+    [data-state="recording"] #meter { display: flex; }
+    #meter b { width: 2px; border-radius: 2px; background: currentColor; height: calc(3px + var(--peak) * var(--level, .4)); }
+    #text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    @media (prefers-reduced-motion: reduce) { #meter b { height: calc(3px + var(--peak) * .45); } }
+  </style>
+</head>
+<body>
+  <main hidden aria-live="polite">
+    <span id="signal" aria-hidden="true"></span>
+    <span id="meter" aria-hidden="true"><b style="--peak: 7px"></b><b style="--peak: 13px"></b><b style="--peak: 18px"></b><b style="--peak: 12px"></b><b style="--peak: 8px"></b></span>
+    <span id="text"></span>
+  </main>
+  <script>
+    const pill = document.querySelector("main");
+    const text = document.querySelector("#text");
+    window.setLevel = (level) => pill.style.setProperty("--level", .35 + level * .65);
+    window.setPill = (message, state) => {
+      text.textContent = message;
+      pill.dataset.state = state;
+      pill.hidden = false;
+      window.setLevel(0);
+    };
+    if (window.hanasuPill) window.setPill(...window.hanasuPill);
+  </script>
+</body>
+</html>

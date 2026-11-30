@@ -1,0 +1,597 @@
+use crate::library::Style;
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+use reqwest::Url;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+#[cfg(not(windows))]
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+#[cfg(windows)]
+use std::mem::size_of_val;
+use std::net::IpAddr;
+#[cfg(windows)]
+use std::ptr::null_mut;
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_NOT_FOUND, ERROR_SUCCESS, GetLastError,
+};
+#[cfg(windows)]
+use windows_sys::Win32::Security::Credentials::*;
+#[cfg(windows)]
+use windows_sys::Win32::System::Registry::*;
+#[cfg(windows)]
+use zeroize::Zeroize;
+use zeroize::Zeroizing;
+
+#[cfg(windows)]
+const REGISTRY_KEY: &str = "Software\\DesktopDictation";
+#[cfg(any(windows, test))]
+const LEGACY_ENDPOINT: &str = "https://codex.gotiq.co/v1/audio/transcriptions";
+#[cfg(windows)]
+const LEGACY_CREDENTIAL: &str = "DesktopDictation/codex.gotiq.co";
+#[cfg(any(windows, test))]
+pub const DEFAULT_MODEL: &str = "gpt-4o-transcribe";
+pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Settings to start dictating.";
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F9";
+#[cfg(windows)]
+pub const KEY_STORE: &str = "Windows Credential Manager";
+#[cfg(target_os = "linux")]
+pub const KEY_STORE: &str = "the desktop keyring";
+const MAX_KEY: usize = 512;
+const MAX_HOTKEY: usize = 64;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    Custom,
+    #[default]
+    Codex,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CustomEndpoint {
+    pub url: String,
+    pub model: String,
+    pub cleanup_model: Option<String>,
+}
+
+impl CustomEndpoint {
+    pub fn new(url: &str, model: &str, cleanup_model: &str) -> Result<Self, &'static str> {
+        let url = endpoint_url(url)?;
+        let model = model.trim();
+        let cleanup_model = cleanup_model.trim();
+        if model.is_empty()
+            || [model, cleanup_model]
+                .into_iter()
+                .any(|name| name.len() > 200 || name.chars().any(char::is_control))
+        {
+            return Err("Enter a transcription model and keep model names under 200 characters.");
+        }
+        let endpoint = Self {
+            url: url.into(),
+            model: model.into(),
+            cleanup_model: (!cleanup_model.is_empty()).then(|| cleanup_model.into()),
+        };
+        if endpoint.cleanup_model.is_some() && endpoint.cleanup_url().is_none() {
+            return Err("Cleanup needs a transcription URL ending in /audio/transcriptions.");
+        }
+        Ok(endpoint)
+    }
+
+    pub fn cleanup_url(&self) -> Option<Url> {
+        let mut url = self.parsed_url().ok()?;
+        let prefix = url.path().strip_suffix("/audio/transcriptions")?;
+        let path = format!("{prefix}/chat/completions");
+        url.set_path(&path);
+        Some(url)
+    }
+
+    pub fn parsed_url(&self) -> Result<Url, &'static str> {
+        endpoint_url(&self.url)
+    }
+}
+
+fn endpoint_url(input: &str) -> Result<Url, &'static str> {
+    let input = input.trim();
+    let invalid = "Enter the full transcription URL without embedded credentials or a fragment.";
+    if input.len() > 2048 || input.chars().any(char::is_control) {
+        return Err(invalid);
+    }
+    let url = Url::parse(input).map_err(|_| invalid)?;
+    if url.as_str().len() > 2048
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(invalid);
+    }
+    if url.scheme() != "https"
+        && !(url.scheme() == "http" && url.host_str().is_some_and(is_loopback))
+    {
+        return Err("Use HTTPS for your endpoint, or HTTP for localhost or a loopback address.");
+    }
+    Ok(url)
+}
+
+fn is_loopback(host: &str) -> bool {
+    host == "localhost"
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub shortcut: String,
+    pub auto_paste: bool,
+    pub cleanup: bool,
+    pub style: Option<Style>,
+    pub save_history: bool,
+    pub microphone: Option<String>,
+    pub show_overlay: bool,
+    pub start_hidden: bool,
+    pub provider: Provider,
+    pub custom_endpoint: Option<CustomEndpoint>,
+    pub codex_path: Option<String>,
+    #[cfg(not(windows))]
+    pub(crate) saved_keys: BTreeSet<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            shortcut: DEFAULT_SHORTCUT.into(),
+            auto_paste: true,
+            cleanup: false,
+            style: None,
+            save_history: true,
+            microphone: None,
+            show_overlay: true,
+            start_hidden: false,
+            provider: Provider::default(),
+            custom_endpoint: None,
+            codex_path: None,
+            #[cfg(not(windows))]
+            saved_keys: BTreeSet::new(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct StoredSettings {
+    provider: Option<Provider>,
+    #[serde(flatten)]
+    settings: Settings,
+}
+
+impl StoredSettings {
+    fn into_settings(
+        self,
+        has_legacy_key: impl FnOnce() -> bool,
+    ) -> Result<Settings, &'static str> {
+        let mut settings = self.settings;
+        if let Some(endpoint) = settings.custom_endpoint.as_mut() {
+            *endpoint = CustomEndpoint::new(
+                &endpoint.url,
+                &endpoint.model,
+                endpoint.cleanup_model.as_deref().unwrap_or_default(),
+            )?;
+        }
+        #[cfg(any(windows, test))]
+        if settings.custom_endpoint.is_none() && has_legacy_key() {
+            // Carry forward the previous endpoint only for existing users.
+            settings.custom_endpoint = Some(CustomEndpoint {
+                url: LEGACY_ENDPOINT.into(),
+                model: DEFAULT_MODEL.into(),
+                cleanup_model: Some("gpt-6-luna".into()),
+            });
+        }
+        #[cfg(not(any(windows, test)))]
+        let _ = has_legacy_key;
+        settings.provider = self
+            .provider
+            .unwrap_or(if settings.custom_endpoint.is_some() {
+                Provider::Custom
+            } else {
+                Provider::Codex
+            });
+        Ok(settings)
+    }
+}
+
+impl Settings {
+    pub fn style(&self) -> Style {
+        self.style.unwrap_or(if self.cleanup {
+            Style::Clean
+        } else {
+            Style::Verbatim
+        })
+    }
+
+    pub fn can_clean_up(&self) -> bool {
+        self.provider == Provider::Custom
+            && self
+                .custom_endpoint
+                .as_ref()
+                .is_some_and(|endpoint| endpoint.cleanup_model.is_some())
+    }
+
+    pub fn active_style(&self) -> Style {
+        if self.can_clean_up() {
+            self.style()
+        } else {
+            Style::Verbatim
+        }
+    }
+
+    pub fn endpoint_key(&self, endpoint: &str) -> Result<Option<Zeroizing<String>>, &'static str> {
+        #[cfg(not(windows))]
+        {
+            if !self.saved_keys.contains(&credential_id(endpoint)) {
+                // A keyless endpoint should also work without a running desktop keyring.
+                return Ok(None);
+            }
+            return read_key(endpoint)?.map(Some).ok_or("The saved API key is missing from your system keyring. Add it again or remove it in Settings.");
+        }
+        #[cfg(windows)]
+        read_key(endpoint)
+    }
+
+    pub fn set_endpoint_key(
+        &mut self,
+        endpoint: &str,
+        key: Option<&str>,
+    ) -> Result<(), &'static str> {
+        #[cfg(windows)]
+        if key.is_none() {
+            return remove_key(endpoint);
+        }
+
+        let previous = read_key(endpoint)?;
+        #[cfg(windows)]
+        let updated = self;
+        #[cfg(not(windows))]
+        let mut updated = self.clone();
+        match key {
+            Some(key) => {
+                save_key(endpoint, key)?;
+                #[cfg(not(windows))]
+                updated.saved_keys.insert(credential_id(endpoint));
+            }
+            None => {
+                remove_key(endpoint)?;
+                #[cfg(not(windows))]
+                updated.saved_keys.remove(&credential_id(endpoint));
+            }
+        }
+        if let Err(error) = updated.save() {
+            let reverted = match previous {
+                Some(previous) => save_key(endpoint, &previous),
+                None => remove_key(endpoint),
+            };
+            return Err(if reverted.is_ok() {
+                error
+            } else {
+                "Couldn't save transcription settings or restore the previous API key. Check your system credential store."
+            });
+        }
+        #[cfg(not(windows))]
+        {
+            *self = updated;
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    pub fn load() -> Result<Self, &'static str> {
+        let path = wide(REGISTRY_KEY);
+        let name = wide("Settings");
+        let mut data = vec![0_u16; 8192];
+        let mut bytes = size_of_val(data.as_slice()) as u32;
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_SZ,
+                null_mut(),
+                data.as_mut_ptr().cast(),
+                &mut bytes,
+            )
+        };
+        let stored = match status {
+            ERROR_SUCCESS => {
+                let len = data
+                    .iter()
+                    .position(|&item| item == 0)
+                    .unwrap_or(data.len());
+                let text = String::from_utf16_lossy(&data[..len]);
+                serde_json::from_str::<StoredSettings>(&text)
+                    .map_err(|_| "Saved settings couldn't be read. Save them again in Settings.")?
+            }
+            ERROR_FILE_NOT_FOUND => StoredSettings {
+                provider: None,
+                settings: Self::default(),
+            },
+            _ => return Err("Saved settings couldn't be read. Save them again in Settings."),
+        };
+        stored.into_settings(|| matches!(read_key(LEGACY_ENDPOINT), Ok(Some(_))))
+    }
+
+    #[cfg(windows)]
+    pub fn save(&self) -> Result<(), &'static str> {
+        let error = "Couldn't write desktop settings to the Windows registry.";
+        let path = wide(REGISTRY_KEY);
+        let name = wide("Settings");
+        let text = wide(&serde_json::to_string(self).map_err(|_| error)?);
+        let status = unsafe {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                name.as_ptr(),
+                REG_SZ,
+                text.as_ptr().cast(),
+                size_of_val(text.as_slice()) as u32,
+            )
+        };
+        (status == ERROR_SUCCESS).then_some(()).ok_or(error)
+    }
+
+    #[cfg(not(windows))]
+    pub fn load() -> Result<Self, &'static str> {
+        let error = "Saved settings couldn't be read. Save them again in Settings.";
+        match std::fs::read(settings_file()?) {
+            Ok(bytes) => serde_json::from_slice::<StoredSettings>(&bytes)
+                .map_err(|_| error)?
+                .into_settings(|| false),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(_) => Err(error),
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn save(&self) -> Result<(), &'static str> {
+        let error = "Couldn't save Hanasu settings in your local configuration folder.";
+        let path = settings_file()?;
+        let directory = path.parent().ok_or(error)?;
+        std::fs::create_dir_all(directory).map_err(|_| error)?;
+        let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|_| error)?;
+        serde_json::to_writer(file.as_file_mut(), self).map_err(|_| error)?;
+        file.as_file().sync_all().map_err(|_| error)?;
+        file.persist(path).map_err(|_| error)?;
+        Ok(())
+    }
+
+    pub fn hotkey(&self) -> Result<HotKey, &'static str> {
+        if self.shortcut.len() > MAX_HOTKEY {
+            return Err("Enter a shortcut under 64 characters.");
+        }
+        let hotkey: HotKey = self
+            .shortcut
+            .parse()
+            .map_err(|_| "Enter a valid shortcut, for example Ctrl+Shift+F9.")?;
+        if hotkey.mods.is_empty() {
+            return Err("Include a modifier such as Ctrl, Shift, Alt, or Super.");
+        }
+        if hotkey.mods == Modifiers::CONTROL && hotkey.key == Code::KeyV {
+            return Err("That shortcut is used to paste. Choose another shortcut.");
+        }
+        Ok(hotkey)
+    }
+}
+
+#[cfg(not(windows))]
+fn settings_file() -> Result<std::path::PathBuf, &'static str> {
+    // Keep the configuration path used by the Flow preview.
+    dirs::config_dir()
+        .map(|path| path.join("Flow").join("settings.json"))
+        .ok_or("Hanasu couldn't find your local configuration folder.")
+}
+
+fn credential_id(endpoint: &str) -> String {
+    let mut id = String::with_capacity(64);
+    for byte in Sha256::digest(endpoint.as_bytes()) {
+        write!(id, "{byte:02x}").expect("writing to a String is infallible");
+    }
+    id
+}
+
+#[cfg(windows)]
+fn credential_name(endpoint: &str) -> Vec<u16> {
+    if endpoint == LEGACY_ENDPOINT {
+        wide(LEGACY_CREDENTIAL)
+    } else {
+        // Windows compares credential target names case-insensitively. URL paths need not be.
+        wide(&format!(
+            "DesktopDictation/transcription/{}",
+            credential_id(endpoint)
+        ))
+    }
+}
+
+#[cfg(windows)]
+fn read_key(endpoint: &str) -> Result<Option<Zeroizing<String>>, &'static str> {
+    let name = credential_name(endpoint);
+    let mut entry = null_mut();
+    let error = "Couldn't read this endpoint's API key from Windows Credential Manager.";
+    unsafe {
+        if CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut entry) == 0 {
+            return if GetLastError() == ERROR_NOT_FOUND {
+                Ok(None)
+            } else {
+                Err(error)
+            };
+        }
+        let count = (*entry).CredentialBlobSize as usize;
+        let blob = (*entry).CredentialBlob;
+        let result = if count == 0 || blob.is_null() {
+            Err(error)
+        } else {
+            let bytes = std::slice::from_raw_parts_mut(blob, count);
+            let result = std::str::from_utf8(bytes)
+                .ok()
+                .filter(|key| valid_key(key))
+                .map(|key| Some(Zeroizing::new(key.to_owned())))
+                .ok_or(error);
+            bytes.zeroize();
+            result
+        };
+        CredFree(entry.cast());
+        result
+    }
+}
+
+#[cfg(windows)]
+fn save_key(endpoint: &str, key: &str) -> Result<(), &'static str> {
+    let key = key.trim();
+    if !valid_key(key) {
+        return Err("Enter a valid API key without spaces.");
+    }
+    let mut name = credential_name(endpoint);
+    let mut user = wide("Hanasu");
+    let mut bytes = Zeroizing::new(key.as_bytes().to_vec());
+    let entry = CREDENTIALW {
+        Type: CRED_TYPE_GENERIC,
+        TargetName: name.as_mut_ptr(),
+        CredentialBlobSize: bytes.len() as u32,
+        CredentialBlob: bytes.as_mut_ptr(),
+        Persist: CRED_PERSIST_LOCAL_MACHINE,
+        UserName: user.as_mut_ptr(),
+        ..Default::default()
+    };
+    (unsafe { CredWriteW(&entry, 0) } != 0)
+        .then_some(())
+        .ok_or("Couldn't save the API key in Windows Credential Manager.")
+}
+
+#[cfg(windows)]
+fn remove_key(endpoint: &str) -> Result<(), &'static str> {
+    let name = credential_name(endpoint);
+    if unsafe {
+        CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) != 0 || GetLastError() == ERROR_NOT_FOUND
+    } {
+        return Ok(());
+    }
+    Err("Couldn't remove the API key from Windows Credential Manager.")
+}
+
+#[cfg(not(windows))]
+const KEY_ERROR: &str = "Couldn't access this endpoint's API key. Check that your system keyring is available and unlocked.";
+
+#[cfg(not(windows))]
+fn key_entry(endpoint: &str) -> Result<keyring::Entry, &'static str> {
+    // The service name is part of the keyring lookup, so keep it for existing users.
+    keyring::Entry::new("Flow transcription", &credential_id(endpoint)).map_err(|_| KEY_ERROR)
+}
+
+#[cfg(not(windows))]
+fn read_key(endpoint: &str) -> Result<Option<Zeroizing<String>>, &'static str> {
+    match key_entry(endpoint)?.get_password() {
+        Ok(key) => {
+            let key = Zeroizing::new(key);
+            valid_key(&key).then_some(Some(key)).ok_or(KEY_ERROR)
+        }
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err(KEY_ERROR),
+    }
+}
+
+#[cfg(not(windows))]
+fn save_key(endpoint: &str, key: &str) -> Result<(), &'static str> {
+    let key = key.trim();
+    if !valid_key(key) {
+        return Err("Enter a valid API key without spaces.");
+    }
+    key_entry(endpoint)?
+        .set_password(key)
+        .map_err(|_| KEY_ERROR)
+}
+
+#[cfg(not(windows))]
+fn remove_key(endpoint: &str) -> Result<(), &'static str> {
+    match key_entry(endpoint)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err(KEY_ERROR),
+    }
+}
+
+fn valid_key(key: &str) -> bool {
+    !key.is_empty() && key.len() <= MAX_KEY && key.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+#[cfg(windows)]
+pub fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_run_uses_codex_without_changing_a_saved_provider() {
+        let load = |json, legacy_key| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| legacy_key)
+                .unwrap()
+        };
+        let fresh = load("{}", false);
+        assert!(fresh.provider == Provider::Codex);
+        assert!(fresh.custom_endpoint.is_none());
+        let legacy = load(r#"{"shortcut":"Ctrl+Alt+F10","save_history":false}"#, true);
+        assert!(legacy.provider == Provider::Custom);
+        assert_eq!(legacy.shortcut, "Ctrl+Alt+F10");
+        assert!(!legacy.save_history);
+        assert_eq!(legacy.custom_endpoint.unwrap().url, LEGACY_ENDPOINT);
+        let codex = load(
+            r#"{"provider":"codex","custom_endpoint":{"url":"http://localhost:8000/audio/transcriptions","model":"whisper-1","cleanup_model":null}}"#,
+            false,
+        );
+        assert!(codex.provider == Provider::Codex);
+        assert_eq!(codex.custom_endpoint.unwrap().model, "whisper-1");
+        assert!(load(r#"{"provider":"custom"}"#, false).provider == Provider::Custom);
+    }
+
+    #[test]
+    fn custom_endpoints_validate_transport_and_derive_cleanup_on_the_same_host() {
+        for url in [
+            "http://example.com/v1/audio/transcriptions",
+            "https://user:pass@example.com/v1/audio/transcriptions",
+            "https://example.com/voice#fragment",
+            "http://localhost.example/voice",
+        ] {
+            assert!(
+                CustomEndpoint::new(url, DEFAULT_MODEL, "").is_err(),
+                "{url}"
+            );
+        }
+        assert!(CustomEndpoint::new("http://[::1]:8000/voice", DEFAULT_MODEL, "").is_ok());
+        let endpoint = CustomEndpoint::new(
+            "https://EXAMPLE.com:443/prefix/v1/audio/transcriptions?api-version=1",
+            DEFAULT_MODEL,
+            "cleanup",
+        )
+        .unwrap();
+        assert_eq!(
+            endpoint.cleanup_url().unwrap().as_str(),
+            "https://example.com/prefix/v1/chat/completions?api-version=1"
+        );
+        assert!(
+            CustomEndpoint::new("https://example.com/voice", DEFAULT_MODEL, "cleanup").is_err()
+        );
+    }
+
+    #[test]
+    fn credential_names_preserve_the_existing_key_and_distinguish_case_sensitive_paths() {
+        #[cfg(windows)]
+        assert_eq!(credential_name(LEGACY_ENDPOINT), wide(LEGACY_CREDENTIAL));
+        assert_ne!(
+            credential_id("https://example.com/voice"),
+            credential_id("https://example.com/Voice")
+        );
+    }
+}

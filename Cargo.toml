@@ -1,0 +1,57 @@
+[package]
+name = "hanasu-dictation"
+version = "0.4.0"
+edition = "2024"
+description = "Push-to-talk voice dictation for Windows and Linux"
+repository = "https://github.com/MantakaMahir/hanasu-dictation"
+license = "MIT"
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+cpal = "0.18.2"
+global-hotkey = "0.10"
+hound = "3.5"
+httpdate = "1"
+raw-window-handle = "0.6"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "json", "multipart"] }
+rubato = "5.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tempfile = "3"
+time = { version = "0.3", features = ["formatting"] }
+tray-icon = { version = "0.27", default-features = false }
+wry = { version = "0.58.2", default-features = false }
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security_Credentials",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dirs = "7"
+libc = "0.2"
+cpal = { version = "0.18.2", features = ["pulseaudio"] }
+gtk = "0.19"
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
+tray-icon = { version = "0.27", default-features = false, features = ["libappindicator"] }
+wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
+x11rb = { version = "0.13", features = ["xkb", "xtest"] }
+
+[build-dependencies]
+embed-resource = "3"
