@@ -45,9 +45,9 @@ const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 const navLinks = [...document.querySelectorAll("[data-view]")];
 const codexSetup = {
-  unchecked: { label: "Not checked", title: "Connect Codex to Hanasu", description: "Hanasu will look for Codex CLI on this device.", action: "check_codex", button: "Check for Codex" },
-  checking: { label: "Checking…", title: "Checking for Codex…", description: "Hanasu is looking for Codex CLI and your ChatGPT sign-in." },
-  missing: { label: "Codex not found", title: "Install Codex CLI", action: "install_codex", button: "Install Codex", icon: "arrow" },
+  unchecked: { label: "Not checked", title: "Connect Codex to Hanasu", description: "Hanasu will look for Codex on this device.", action: "check_codex", button: "Check for Codex" },
+  checking: { label: "Checking…", title: "Checking for Codex…", description: "Hanasu is looking for Codex and your ChatGPT sign-in." },
+  missing: { label: "Codex not found", title: "Install Codex", action: "install_codex", button: "Install Codex", icon: "arrow" },
   sign_in_required: { label: "Sign-in required", title: "Sign in to Codex", description: "Choose your ChatGPT account in the browser, then return here. Hanasu checks your sign-in automatically.", action: "sign_in_codex", button: "Sign in with ChatGPT", icon: "arrow" },
   installing: { label: "Installing Codex…", title: "Installing Codex…", description: "Hanasu will check for Codex when the installer closes." },
   signing_in: { label: "Waiting for sign-in…", title: "Finish signing in", action: "cancel_codex_setup", button: "Cancel sign-in", icon: "close" },
@@ -562,7 +562,7 @@ function renderProvider() {
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
 
   const status = providerStatus();
-  $("connection-provider").textContent = settings.provider === "codex" ? "Codex CLI" : "Custom endpoint";
+  $("connection-provider").textContent = settings.provider === "codex" ? "Codex" : "Custom endpoint";
   $("connection-status").textContent = status.label;
   document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
   const tag = $("provider-status");

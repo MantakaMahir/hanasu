@@ -2,7 +2,7 @@
 
 **Hanasu is a push-to-talk voice typing app for Windows and Linux.** Hold a shortcut, speak, and release. Hanasu turns your speech into text and pastes it into the app you were using when it can verify the destination. Use it for short emails, notes, messages, and prompts for ChatGPT or Claude.
 
-The name comes from *hanasu* (話す), Japanese for “to speak.” Hanasu is free to download and [MIT-licensed](LICENSE). You can use a compatible ChatGPT subscription through Codex CLI without a separate transcription API key or bill, or bring your own OpenAI-compatible speech-to-text endpoint.
+The name comes from *hanasu* (話す), Japanese for “to speak.” Hanasu is free to download and [MIT-licensed](LICENSE). You can use a compatible ChatGPT subscription through Codex without a separate transcription API key or bill, or bring your own OpenAI-compatible speech-to-text endpoint.
 
 [Website](https://mantakamahir.github.io/hanasu/) · [Setup and troubleshooting](https://mantakamahir.github.io/hanasu/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu-dictation/releases)
 
@@ -76,17 +76,17 @@ Hanasu skips auto-paste in recognized terminals and editors with integrated term
 
 Hanasu offers two separate providers in **Setup**.
 
-### Codex CLI · ChatGPT subscription
+### Codex · ChatGPT subscription
 
-1. Open Hanasu. It checks for Codex CLI and your ChatGPT sign-in. If Codex is missing, select **Install Codex** or follow [OpenAI’s install guide](https://github.com/openai/codex#installing-and-running-codex-cli). The app uses WinGet on Windows and OpenAI’s user-level installer pinned to Codex CLI `0.163.0` on Linux.
+1. Open Hanasu. It checks for Codex and your ChatGPT sign-in. If Codex is missing, select **Install Codex** or follow [OpenAI’s install guide](https://github.com/openai/codex#installing-and-running-codex-cli). The app uses WinGet on Windows and OpenAI’s user-level installer pinned to Codex `0.163.0` on Linux.
 2. Select **Sign in with ChatGPT** if prompted and complete the sign-in in your browser. Hanasu checks again automatically and shows **Ready to dictate** when it verifies the sign-in.
 3. Select **Try dictation** on Home. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
 
 Codex mode requires a compatible ChatGPT subscription and workspace. Hanasu uses that signed-in session for speech-to-text, so there is no separate transcription API key or bill from the app. The subscription has its own price and limits. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
-This mode is an unofficial integration that relies on Codex CLI account information and an undocumented ChatGPT voice endpoint. OpenAI can change which CLI versions and workspaces work with it. A verified sign-in confirms the CLI connection; the first dictation confirms transcription access. Hanasu starts no Codex agent session.
+This mode is an unofficial integration that relies on Codex account information and an undocumented ChatGPT voice endpoint. OpenAI can change which Codex versions and workspaces work with it. A verified sign-in confirms the Codex connection; the first dictation confirms transcription access. Hanasu starts no Codex agent session.
 
-![Hanasu on Ubuntu: Setup shows the Codex CLI provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
+![Hanasu on Ubuntu: Setup shows the Codex provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ### OpenAI-compatible endpoint
 
@@ -109,7 +109,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 ## How does Hanasu compare with Wispr Flow?
 
-Both offer desktop voice typing into the app where you’re working. Hanasu is open source, ships Windows and Ubuntu builds, and lets you choose between your existing ChatGPT sign-in through Codex CLI and your own speech-to-text endpoint. On Wayland, recording starts from the dashboard and output goes to the clipboard.
+Both offer desktop voice typing into the app where you’re working. Hanasu is open source, ships Windows and Ubuntu builds, and lets you choose between your existing ChatGPT sign-in through Codex and your own speech-to-text endpoint. On Wayland, recording starts from the dashboard and output goes to the clipboard.
 
 ### Can I dictate into ChatGPT or Claude?
 

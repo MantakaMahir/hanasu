@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 const ORIGIN: &str = "https://chatgpt.com";
 pub const TRANSCRIPTION_URL: &str = "https://chatgpt.com/backend-api/transcribe";
 pub const SIGN_IN: &str = "Sign in to Codex with ChatGPT from Hanasu's setup screen.";
-pub const NOT_INSTALLED: &str = "Hanasu couldn't find Codex CLI. Open Hanasu to install it.";
+pub const NOT_INSTALLED: &str = "Hanasu couldn't find Codex. Open Setup to install it.";
 pub const INSTALL_GUIDE: &str = "https://github.com/openai/codex#installing-and-running-codex-cli";
 #[cfg(windows)]
 pub const INSTALL_DESCRIPTION: &str = "Windows Package Manager will open to install Codex. Follow any prompts there, then return to Hanasu.";
@@ -211,7 +211,7 @@ impl AppServer {
         command.process_group(0);
         let mut child = command
             .spawn()
-            .map_err(|_| "Couldn't start the local Codex CLI. Check the executable in Settings.")?;
+            .map_err(|_| "Couldn't start Codex. Check its path in Setup.")?;
 
         let input = child.stdin.take().expect("Codex stdin is piped");
         let mut stdout = child.stdout.take().expect("Codex stdout is piped");
@@ -227,7 +227,7 @@ impl AppServer {
             .spawn(move || {
                 forward_replies(&mut stdout, send);
             })
-            .map_err(|_| "Couldn't read replies from the local Codex CLI.")?;
+            .map_err(|_| "Couldn't read replies from Codex.")?;
 
         server.request::<Value>(
             "initialize",
@@ -285,38 +285,36 @@ impl AppServer {
                         "Codex sign-in check timed out. Check your connection and try again."
                     }
                     mpsc::RecvTimeoutError::Disconnected => {
-                        "Codex app-server closed unexpectedly. Check the CLI installation."
+                        "Codex closed unexpectedly. Check that it's installed and try again."
                     }
                 })?;
-            let message: Reply<'_> = serde_json::from_slice(&line)
-                .map_err(|_| "The installed Codex CLI returned an invalid app-server reply.")?;
+            let message: Reply<'_> =
+                serde_json::from_slice(&line).map_err(|_| "Codex returned an invalid reply.")?;
             if message.id != Some(id) {
                 continue;
             }
             if let Some(error) = message.error {
                 return Err(if error.code == -32601 {
-                    "This Codex CLI version doesn't support the sign-in calls Hanasu needs."
+                    "This version of Codex doesn't support the sign-in check Hanasu needs."
                 } else if method == "account/read" {
                     "Codex couldn't resolve your ChatGPT workspace. Check your sign-in and try again."
                 } else {
                     "Codex couldn't check your ChatGPT sign-in. Try codex login again."
                 });
             }
-            let result = message
-                .result
-                .ok_or("The installed Codex CLI did not return a result.")?;
+            let result = message.result.ok_or("Codex did not return a result.")?;
             return serde_json::from_str(result.get())
-                .map_err(|_| "The installed Codex CLI returned an unsupported app-server reply.");
+                .map_err(|_| "Codex returned an unsupported reply.");
         }
     }
 
     fn write(&mut self, message: &Value) -> Result<(), &'static str> {
         serde_json::to_writer(&mut self.input, message)
-            .map_err(|_| "Couldn't send a request to the local Codex CLI.")?;
+            .map_err(|_| "Couldn't send a request to Codex.")?;
         self.input
             .write_all(b"\n")
             .and_then(|()| self.input.flush())
-            .map_err(|_| "Couldn't send a request to the local Codex CLI.")
+            .map_err(|_| "Couldn't send a request to Codex.")
     }
 }
 

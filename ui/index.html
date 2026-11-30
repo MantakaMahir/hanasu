@@ -41,7 +41,7 @@
             <div class="setup-symbol" data-icon="terminal"></div>
             <div class="setup-copy" role="status" aria-atomic="true">
               <h2 id="setup-title">Checking for Codex…</h2>
-              <p id="setup-description">Hanasu is looking for Codex CLI and your ChatGPT sign-in.</p>
+              <p id="setup-description">Hanasu is looking for Codex and your ChatGPT sign-in.</p>
             </div>
             <div class="setup-actions">
               <button type="button" class="button primary" id="setup-action" hidden><span id="setup-action-icon" data-icon="arrow"></span><span id="setup-action-text"></span></button>
@@ -162,7 +162,7 @@
           <form id="provider-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="provider-title">
             <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose where Hanasu sends audio when you finish speaking.</p></div><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
             <label class="field-label" for="provider">Transcription provider</label>
-            <select id="provider" disabled><option value="codex">Codex CLI · ChatGPT subscription</option><option value="custom">OpenAI-compatible endpoint</option></select>
+            <select id="provider" disabled><option value="codex">Codex · ChatGPT subscription</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div id="custom-fields" class="provider-fields">
               <label class="field-label" for="endpoint-url">Transcription URL</label>
               <input id="endpoint-url" type="url" maxlength="2048" placeholder="https://example.com/v1/audio/transcriptions" aria-describedby="endpoint-hint" spellcheck="false" required>
@@ -173,8 +173,8 @@
               <p class="helper detail" id="key-hint">Saved keys are scoped to the exact transcription URL.</p>
             </div>
             <div id="codex-fields" class="provider-fields" hidden>
-              <p class="helper detail">Use a supported ChatGPT subscription through Codex CLI. No separate transcription API key is needed.</p>
-              <label class="field-label" for="codex-path">Path to Codex CLI <span class="helper">(optional)</span></label>
+              <p class="helper detail">Use a supported ChatGPT subscription through Codex. No separate transcription API key is needed.</p>
+              <label class="field-label" for="codex-path">Path to Codex <span class="helper">(optional)</span></label>
               <input id="codex-path" maxlength="2048" placeholder="Detect automatically" spellcheck="false">
             </div>
             <p id="provider-message" class="helper detail" role="status" hidden></p>

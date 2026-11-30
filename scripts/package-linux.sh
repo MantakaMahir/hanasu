@@ -48,6 +48,6 @@ Depends: $deps, libayatana-appindicator3-1, ca-certificates, curl, xdg-utils, pu
 Recommends: gnome-keyring, glib-networking
 Description: Hanasu desktop dictation
  Record with a hold-to-talk shortcut on X11 or from the dashboard on Wayland.
- Transcribe with Codex CLI or with an OpenAI-compatible endpoint.
+ Transcribe with Codex or with an OpenAI-compatible endpoint.
 EOF
 dpkg-deb --root-owner-group --build "$stage" "$target_dir/packages/Hanasu-Linux-$file_arch.deb"

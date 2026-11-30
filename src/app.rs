@@ -67,12 +67,7 @@ fn update_from(settings: &Settings, existing_install: bool) -> Option<String> {
 
 fn release_notes() -> &'static [&'static str] {
     match VERSION {
-        "0.4.1" => &[
-            "Connect Codex or a custom transcription endpoint in the new Setup tab.",
-            "Choose Hold, Toggle, or Auto for dictation, with more sound and output controls in Settings.",
-            "Use editable cleanup prompts in Styles, and keep, play, or transcribe WAV recordings from History.",
-            "Fixed a Windows audio-buffer glitch that could end a recording early.",
-        ],
+        "0.4.2" => &["The ChatGPT subscription provider is now labeled Codex throughout Hanasu."],
         _ => &[],
     }
 }
@@ -653,7 +648,7 @@ impl App {
 
     fn check_codex(&mut self) -> Result<(), &'static str> {
         if self.settings.provider != Provider::Codex {
-            return Err("Save Codex CLI as your transcription provider first.");
+            return Err("Save Codex as your transcription provider first.");
         }
         if self.codex_setup.is_some() || matches!(self.codex_connection, CodexConnection::Checking)
         {
@@ -680,7 +675,7 @@ impl App {
 
     fn begin_codex_setup(&mut self, action: CodexAction) -> Result<(), &'static str> {
         if self.settings.provider != Provider::Codex {
-            return Err("Choose Codex CLI in Setup first.");
+            return Err("Choose Codex in Setup first.");
         }
         if !matches!(self.phase, Phase::Idle)
             || self.codex_setup.is_some()
@@ -1550,7 +1545,7 @@ impl App {
                 CodexConnection::Checking => Some("Checking Codex sign-in…"),
                 CodexConnection::Missing => Some(codex::NOT_INSTALLED),
                 CodexConnection::SignInRequired => Some(codex::SIGN_IN),
-                CodexConnection::Installing => Some("Installing Codex CLI…"),
+                CodexConnection::Installing => Some("Installing Codex…"),
                 CodexConnection::SigningIn => Some("Finish signing in to Codex in your browser."),
                 CodexConnection::Failed(error) => Some(error),
                 CodexConnection::SignedIn => None,
