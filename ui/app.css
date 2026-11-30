@@ -96,6 +96,8 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 ::selection { background: var(--accent); color: #1A1A1A; }
 * { scrollbar-color: var(--line-strong) transparent; }
+.main, .sidebar, .entry-text { scrollbar-width: none; }
+.main::-webkit-scrollbar, .sidebar::-webkit-scrollbar, .entry-text::-webkit-scrollbar { display: none; }
 h1, h2, h3, p { margin: 0; }
 svg { display: block; }
 [data-icon] { flex: none; }

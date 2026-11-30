@@ -68,6 +68,7 @@ fn update_from(settings: &Settings, existing_install: bool) -> Option<String> {
 fn release_notes() -> &'static [&'static str] {
     match VERSION {
         "0.4.2" => &["The ChatGPT subscription provider is now labeled Codex throughout Hanasu."],
+        "0.4.3" => &["Removed the side scrollbar so the dashboard reads cleaner; scrolling still works with the wheel or keyboard."],
         _ => &[],
     }
 }
