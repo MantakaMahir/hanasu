@@ -7,7 +7,7 @@
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#FFFFEB">
   <title>Hanasu | Free desktop dictation for Windows and Linux</title>
-  <meta name="description" content="Hanasu is a free, open-source Wispr Flow alternative. Dictate on Windows and Ubuntu with Codex CLI and your ChatGPT subscription or your own speech-to-text endpoint.">
+  <meta name="description" content="Hanasu is a free, open-source Wispr Flow alternative. Dictate on Windows and Ubuntu with Codex and your ChatGPT subscription or your own speech-to-text endpoint.">
   <link rel="canonical" href="https://mantakamahir.github.io/hanasu/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Hanasu | Free desktop dictation for Windows and Linux">
@@ -47,7 +47,7 @@
           <h1 id="hero-title">Desktop dictation for Windows and Linux</h1>
           <p class="hero__lead">Hold a shortcut, speak, and put your words in the app you’re using. Hanasu is a free, open-source alternative to Wispr Flow.</p>
           <div class="btn-row"><a class="btn btn--primary" href="#download">Download Hanasu</a><a class="btn btn--secondary" href="docs/">Read the docs</a></div>
-          <p class="hero-proof">MIT licensed. Use Codex CLI or your own endpoint.</p>
+          <p class="hero-proof">MIT licensed. Use Codex or your own endpoint.</p>
         </div>
         <div class="hero__art hero-art" data-visual>
           <div class="app-frame hero-window">
@@ -62,13 +62,13 @@
     <section id="how" class="workflow" aria-labelledby="workflow-title" data-moment="word-highlight">
       <div class="wrap">
         <h2 id="workflow-title">The dictation shortcut</h2>
-        <p class="mo-wh__text">Start a dictation, say what you want to write, and let Hanasu put the transcript back in the window you started from.</p>
+        <p class="mo-wh__text">Say what you want to write. Hanasu puts the transcript back in the app you started from.</p>
         <div class="workflow-grid">
           <div class="workflow-copy">
             <ol class="steps">
               <li><span>Record</span><p>Hold <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F9</kbd> on Windows or Linux X11.</p></li>
               <li><span>Speak</span><p>Dictate in the language you want to write in.</p></li>
-              <li><span>Release</span><p>Hanasu pastes the transcript. If the focus changed, it copies the text instead.</p></li>
+              <li><span>Release</span><p>If you’ve switched windows, Hanasu copies the text to the clipboard.</p></li>
             </ol>
             <p class="small-copy">On Wayland, record from Home and paste from the clipboard.</p>
           </div>
@@ -86,15 +86,15 @@
     <section class="providers" aria-labelledby="providers-title">
       <div class="wrap grid provider-grid">
         <div>
-          <h2 id="providers-title">Transcription setup</h2>
+          <h2 id="providers-title">Transcription providers</h2>
           <dl class="provider-list">
-            <div><dt>Codex CLI · ChatGPT subscription</dt><dd>Sign in with a compatible ChatGPT subscription. You don’t need a separate transcription API key or bill.</dd></div>
+            <div><dt>Codex · ChatGPT subscription</dt><dd>Sign in with a compatible ChatGPT subscription. You don’t need a separate transcription API key or bill.</dd></div>
             <div><dt>OpenAI-compatible endpoint</dt><dd>Use a hosted or local speech-to-text server. Set its URL, model, and an API key if required.</dd></div>
           </dl>
           <a class="link" href="docs/#connect">Set up a provider</a>
         </div>
         <div class="provider-art" data-visual>
-          <div class="app-frame"><img class="window-image" src="assets/setup-linux.png" width="1160" height="810" alt="Hanasu running on Ubuntu with Codex CLI selected and a Ready to dictate status." loading="lazy" decoding="async"></div>
+          <div class="app-frame"><img class="window-image" src="assets/setup-linux.png" width="1160" height="810" alt="Hanasu running on Ubuntu with Codex selected and a Ready to dictate status." loading="lazy" decoding="async"></div>
         </div>
       </div>
     </section>
@@ -102,24 +102,22 @@
     <section id="download" class="download" aria-labelledby="download-title">
       <div class="wrap">
         <h2 id="download-title">Download Hanasu</h2>
-        <p class="download-lead">The Windows installer and Ubuntu packages are on GitHub. The app is free.</p>
+        <p class="download-lead">Choose a package below or <a class="link" href="docs/#install">Install with one paste</a>.</p>
         <div class="download-grid">
-          <article class="download-card">
+          <article class="card download-card">
             <div class="package-mark" aria-hidden="true"><img src="assets/hanasu.svg" width="36" height="36" alt=""><span>EXE</span></div>
             <h3>Windows</h3><p>Windows 10 or 11 · x64</p>
             <p class="package-note">Setup installs Hanasu for your Windows account. The portable edition runs directly.</p>
-            <p class="install-sample"><code>Hanasu-Windows-x64-Setup.exe</code></p>
-            <div class="btn-row"><a class="btn btn--primary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64.exe">Portable EXE</a></div>
+            <div class="btn-row"><a class="btn btn--primary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Windows-x64.exe">Download portable EXE</a></div>
           </article>
-          <article class="download-card">
+          <article class="card download-card">
             <div class="package-mark" aria-hidden="true"><img src="assets/hanasu.svg" width="36" height="36" alt=""><span>DEB</span></div>
             <h3>Ubuntu</h3><p>Ubuntu 24.04 · x64 and ARM64</p>
-            <p class="package-note">Install the DEB for your processor with <code>apt</code>, then open Hanasu from the application menu.</p>
-            <p class="install-sample"><code>sudo apt install ./Hanasu-Linux-x64.deb</code></p>
-            <div class="btn-row"><a class="btn btn--primary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-arm64.deb">ARM64 DEB</a></div>
+            <p class="package-note">Install the DEB with <code>apt</code>, then open Hanasu from your applications menu.</p>
+            <div class="btn-row"><a class="btn btn--primary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu-dictation/releases/download/v0.4.1/Hanasu-Linux-arm64.deb">Download ARM64 DEB</a></div>
           </article>
         </div>
-        <p class="download-links"><a class="btn btn--secondary" href="docs/#install">Install with one paste</a><a class="link" href="https://github.com/MantakaMahir/hanasu-dictation/releases/tag/v0.4.1">Release notes and checksums</a></p>
+        <p class="download-release"><a class="link" href="https://github.com/MantakaMahir/hanasu-dictation/releases/tag/v0.4.1">Release notes and checksums</a></p>
         <footer class="site-footer"><div class="footer-row"><span><span lang="ja">話す</span> · Japanese for “to speak.”</span><nav aria-label="Footer"><a class="link" href="docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu-dictation">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu-dictation/blob/main/LICENSE">MIT License</a></nav></div></footer>
       </div>
     </section>

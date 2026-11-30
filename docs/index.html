@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FFFFEB">
   <title>Hanasu Docs | Installation, setup, and troubleshooting</title>
-  <meta name="description" content="Install Hanasu on Windows or Ubuntu, connect Codex CLI or an OpenAI-compatible endpoint, configure shortcuts, and troubleshoot dictation.">
+  <meta name="description" content="Install Hanasu on Windows or Ubuntu, connect Codex or an OpenAI-compatible endpoint, configure shortcuts, and troubleshoot dictation.">
   <link rel="canonical" href="https://mantakamahir.github.io/hanasu/docs/">
   <meta property="og:title" content="Hanasu Docs">
   <meta property="og:description" content="Installation, provider setup, dictation controls, and troubleshooting for Hanasu.">
@@ -19,9 +19,9 @@
 <body>
   <header class="site-header">
     <div class="wrap site-bar">
-      <a class="skip" href="#main">Skip to content</a>
+      <a class="skip-link" href="#main">Skip to content</a>
       <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
-      <nav class="site-nav docs-site-nav" aria-label="Main"><a href="../#how">How it works</a><a href="./" aria-current="page">Docs</a><a class="github-nav" href="https://github.com/MantakaMahir/hanasu-dictation">GitHub</a></nav>
+      <nav class="site-nav" aria-label="Main"><a href="../#how">Dictation shortcut</a><a href="./" aria-current="page">Docs</a><a class="github-nav" href="https://github.com/MantakaMahir/hanasu-dictation">GitHub</a></nav>
       <a class="btn btn--primary header-download" href="../#download">Download</a>
     </div>
   </header>
@@ -74,8 +74,8 @@
 
       <section id="connect" aria-labelledby="connect-title">
         <h2 id="connect-title">Connect a transcription provider</h2>
-        <h3>Codex CLI · ChatGPT subscription</h3>
-        <ol><li>Open Hanasu. It looks for Codex CLI and checks your ChatGPT sign-in.</li><li>If Codex is missing, choose <strong>Install Codex</strong> or follow the <a href="https://github.com/openai/codex#installing-and-running-codex-cli">official install guide</a>.</li><li>Choose <strong>Sign in with ChatGPT</strong>, finish in the browser, and return to Hanasu. It checks your sign-in again automatically.</li><li>When Hanasu says <strong>Ready to dictate</strong>, press <strong>Try dictation</strong> on Home. If the CLI was installed in a custom location, enter its executable path in <strong>Setup</strong> and check again.</li></ol>
+        <h3>Codex · ChatGPT subscription</h3>
+        <ol><li>Open Hanasu. It looks for Codex and checks your ChatGPT sign-in.</li><li>If Codex is missing, choose <strong>Install Codex</strong> or follow the <a href="https://github.com/openai/codex#installing-and-running-codex-cli">official install guide</a>.</li><li>Choose <strong>Sign in with ChatGPT</strong>, finish in the browser, and return to Hanasu. It checks your sign-in again automatically.</li><li>When Hanasu says <strong>Ready to dictate</strong>, press <strong>Try dictation</strong> on Home. If Codex was installed in a custom location, enter its executable path in <strong>Setup</strong> and check again.</li></ol>
         <p>A compatible ChatGPT subscription and workspace are required, with no separate transcription API key or bill for this route. This integration relies on a ChatGPT endpoint that OpenAI does not document as a public API. A successful sign-in check and a successful first dictation verify different things. Hanasu does not start a Codex agent session.</p>
         <h3>OpenAI-compatible endpoint</h3>
         <ol><li>Open <strong>Setup</strong> and select <strong>OpenAI-compatible endpoint</strong>.</li><li>Enter the full transcription URL, such as <code>https://api.openai.com/v1/audio/transcriptions</code>. For a local server, HTTP is allowed on localhost and loopback addresses.</li><li>Enter a model supported by your provider and an API key if required. Save the provider, then try dictation from Home.</li></ol>
@@ -117,7 +117,7 @@
       <section id="troubleshooting" aria-labelledby="troubleshooting-title">
         <h2 id="troubleshooting-title">Troubleshooting</h2>
         <details><summary>Hanasu can’t find Codex or its sign-in</summary><p>Run <code>codex --version</code> in a terminal. If it works there, set the full path under Setup and check again. Use the browser with the ChatGPT account and workspace you want Hanasu to use. A sign-in can succeed even if the workspace does not allow transcription.</p></details>
-        <details><summary>The microphone or channel doesn’t work</summary><p>Check system microphone permissions and input levels. Refresh audio devices in Settings, select the correct input, and try <strong>Average all channels</strong> if the file or device uses different channels.</p></details>
+        <details><summary>The microphone or channel doesn’t work</summary><p>Check system microphone permissions and input levels. In <strong>Settings → Sound</strong>, refresh the device list and select the microphone you want. If you’re unsure which channel carries your voice, try <strong>Average all channels</strong>.</p></details>
         <details><summary>The shortcut or paste doesn’t work</summary><p>On Wayland, use Home and paste manually. On Windows and X11, verify the shortcut is available in Settings and test it in a text editor. Keep the original window in focus. For a recognized terminal, elevated window, or other unsuitable target, paste using the clipboard.</p></details>
         <details><summary>The endpoint rejects a recording</summary><p>Check the URL, model, key, and provider permissions. On Linux, make sure your desktop keyring is running and unlocked if you use a saved key. If only cleanup fails, verify the chat completions model separately in Styles.</p></details>
         <details><summary>The Windows window won’t open</summary><p>Install or repair <a href="https://developer.microsoft.com/microsoft-edge/webview2/">Microsoft Edge WebView2 Runtime</a>. If Hanasu is already running, open it from the Start menu or tray. The installer is per user; it doesn’t need elevated permissions.</p></details>
