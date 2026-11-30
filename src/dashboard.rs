@@ -53,6 +53,7 @@ pub enum Command {
     InstallCodex,
     OpenCodexInstallGuide,
     SignInCodex,
+    LogoutCodex,
     CancelCodexSetup,
     SaveSettings {
         shortcut: String,
@@ -70,6 +71,11 @@ pub enum Command {
         show_whats_new: bool,
     },
     DismissUpdate,
+    CheckForUpdates,
+    InstallUpdate,
+    SetAutomaticUpdateChecks {
+        enabled: bool,
+    },
     OpenSource,
     OpenReleases,
     OpenLicense,

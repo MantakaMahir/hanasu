@@ -58,9 +58,15 @@ impl From<&'static str> for SetupError {
     }
 }
 
-pub fn check_login(data_dir: &Path, path: Option<&str>) -> Result<(), SetupError> {
+pub fn check_login(data_dir: &Path, path: Option<&str>) -> Result<Option<String>, SetupError> {
     let mut server = AppServer::start(data_dir, path)?;
-    server.credentials(false).map(|_| ())
+    server.checked_credentials(false).map(|(_, email)| email)
+}
+
+pub fn logout(data_dir: &Path, path: Option<&str>) -> Result<(), SetupError> {
+    let mut server = AppServer::start(data_dir, path)?;
+    server.request::<Value>("account/logout", Value::Null)?;
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -241,8 +247,16 @@ impl AppServer {
     }
 
     pub fn credentials(&mut self, refresh: bool) -> Result<Credentials, SetupError> {
+        self.checked_credentials(refresh)
+            .map(|(credentials, _)| credentials)
+    }
+
+    fn checked_credentials(
+        &mut self,
+        refresh: bool,
+    ) -> Result<(Credentials, Option<String>), SetupError> {
         // Check routing before requesting a token and again before using it.
-        let workspace_id = self.workspace()?;
+        let (workspace_id, _) = self.account()?;
         let auth: Auth = self.request(
             "getAuthStatus",
             json!({"includeToken": true, "refreshToken": refresh}),
@@ -253,16 +267,20 @@ impl AppServer {
         else {
             return Err(SetupError::SignInRequired);
         };
-        if self.workspace()? != workspace_id {
+        let (current_workspace, email) = self.account()?;
+        if current_workspace != workspace_id {
             return Err("The ChatGPT workspace changed. Try again.".into());
         }
-        Ok(Credentials {
-            token,
-            workspace_id,
-        })
+        Ok((
+            Credentials {
+                token,
+                workspace_id,
+            },
+            email,
+        ))
     }
 
-    fn workspace(&mut self) -> Result<String, SetupError> {
+    fn account(&mut self) -> Result<(String, Option<String>), SetupError> {
         let account: Account = self.request("account/read", json!({"refreshToken": false}))?;
         validate_workspace(account)
     }
@@ -274,7 +292,11 @@ impl AppServer {
     ) -> Result<T, &'static str> {
         self.next_id += 1;
         let id = self.next_id;
-        self.write(&json!({"id": id, "method": method, "params": params}))?;
+        let mut request = json!({"id": id, "method": method});
+        if !params.is_null() {
+            request["params"] = params;
+        }
+        self.write(&request)?;
         let until = Instant::now() + RPC_TIMEOUT;
         loop {
             let line = self
@@ -295,9 +317,11 @@ impl AppServer {
             }
             if let Some(error) = message.error {
                 return Err(if error.code == -32601 {
-                    "This version of Codex doesn't support the sign-in check Hanasu needs."
+                    "This version of Codex doesn't support the account action Hanasu requested."
                 } else if method == "account/read" {
                     "Codex couldn't resolve your ChatGPT workspace. Check your sign-in and try again."
+                } else if method == "account/logout" {
+                    "Codex couldn't complete the sign-out. Try again."
                 } else {
                     "Codex couldn't check your ChatGPT sign-in. Try codex login again."
                 });
@@ -531,13 +555,11 @@ fn valid_header(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
-fn validate_workspace(account: Account) -> Result<String, SetupError> {
-    if !account
+fn validate_workspace(account: Account) -> Result<(String, Option<String>), SetupError> {
+    let identity = account
         .account
-        .is_some_and(|account| account.kind == "chatgpt")
-    {
-        return Err(SetupError::SignInRequired);
-    }
+        .filter(|identity| identity.kind == "chatgpt")
+        .ok_or(SetupError::SignInRequired)?;
     let route = account
         .workspace_routing
         .ok_or(SetupError::SignInRequired)?;
@@ -551,7 +573,10 @@ fn validate_workspace(account: Account) -> Result<String, SetupError> {
             "Codex did not return a valid ChatGPT workspace ID. Try signing in again.".into(),
         );
     }
-    Ok(route.chatgpt_account_id)
+    Ok((
+        route.chatgpt_account_id,
+        identity.email.filter(|email| !email.trim().is_empty()),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -599,6 +624,8 @@ struct Account {
 struct AccountType {
     #[serde(rename = "type")]
     kind: String,
+    #[serde(default)]
+    email: Option<String>,
 }
 
 #[derive(Deserialize)]

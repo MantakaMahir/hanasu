@@ -176,9 +176,10 @@
               <p class="helper detail">Use a supported ChatGPT subscription through Codex. No separate transcription API key is needed.</p>
               <label class="field-label" for="codex-path">Path to Codex <span class="helper">(optional)</span></label>
               <input id="codex-path" maxlength="2048" placeholder="Detect automatically" spellcheck="false">
+              <p class="helper detail" id="codex-account" hidden>Signed in as <strong id="codex-account-name"></strong></p>
             </div>
             <p id="provider-message" class="helper detail" role="status" hidden></p>
-            <div class="form-actions"><button id="save-provider" type="submit" class="button primary" disabled>Save provider</button><button id="provider-codex-action" type="button" class="button outline" hidden></button><button id="check-codex" type="button" class="button outline" data-action="check_codex" hidden>Check sign-in</button><button id="provider-install-guide" type="button" class="text-button" data-action="open_codex_install_guide" hidden>Open the Codex install guide</button></div>
+            <div class="form-actions"><button id="save-provider" type="submit" class="button primary" disabled>Save provider</button><button id="provider-codex-action" type="button" class="button outline" hidden></button><button id="check-codex" type="button" class="button outline" data-action="check_codex" hidden>Check sign-in</button><button id="logout-codex" type="button" class="button outline" data-action="logout_codex" hidden>Sign out</button><button id="provider-install-guide" type="button" class="text-button" data-action="open_codex_install_guide" hidden>Open the Codex install guide</button></div>
           </form>
         </section>
 
@@ -244,6 +245,8 @@
             <div class="setting-row"><strong>Application language</strong><span>English</span></div>
             <div class="setting-row"><label for="app-theme">Application theme</label><select id="app-theme" disabled><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
             <label class="switch-row setting-row"><span><strong>Show what’s new</strong><small>Show release notes the first time you open a new version.</small></span><input id="show-whats-new" type="checkbox" role="switch" disabled></label>
+            <label class="switch-row setting-row" id="automatic-update-row" hidden><span><strong>Check for updates automatically</strong><small>Check GitHub when Hanasu starts.</small></span><input id="automatic-update-checks" type="checkbox" role="switch"></label>
+            <div class="setting-row" id="app-update-row" hidden><div><strong>App updates</strong><p id="app-update-status" class="helper" role="status"></p></div><button type="button" id="app-update-action" class="button outline" data-action="check_for_updates">Check for updates</button></div>
           </div>
           <h2 class="group-heading">Project</h2>
           <div class="panel settings-group" role="group" aria-label="Project">

@@ -324,6 +324,7 @@ pub struct Settings {
     pub advanced: AdvancedOptions,
     pub theme: Theme,
     pub show_whats_new: bool,
+    pub check_updates_automatically: bool,
     pub last_seen_version: Option<String>,
     #[cfg(not(windows))]
     pub(crate) saved_keys: BTreeSet<String>,
@@ -353,6 +354,7 @@ impl Default for Settings {
             advanced: AdvancedOptions::default(),
             theme: Theme::default(),
             show_whats_new: true,
+            check_updates_automatically: true,
             last_seen_version: None,
             #[cfg(not(windows))]
             saved_keys: BTreeSet::new(),

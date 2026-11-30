@@ -131,6 +131,7 @@ svg { display: block; }
 
 .main { overflow: auto; min-width: 0; }
 .main:focus { outline: none; }
+#codex-account { overflow-wrap: anywhere; }
 .workspace { max-width: 68rem; padding: 2rem clamp(1.25rem, 4vw, 3rem) 2.8rem; margin-inline: auto; }
 .page-title { margin: 0 0 1.2rem; }
 h1 { color: var(--primary); font: 600 clamp(2.35rem, 5vw, 3.05rem)/.98 var(--font-heading); letter-spacing: -.035em; }

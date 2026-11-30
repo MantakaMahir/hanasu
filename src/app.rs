@@ -8,6 +8,7 @@ use crate::settings::{
 };
 use crate::status::StatusWindow;
 use crate::transcription::{PostProcess, Source, TranscriptionClient};
+use crate::updater::{self, Download, Package, Update};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use std::path::PathBuf;
@@ -68,7 +69,13 @@ fn update_from(settings: &Settings, existing_install: bool) -> Option<String> {
 fn release_notes() -> &'static [&'static str] {
     match VERSION {
         "0.4.2" => &["The ChatGPT subscription provider is now labeled Codex throughout Hanasu."],
-        "0.4.3" => &["Removed the side scrollbar so the dashboard reads cleaner; scrolling still works with the wheel or keyboard."],
+        "0.4.3" => &[
+            "Removed the side scrollbar so the dashboard reads cleaner; scrolling still works with the wheel or keyboard.",
+        ],
+        "0.4.4" => &[
+            "Setup shows the ChatGPT account Codex is signed in with, and you can sign out of it from Setup.",
+            "Check for updates automatically and install them from About.",
+        ],
         _ => &[],
     }
 }
@@ -119,7 +126,12 @@ enum Event {
     OpenDashboard,
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
-    CodexChecked(Result<(), codex::SetupError>),
+    CodexChecked(Result<Option<String>, codex::SetupError>),
+    CodexLogout(Result<(), codex::SetupError>),
+    UpdateChecked(Result<Option<Update>, &'static str>, bool),
+    UpdateDownloaded(Result<Download, &'static str>),
+    #[cfg(target_os = "linux")]
+    UpdateInstalled(Result<(), &'static str>),
     Started,
     Processing,
     Finished {
@@ -284,6 +296,7 @@ enum CodexConnection {
     SignInRequired,
     Installing,
     SigningIn,
+    SigningOut,
     SignedIn,
     Failed(&'static str),
 }
@@ -333,6 +346,7 @@ struct App {
     playback_event_at: Option<Instant>,
     output_mute: Option<OutputMute>,
     codex_connection: CodexConnection,
+    codex_account: Option<String>,
     codex_setup: Option<CodexSetupProcess>,
     can_install_codex: bool,
     waker: Waker,
@@ -345,6 +359,13 @@ struct App {
     key_down: Option<u32>,
     destination: JobDestination,
     update_from: Option<String>,
+    update_package: Option<Package>,
+    available_update: Option<Update>,
+    update_checking: bool,
+    update_installing: bool,
+    update_message: &'static str,
+    #[cfg(target_os = "linux")]
+    restart_after_update: bool,
     target: Option<Target>,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
@@ -408,6 +429,7 @@ impl App {
             playback_event_at: None,
             output_mute: None,
             codex_connection: CodexConnection::Unchecked,
+            codex_account: None,
             codex_setup: None,
             can_install_codex: codex::can_install(),
             waker,
@@ -420,6 +442,13 @@ impl App {
             key_down: None,
             destination: JobDestination::Dictation,
             update_from,
+            update_package: Package::current(),
+            available_update: None,
+            update_checking: false,
+            update_installing: false,
+            update_message: "",
+            #[cfg(target_os = "linux")]
+            restart_after_update: false,
             target: None,
             released_at: None,
             overlay_until: None,
@@ -551,6 +580,7 @@ impl App {
                     "has_key": matches!(custom_key, Ok(Some(Some(_)))),
                     "custom_key_error": custom_key.err(),
                     "codex": self.codex_connection,
+                    "codex_account": self.codex_account,
                     "can_install_codex": self.can_install_codex,
                     "install_description": codex::INSTALL_DESCRIPTION,
                     "sign_in_description": codex::SIGN_IN_DESCRIPTION,
@@ -564,6 +594,15 @@ impl App {
                     "can_float": self.status.available(),
                     "version": VERSION,
                     "update_from": self.update_from,
+                    "updates": {
+                        "supported": self.update_package.is_some(),
+                        "available": self.available_update.as_ref().map(|update| &update.tag),
+                        "checking": self.update_checking,
+                        "installing": self.update_installing,
+                        "message": self.update_message,
+                        "can_install": self.codex_setup.is_none()
+                            && !matches!(self.codex_connection, CodexConnection::SigningOut),
+                    },
                     "release_notes": release_notes(),
                     "improve_prompt": library::IMPROVE_TRANSCRIPTIONS,
                     "data_dir": self.data_dir.to_string_lossy(),
@@ -651,7 +690,11 @@ impl App {
         if self.settings.provider != Provider::Codex {
             return Err("Save Codex as your transcription provider first.");
         }
-        if self.codex_setup.is_some() || matches!(self.codex_connection, CodexConnection::Checking)
+        if self.codex_setup.is_some()
+            || matches!(
+                self.codex_connection,
+                CodexConnection::Checking | CodexConnection::SigningOut
+            )
         {
             return Ok(());
         }
@@ -674,13 +717,48 @@ impl App {
         Ok(())
     }
 
+    fn logout_codex(&mut self) -> Result<(), &'static str> {
+        if self.update_installing {
+            return Err("Wait for the Hanasu update to finish before signing out.");
+        }
+        if self.settings.provider != Provider::Codex {
+            return Err("Choose Codex in Setup before signing out.");
+        }
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation before signing out of Codex.");
+        }
+        if !matches!(self.codex_connection, CodexConnection::SignedIn) {
+            return Err("Sign in to Codex before signing out.");
+        }
+        let path = self.settings.codex_path.clone();
+        let data_dir = self.data_dir.clone();
+        let waker = self.waker.clone();
+        std::thread::Builder::new()
+            .name("codex-sign-out".into())
+            .spawn(move || {
+                waker.post(Event::CodexLogout(codex::logout(
+                    &data_dir,
+                    path.as_deref(),
+                )))
+            })
+            .map_err(|_| "Couldn't start the Codex sign-out. Try again.")?;
+        self.set_codex_connection(CodexConnection::SigningOut);
+        Ok(())
+    }
+
     fn begin_codex_setup(&mut self, action: CodexAction) -> Result<(), &'static str> {
+        if self.update_installing {
+            return Err("Wait for the Hanasu update to finish before starting Codex setup.");
+        }
         if self.settings.provider != Provider::Codex {
             return Err("Choose Codex in Setup first.");
         }
         if !matches!(self.phase, Phase::Idle)
             || self.codex_setup.is_some()
-            || matches!(self.codex_connection, CodexConnection::Checking)
+            || matches!(
+                self.codex_connection,
+                CodexConnection::Checking | CodexConnection::SigningOut
+            )
         {
             return Err("Wait for Hanasu to finish before starting Codex setup.");
         }
@@ -721,6 +799,9 @@ impl App {
     }
 
     fn set_codex_connection(&mut self, state: CodexConnection) {
+        if !matches!(state, CodexConnection::SignedIn) {
+            self.codex_account = None;
+        }
         self.codex_connection = state;
         if matches!(self.phase, Phase::Idle) {
             self.refresh_ready_status();
@@ -769,8 +850,11 @@ impl App {
         if !matches!(self.phase, Phase::Idle) {
             return Err("Wait for the current dictation before changing providers.");
         }
-        if matches!(self.codex_connection, CodexConnection::Checking) {
-            return Err("Wait for the Codex sign-in check to finish.");
+        if matches!(
+            self.codex_connection,
+            CodexConnection::Checking | CodexConnection::SigningOut
+        ) {
+            return Err("Wait for the Codex account action to finish.");
         }
         let mut settings = self.settings.clone();
         match update {
@@ -811,6 +895,7 @@ impl App {
             drop(self.codex_setup.take());
         }
         self.codex_connection = CodexConnection::Unchecked;
+        self.codex_account = None;
         if self.settings.provider == Provider::Codex {
             if self.codex_setup.is_some() {
                 self.set_codex_connection(CodexConnection::Installing);
@@ -930,12 +1015,69 @@ impl App {
         Ok(())
     }
 
+    fn check_update(&mut self, manual: bool) -> Result<(), &'static str> {
+        let Some(package) = self.update_package else {
+            return Ok(());
+        };
+        if self.update_checking || self.update_installing {
+            return Ok(());
+        }
+        let waker = self.waker.clone();
+        std::thread::Builder::new()
+            .name("update-check".into())
+            .spawn(move || waker.post(Event::UpdateChecked(updater::check(package), manual)))
+            .map_err(|_| "Couldn't start the update check.")?;
+        self.update_checking = true;
+        self.update_message = "Checking for updates…";
+        self.refresh_dashboard();
+        Ok(())
+    }
+
+    fn can_install_update(&self) -> bool {
+        matches!(self.phase, Phase::Idle)
+            && self.codex_setup.is_none()
+            && !matches!(self.codex_connection, CodexConnection::SigningOut)
+    }
+
+    fn install_update(&mut self) -> Result<(), &'static str> {
+        if self.update_checking || self.update_installing {
+            return Ok(());
+        }
+        if !self.can_install_update() {
+            return Err("Wait for dictation or Codex setup to finish before updating.");
+        }
+        let update = self
+            .available_update
+            .clone()
+            .ok_or("Check for updates first.")?;
+        let waker = self.waker.clone();
+        std::thread::Builder::new()
+            .name("update-download".into())
+            .spawn(move || waker.post(Event::UpdateDownloaded(update.download())))
+            .map_err(|_| "Couldn't start the update download.")?;
+        self.update_installing = true;
+        self.update_message = "Downloading and verifying the update…";
+        self.refresh_dashboard();
+        Ok(())
+    }
+
+    fn update_failed(&mut self, error: &'static str) {
+        self.update_installing = false;
+        self.update_message = error;
+        self.refresh_dashboard();
+        self.notice(error, true);
+    }
+
     fn dashboard_command(&mut self, command: Command) -> Result<(), &'static str> {
         match command {
             Command::Ready => {
+                let first_ready = !self.dashboard_ready;
                 self.dashboard_ready = true;
                 self.refresh_dashboard();
                 self.refresh_microphones();
+                if first_ready && self.settings.check_updates_automatically {
+                    self.check_update(false)?;
+                }
                 if self.settings.provider == Provider::Codex
                     && matches!(self.codex_connection, CodexConnection::Unchecked)
                 {
@@ -952,6 +1094,7 @@ impl App {
             Command::InstallCodex => self.begin_codex_setup(CodexAction::Install)?,
             Command::OpenCodexInstallGuide => self.dashboard.open_codex_install_guide()?,
             Command::SignInCodex => self.begin_codex_setup(CodexAction::SignIn)?,
+            Command::LogoutCodex => self.logout_codex()?,
             Command::CancelCodexSetup => self.cancel_codex_setup(),
             Command::SaveSettings {
                 shortcut,
@@ -1034,6 +1177,23 @@ impl App {
                 self.refresh_dashboard();
             }
             Command::DismissUpdate => self.dismiss_update()?,
+            Command::CheckForUpdates => self.check_update(true)?,
+            Command::InstallUpdate => self.install_update()?,
+            Command::SetAutomaticUpdateChecks { enabled } => {
+                let settings = Settings {
+                    check_updates_automatically: enabled,
+                    ..self.settings.clone()
+                };
+                let result = settings.save();
+                if result.is_ok() {
+                    self.settings = settings;
+                }
+                self.refresh_dashboard();
+                result?;
+                if enabled {
+                    self.check_update(false)?;
+                }
+            }
             Command::OpenSource => self.dashboard.open_link(SOURCE_URL)?,
             Command::OpenReleases => self.dashboard.open_link(RELEASES_URL)?,
             Command::OpenLicense => self.dashboard.open_link(LICENSE_URL)?,
@@ -1548,6 +1708,7 @@ impl App {
                 CodexConnection::SignInRequired => Some(codex::SIGN_IN),
                 CodexConnection::Installing => Some("Installing Codex…"),
                 CodexConnection::SigningIn => Some("Finish signing in to Codex in your browser."),
+                CodexConnection::SigningOut => Some("Signing out of Codex…"),
                 CodexConnection::Failed(error) => Some(error),
                 CodexConnection::SignedIn => None,
             },
@@ -1587,11 +1748,88 @@ impl App {
                 }
                 Err(error) => self.notice(error, true),
             },
+            Event::UpdateChecked(result, manual) => {
+                self.update_checking = false;
+                match result {
+                    Ok(update) => {
+                        self.available_update = update;
+                        self.update_message = if self.available_update.is_some() {
+                            ""
+                        } else {
+                            "You're up to date."
+                        };
+                        if let Some(update) = &self.available_update {
+                            self.notice(
+                                &format!(
+                                    "Hanasu {} is available. Install it from About.",
+                                    update.tag
+                                ),
+                                false,
+                            );
+                        }
+                        self.refresh_dashboard();
+                    }
+                    Err(error) => {
+                        self.update_message = error;
+                        self.refresh_dashboard();
+                        if manual {
+                            self.notice(error, true);
+                        }
+                    }
+                }
+            }
+            Event::UpdateDownloaded(result) => match result {
+                Err(error) => self.update_failed(error),
+                Ok(download) => {
+                    #[cfg(windows)]
+                    match download.launch() {
+                        Ok(()) => return false,
+                        Err(error) => self.update_failed(error),
+                    }
+                    #[cfg(target_os = "linux")]
+                    {
+                        let waker = self.waker.clone();
+                        if std::thread::Builder::new()
+                            .name("update-install".into())
+                            .spawn(move || waker.post(Event::UpdateInstalled(download.install())))
+                            .is_err()
+                        {
+                            self.update_failed("Couldn't start the Ubuntu update.");
+                        } else {
+                            self.update_message =
+                                "Approve the Ubuntu prompt to install and restart Hanasu.";
+                            self.refresh_dashboard();
+                        }
+                    }
+                }
+            },
+            #[cfg(target_os = "linux")]
+            Event::UpdateInstalled(result) => match result {
+                Ok(()) => {
+                    self.restart_after_update = true;
+                    return false;
+                }
+                Err(error) => self.update_failed(error),
+            },
             Event::CodexChecked(result) => {
-                self.set_codex_connection(match result {
-                    Ok(()) => CodexConnection::SignedIn,
+                let connection = match result {
+                    Ok(account) => {
+                        self.codex_account = account;
+                        CodexConnection::SignedIn
+                    }
                     Err(error) => error.into(),
-                });
+                };
+                self.set_codex_connection(connection);
+            }
+            Event::CodexLogout(result) => {
+                match result {
+                    Ok(()) => self.notice("Signed out of Codex.", false),
+                    Err(error) => self.notice(error.message(), true),
+                }
+                self.codex_connection = CodexConnection::Unchecked;
+                if let Err(error) = self.check_codex() {
+                    self.set_codex_connection(CodexConnection::Failed(error));
+                }
             }
             Event::Started => {
                 if matches!(self.phase, Phase::Listening { .. }) {
@@ -1753,6 +1991,9 @@ impl App {
     }
 
     fn transcription_source(&self) -> Result<Source, &'static str> {
+        if self.update_installing {
+            return Err("Wait for the Hanasu update to finish.");
+        }
         Ok(match self.settings.provider {
             Provider::Custom => {
                 let endpoint = self

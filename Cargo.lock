@@ -1375,7 +1375,7 @@ dependencies = [
 
 [[package]]
 name = "hanasu-dictation"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "cpal",
  "dirs",

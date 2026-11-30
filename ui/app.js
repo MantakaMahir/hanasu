@@ -51,6 +51,7 @@ const codexSetup = {
   sign_in_required: { label: "Sign-in required", title: "Sign in to Codex", description: "Choose your ChatGPT account in the browser, then return here. Hanasu checks your sign-in automatically.", action: "sign_in_codex", button: "Sign in with ChatGPT", icon: "arrow" },
   installing: { label: "Installing Codex…", title: "Installing Codex…", description: "Hanasu will check for Codex when the installer closes." },
   signing_in: { label: "Waiting for sign-in…", title: "Finish signing in", action: "cancel_codex_setup", button: "Cancel sign-in", icon: "close" },
+  signing_out: { label: "Signing out…", title: "Signing out of Codex…", description: "Wait for Codex to finish signing out." },
   signed_in: { label: "Ready to dictate", ready: true },
   failed: { label: "Check Codex setup", title: "Couldn't connect to Codex", action: "check_codex", button: "Check again" },
 };
@@ -531,7 +532,7 @@ function renderProvider() {
     $("codex-path").value = settings.codex_path || "";
   }
   const codex = $("provider").value === "codex";
-  const checking = state.codex.status === "checking";
+  const checking = ["checking", "signing_out"].includes(state.codex.status);
   const codexBusy = checking || ["installing", "signing_in"].includes(state.codex.status);
   const busy = phase !== "idle";
   const sameEndpoint = settings.provider === "custom" && $("endpoint-url").value.trim() === endpoint?.url;
@@ -555,8 +556,13 @@ function renderProvider() {
   codexButton.dataset.action = useGuide ? "open_codex_install_guide" : step.action || "";
   codexButton.textContent = useGuide ? "Open install guide" : step.button || "";
   $("provider-install-guide").hidden = !savedCodex || state.codex.status !== "missing" || useGuide;
-  $("check-codex").hidden = !savedCodex || ["signing_in", "installing"].includes(state.codex.status);
+  $("check-codex").hidden = !savedCodex || ["signing_in", "installing", "signing_out"].includes(state.codex.status);
   $("check-codex").disabled = providerDirty || codexBusy || providerPending || busy;
+  const signedIn = savedCodex && state.codex.status === "signed_in";
+  $("codex-account").hidden = !(signedIn && state.codex_account);
+  $("codex-account-name").textContent = signedIn ? state.codex_account || "" : "";
+  $("logout-codex").hidden = !signedIn;
+  $("logout-codex").disabled = providerDirty || providerPending || codexBusy || busy;
   $("key-hint").textContent = sameEndpoint && state.has_key
     ? `A key is saved in ${state.key_store}. Leave this blank to keep it.`
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
@@ -573,6 +579,11 @@ function renderProvider() {
   tag.dataset.ready = String(!providerDirty && Boolean(status.ready));
 }
 
+function updateActionDisabled() {
+  const { checking, installing, available, can_install } = state.updates;
+  return checking || installing || Boolean(available && (!can_install || phase !== "idle"));
+}
+
 function renderAbout() {
   const { theme, show_whats_new } = state.settings;
   if (theme === "system") delete document.documentElement.dataset.theme;
@@ -582,6 +593,17 @@ function renderAbout() {
   $("app-theme").disabled = false;
   $("show-whats-new").checked = show_whats_new;
   $("show-whats-new").disabled = false;
+  const updates = state.updates;
+  const updateButton = $("app-update-action");
+  $("automatic-update-row").hidden = !updates?.supported;
+  $("app-update-row").hidden = !updates?.supported;
+  if (updates?.supported) {
+    $("automatic-update-checks").checked = state.settings.check_updates_automatically;
+    $("app-update-status").textContent = updates.message || (updates.available ? `${updates.available} is available. Hanasu will restart after installing.` : "Get new versions without leaving Hanasu.");
+    updateButton.textContent = updates.available ? "Install update" : "Check for updates";
+    updateButton.dataset.action = updates.available ? "install_update" : "check_for_updates";
+    updateButton.disabled = updateActionDisabled();
+  }
   $("app-data-path").value = state.data_dir;
   $("app-log-path").value = state.log_dir;
   if (!updateShown && state.update_from !== null && !document.hidden) {
@@ -662,6 +684,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
     renderProvider();
     renderStyles();
     syncSettingsControls();
+    if (state.updates?.supported) $("app-update-action").disabled = updateActionDisabled();
   }
   updateRecordButton();
   const message = $("record-message");
@@ -772,6 +795,9 @@ function handleAction(button) {
     case "remove_cleanup_key":
       askConfirmation("Remove the saved cleanup API key?", "Hanasu will stop using this key for the cleanup endpoint.", "Remove key", () => send(action));
       break;
+    case "logout_codex":
+      askConfirmation("Sign out of Codex?", "This signs you out of the shared Codex session on this device, including in your terminal. Sign in again to use Codex dictation.", "Sign out", () => send(action));
+      break;
     case "disconnect_cleanup":
       askConfirmation("Disconnect the cleanup endpoint?", "Your prompts will stay saved. Dictation will use the original transcript.", "Disconnect", () => submitCleanup(true));
       break;
@@ -779,6 +805,8 @@ function handleAction(button) {
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
     case "check_codex":
+    case "check_for_updates":
+    case "install_update":
     case "install_codex":
     case "open_codex_install_guide":
     case "sign_in_codex":
@@ -927,6 +955,9 @@ for (const id of ["app-theme", "show-whats-new"]) {
   });
 }
 document.addEventListener("visibilitychange", () => { if (state && !document.hidden) renderAbout(); });
+$("automatic-update-checks").addEventListener("change", (event) => {
+  send("set_automatic_update_checks", { enabled: event.target.checked });
+});
 $("update-dialog").addEventListener("close", () => send("dismiss_update"));
 $("confirm-dialog").addEventListener("close", () => {
   if ($("confirm-dialog").returnValue === "confirm") confirmAction?.();

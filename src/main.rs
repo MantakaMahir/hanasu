@@ -20,6 +20,8 @@ mod settings;
 mod status;
 #[cfg(any(windows, target_os = "linux"))]
 mod transcription;
+#[cfg(any(windows, target_os = "linux"))]
+mod updater;
 
 #[cfg(windows)]
 fn main() {

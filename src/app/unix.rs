@@ -213,7 +213,14 @@ pub fn run() -> Result<(), &'static str> {
             ControlFlow::Wait
         };
     });
+    let restart = app.as_ref().is_some_and(|app| app.restart_after_update);
     drop(app);
+    drop(_instance);
+    if restart {
+        std::process::Command::new("/usr/bin/hanasu-dictation")
+            .spawn()
+            .map_err(|_| "Hanasu was updated but couldn't reopen. Start it from your app menu.")?;
+    }
     match error {
         Some(error) => Err(error),
         None if code != 0 => Err("Hanasu's desktop event loop was interrupted."),
