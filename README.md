@@ -10,17 +10,17 @@ The name comes from *hanasu* (話す), Japanese for “to speak.” Hanasu is fr
 
 | Platform | Download | How to run |
 | --- | --- | --- |
-| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
-| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
-| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
+| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
+| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
+| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
 Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. Both Windows downloads are unsigned preview builds, so Windows may show a SmartScreen warning. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**. Your local dictation data is kept for reinstalling.
 
-Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.3 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.3) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
+Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.4 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.4) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
 
 ### Install and open with one paste
 
-Paste the whole block for your system. To update, quit Hanasu from Settings or the tray first (quit the earlier Flow preview from the tray).
+Paste the whole block for your system. If you are upgrading from an older release, quit Hanasu or the earlier Flow preview first.
 
 **Windows x64**, in PowerShell (as your regular user):
 
@@ -29,7 +29,7 @@ Paste the whole block for your system. To update, quit Hanasu from Settings or t
     $ErrorActionPreference = 'Stop'
     $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
     try {
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
         $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
         if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
         Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
@@ -52,12 +52,16 @@ Paste the whole block for your system. To update, quit Hanasu from Settings or t
     command -v curl >/dev/null || sudo apt install -y curl
     download=$(mktemp -d)
     trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
-    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
     chmod 755 "$download"
     sudo apt install -y "$download/hanasu.deb"
     nohup hanasu-dictation >/dev/null 2>&1 &
 )
 ```
+
+### Update from inside Hanasu
+
+Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About → App updates** to check manually, turn automatic checks off, or install an available update and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, install v0.4.4 once to get the updater. Your settings and history carry forward.
 
 ### X11 and Wayland support
 
