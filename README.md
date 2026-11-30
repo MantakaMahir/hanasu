@@ -27,6 +27,8 @@ From **Home**, **Try dictation** copies the transcript on both platforms. Each r
 
 Hanasu skips auto-paste in recognized terminals and editors with integrated terminals to avoid submitting commands. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
+![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
+
 ## Set up transcription
 
 Hanasu offers two separate providers in **Settings → Transcription**.
@@ -40,6 +42,8 @@ Hanasu offers two separate providers in **Settings → Transcription**.
 Codex mode requires a compatible ChatGPT subscription and workspace. Hanasu uses that signed-in session for speech-to-text, so there is no separate transcription API key or bill from the app. The subscription has its own price and limits. Codex mode uses **Verbatim**, with no AI cleanup pass.
 
 This mode is an unofficial integration that relies on Codex CLI account information and an undocumented ChatGPT voice endpoint. OpenAI can change which CLI versions and workspaces work with it. A verified sign-in confirms the CLI connection; the first dictation confirms transcription access. Hanasu starts no Codex agent session.
+
+![Hanasu on Ubuntu: Transcription settings show the Codex CLI provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ### OpenAI-compatible endpoint
 
@@ -87,6 +91,6 @@ bash scripts/package-linux.sh
 
 The package is written to `target/packages/`. The dashboard is bundled with the app. Rust handles microphone capture, transcription, local storage, global shortcuts, and paste.
 
-## License and credits
+## License
 
-Hanasu is released under the [MIT License](LICENSE). See [NOTICE.md](NOTICE.md) for the bundled fonts and for [Handy](https://github.com/cjpais/Handy) and [OpenWhispr](https://github.com/OpenWhispr/openwhispr), which inspired parts of the interface. Hanasu is independent of Wispr Flow, OpenAI, and Anthropic.
+Hanasu is released under the [MIT License](LICENSE).

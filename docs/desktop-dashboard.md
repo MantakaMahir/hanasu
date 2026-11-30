@@ -12,6 +12,6 @@ Mode: Operate. The first screen teaches dictation and makes the most recent text
 
 **FIRST VIEWPORT:** Sidebar with six destinations and a connection footer. A forest shortcut banner anchors the content, followed by three real measures and a list of recent dictations. Outside the window, a small ink pill shows microphone activity and delivery status.
 
-**FORM:** User-approved desktop mockup; Handy-informed navigation and controls.
+**FORM:** Desktop mockup with a stable navigation rail.
 
 **FINISH:** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.

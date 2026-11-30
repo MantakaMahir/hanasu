@@ -159,7 +159,7 @@ impl PendingDelivery {
             .target
             .filter(|target| focus_unchanged && target.is_foreground());
         let age = written.at.elapsed();
-        // Give the clipboard time to settle before queuing Paste, as Handy does.
+        // Give the clipboard time to settle before queuing Paste.
         if target.is_some()
             && (age < Duration::from_millis(30)
                 || (paste_keys_down() && age < Duration::from_millis(600)))

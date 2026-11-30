@@ -1,6 +1,4 @@
-# Acknowledgments
-
-The desktop layout and controls take inspiration from [Handy](https://github.com/cjpais/Handy), an MIT-licensed speech-to-text project by CJ Pais. Its [clipboard implementation](https://github.com/cjpais/Handy/blob/main/src-tauri/src/clipboard.rs) informed the delay between writing to the clipboard and sending the paste shortcut. The recording experience also takes cues from [OpenWhispr](https://github.com/OpenWhispr/openwhispr).
+# Third-party notices
 
 The bundled EB Garamond and Figtree fonts are distributed under the SIL Open Font License; their notices are in `ui/fonts/`.
 

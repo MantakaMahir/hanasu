@@ -20,4 +20,4 @@ Support Codex CLI with ChatGPT sign-in and a separate OpenAI-compatible custom e
 
 ## Brand commitments
 
-Hanasu takes its name from 話す, Japanese for “to speak.” The dashboard uses the palette and fonts in [DESIGN.md](DESIGN.md). [Handy](https://github.com/cjpais/Handy) inspired the layout and recovery controls.
+Hanasu takes its name from 話す, Japanese for “to speak.” The dashboard uses the palette and fonts in [DESIGN.md](DESIGN.md).
