@@ -43,7 +43,7 @@
     $ErrorActionPreference = 'Stop'
     $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
     try {
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.2/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
         $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
         if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
         Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
@@ -51,7 +51,7 @@
         Remove-Item -LiteralPath $setup -ErrorAction SilentlyContinue
     }
 }</code></pre></div>
-        <p>Prefer a manual download? Run <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.2/Hanasu-Windows-x64-Setup.exe">Setup EXE</a> and open Hanasu from the Start menu, or run the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.2/Hanasu-Windows-x64.exe">portable EXE</a> directly. The portable edition also needs WebView2.</p>
+        <p>Prefer a manual download? Run <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Windows-x64-Setup.exe">Setup EXE</a> and open Hanasu from the Start menu, or run the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Windows-x64.exe">portable EXE</a> directly. The portable edition also needs WebView2.</p>
         <h3>Ubuntu 24.04, x64 or ARM64</h3>
         <p>Open a terminal in your desktop session. The command picks the right package, installs it with <code>apt</code>, and launches it as your user.</p>
         <div class="code-block"><div class="code-bar"><span>Bash</span><button type="button" class="btn btn--secondary" data-copy="linux-command" hidden>Copy command</button></div><pre><code id="linux-command">(
@@ -64,12 +64,12 @@
     command -v curl &gt;/dev/null || sudo apt install -y curl
     download=$(mktemp -d)
     trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
-    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.2/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
     chmod 755 "$download"
     sudo apt install -y "$download/hanasu.deb"
     nohup hanasu-dictation &gt;/dev/null 2&gt;&amp;1 &amp;
 )</code></pre></div>
-        <p>For a manual install, get the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.2/Hanasu-Linux-x64.deb">x64 package</a> or the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.2/Hanasu-Linux-arm64.deb">ARM64 package</a>, run <code>sudo apt install ./Hanasu-Linux-x64.deb</code> or <code>sudo apt install ./Hanasu-Linux-arm64.deb</code> from the download folder, then open Hanasu from the application menu. SHA-256 checksums are on the <a href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.2">release page</a>.</p>
+        <p>For a manual install, get the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Linux-x64.deb">x64 package</a> or the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.3/Hanasu-Linux-arm64.deb">ARM64 package</a>, run <code>sudo apt install ./Hanasu-Linux-x64.deb</code> or <code>sudo apt install ./Hanasu-Linux-arm64.deb</code> from the download folder, then open Hanasu from the application menu. SHA-256 checksums are on the <a href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.3">release page</a>.</p>
       </section>
 
       <section id="connect" aria-labelledby="connect-title">
