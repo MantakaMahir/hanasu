@@ -1,6 +1,6 @@
 # Hanasu — Open-source Wispr Flow alternative for Windows and Linux
 
-**Hanasu is a push-to-talk voice typing app for Windows and Linux.** Hold a shortcut, speak, and release. Hanasu turns your speech into text and pastes it into the app you were using when it can verify the destination. Use it for short emails, notes, messages, and prompts for ChatGPT or Claude.
+**Hanasu is a push-to-talk voice typing app for Windows and Linux.** Hold a shortcut, speak, and release. On Windows and Linux X11, Hanasu pastes the transcript into the app in focus when it's ready. Use it for short emails, notes, messages, and prompts for ChatGPT or Claude.
 
 The name comes from *hanasu* (話す), Japanese for “to speak.” Hanasu is free to download and [MIT-licensed](LICENSE). You can use a compatible ChatGPT subscription through Codex without a separate transcription API key or bill, or bring your own OpenAI-compatible speech-to-text endpoint.
 
@@ -67,12 +67,12 @@ Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About →
 
 | Desktop session | How to dictate | Where the text goes |
 | --- | --- | --- |
-| Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the original window when it can verify the destination. If you switch apps or paste is unavailable, the transcript goes to the clipboard. |
+| Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the app in focus when the transcript is ready. If paste is unavailable, the transcript goes to the clipboard. |
 | Linux Wayland | On **Home**, select **Try dictation** and then **Stop recording**. | Hanasu copies the transcript. Paste it wherever you want. Global hold-to-talk, auto-paste, and the floating pill require X11 on Linux. |
 
 From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 60 seconds. Linux tray controls require desktop support for app indicators.
 
-Hanasu skips auto-paste in recognized terminals and editors with integrated terminals to avoid submitting commands. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
+Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Recognized standalone terminals use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
 ![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 

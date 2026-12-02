@@ -5,7 +5,7 @@ use crate::settings::PasteShortcut;
 use native::Clipboard;
 use std::time::{Duration, Instant};
 
-pub(crate) use native::{Origin, Target, shortcut_origin, x11_available};
+pub(crate) use native::{Target, x11_available};
 
 pub enum Delivery {
     Pasted,

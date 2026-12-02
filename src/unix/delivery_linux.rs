@@ -95,11 +95,6 @@ impl X11 {
                 "ghostty",
                 "rxvt",
                 "st-256color",
-                "code",
-                "cursor",
-                "vscodium",
-                "jetbrains",
-                "zed",
             ]
             .iter()
             .any(|blocked| name.contains(blocked))
@@ -205,29 +200,23 @@ pub(crate) fn x11_available() -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Focus {
+struct Focus {
     window: u32,
     focused: u32,
-}
-
-pub(crate) type Origin = Option<Focus>;
-
-pub(crate) fn shortcut_origin() -> Origin {
-    with_x11(X11::focus)
 }
 
 pub(crate) struct Target(Focus);
 
 impl Target {
-    pub(crate) fn snapshot(origin: Origin) -> Option<Self> {
-        let focus = origin?;
-        (Some(focus) == shortcut_origin()
-            && with_x11(|x11| x11.permits_paste(focus.window)) == Some(true))
-        .then_some(Self(focus))
+    pub(crate) fn snapshot() -> Option<Self> {
+        with_x11(|x11| {
+            let focus = x11.focus()?;
+            x11.permits_paste(focus.window)?.then_some(Self(focus))
+        })
     }
 
     pub(crate) fn is_current(&self) -> bool {
-        shortcut_origin() == Some(self.0)
+        with_x11(X11::focus) == Some(self.0)
     }
 
     pub(crate) fn keys_released(&self) -> bool {

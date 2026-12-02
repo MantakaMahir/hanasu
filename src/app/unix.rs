@@ -1,7 +1,6 @@
 use super::{APP_NAME, App, Event, TICK_MS, Tray, bind_events, prepare_data_dir};
 use crate::dashboard::Dashboard;
 use crate::delivery::{Delivery, PendingDelivery, Target};
-pub(super) use crate::delivery::{Origin, shortcut_origin};
 use crate::status::StatusWindow;
 use global_hotkey::{GlobalHotKeyManager, hotkey::HotKey};
 use std::fs::{File, OpenOptions};
@@ -119,14 +118,9 @@ impl Desktop {
         self.shortcut_limit
     }
 
-    pub(super) fn target(&self, origin: Origin) -> Option<Target> {
-        Target::snapshot(origin)
-    }
-
-    pub(super) fn track_focus(&self, target: &mut Option<Target>) {
-        if target.as_ref().is_some_and(|target| !target.is_current()) {
-            *target = None;
-        }
+    pub(super) fn focused_target(&self) -> Option<Target> {
+        self.hotkeys.as_ref()?;
+        Target::snapshot()
     }
 
     pub(super) fn deliver(&self, pending: &mut PendingDelivery) -> Option<Delivery> {

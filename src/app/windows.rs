@@ -67,21 +67,9 @@ impl Waker {
     }
 }
 
-pub(super) struct Origin {
-    window: usize,
-    generation: u64,
-}
-
-pub(super) fn shortcut_origin() -> Origin {
-    Origin {
-        window: unsafe { GetForegroundWindow() } as usize,
-        generation: FOCUS_GENERATION.get(),
-    }
-}
-
 pub(super) struct Desktop {
     hotkeys: GlobalHotKeyManager,
-    focus_hook: Option<FocusHook>,
+    _focus_hook: Option<FocusHook>,
     generation: u64,
     timer_running: bool,
     window: Window,
@@ -102,17 +90,10 @@ impl Desktop {
         None
     }
 
-    pub(super) fn target(&mut self, origin: Origin) -> Option<Target> {
-        self.generation = origin.generation;
-        let window = origin.window as HWND;
-        if self.focus_hook.is_some() && window == unsafe { GetForegroundWindow() } {
-            Target::snapshot(window)
-        } else {
-            None
-        }
+    pub(super) fn focused_target(&mut self) -> Option<Target> {
+        self.generation = FOCUS_GENERATION.get();
+        Target::snapshot(unsafe { GetForegroundWindow() })
     }
-
-    pub(super) fn track_focus(&self, _: &mut Option<Target>) {}
 
     pub(super) fn deliver(&self, pending: &mut PendingDelivery) -> Option<Delivery> {
         pending.advance(self.window.0, self.generation == FOCUS_GENERATION.get())
@@ -179,7 +160,7 @@ pub fn run() -> Result<(), &'static str> {
     let desktop = Desktop {
         hotkeys: GlobalHotKeyManager::new()
             .map_err(|_| "Couldn't start the global shortcut handler.")?,
-        focus_hook: FocusHook::new(),
+        _focus_hook: FocusHook::new(),
         generation: 0,
         timer_running: false,
         window,

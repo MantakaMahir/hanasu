@@ -289,9 +289,24 @@ fn terminal_process(path: &str) -> bool {
         .to_ascii_lowercase();
     matches!(
         name.as_str(),
-        "windowsterminal.exe" | "windowsterminalpreview.exe" | "openconsole.exe" | "conhost.exe" | "cmd.exe" | "powershell.exe" | "pwsh.exe" | "wezterm-gui.exe" | "alacritty.exe" | "conemu.exe" | "conemu64.exe" | "mintty.exe" | "putty.exe" | "kitty.exe" | "tabby.exe" | "hyper.exe" | "fluentterminal.exe" | "xterm.exe"
-        // These tools can host an embedded terminal in the same native window.
-        | "code.exe" | "code - insiders.exe" | "vscodium.exe" | "cursor.exe" | "windsurf.exe" | "zed.exe"
+        "windowsterminal.exe"
+            | "windowsterminalpreview.exe"
+            | "openconsole.exe"
+            | "conhost.exe"
+            | "cmd.exe"
+            | "powershell.exe"
+            | "pwsh.exe"
+            | "wezterm-gui.exe"
+            | "alacritty.exe"
+            | "conemu.exe"
+            | "conemu64.exe"
+            | "mintty.exe"
+            | "putty.exe"
+            | "kitty.exe"
+            | "tabby.exe"
+            | "hyper.exe"
+            | "fluentterminal.exe"
+            | "xterm.exe"
     )
 }
 

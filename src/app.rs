@@ -1,7 +1,7 @@
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::codex;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
-use crate::delivery::{Delivery, PendingDelivery, Target};
+use crate::delivery::{Delivery, PendingDelivery};
 use crate::library::{self, Library, Snippet, Style};
 use crate::settings::{
     self, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings, ShortcutBehavior,
@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 #[cfg_attr(not(windows), path = "app/unix.rs")]
 mod platform;
 
-use platform::{Desktop, Origin, Waker};
+use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
 
 const APP_NAME: &str = "Hanasu";
@@ -115,7 +115,6 @@ type Feedback = Result<Option<Transcript>, &'static str>;
 enum Event {
     HotkeyPressed {
         id: u32,
-        origin: Origin,
     },
     HotkeyReleased {
         id: u32,
@@ -366,7 +365,7 @@ struct App {
     update_message: &'static str,
     #[cfg(target_os = "linux")]
     restart_after_update: bool,
-    target: Option<Target>,
+    paste_dictation: bool,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
     desktop: Desktop,
@@ -449,7 +448,7 @@ impl App {
             update_message: "",
             #[cfg(target_os = "linux")]
             restart_after_update: false,
-            target: None,
+            paste_dictation: false,
             released_at: None,
             overlay_until: None,
             desktop,
@@ -1658,7 +1657,7 @@ impl App {
 
     fn toggle_recording(&mut self) -> Result<(), &'static str> {
         match &self.phase {
-            Phase::Idle => self.start(None, None, false),
+            Phase::Idle => self.start(None, false),
             Phase::Listening { .. } if self.key_down.is_none() => {
                 self.stop_recording(Instant::now());
                 Ok(())
@@ -1721,7 +1720,7 @@ impl App {
 
     fn handle(&mut self, event: Event) -> bool {
         match event {
-            Event::HotkeyPressed { id, origin } => self.press(id, origin),
+            Event::HotkeyPressed { id } => self.press(id),
             Event::HotkeyReleased { id, at } => self.release(id, at),
             Event::Menu(event) => {
                 if let Some(tray) = &self.tray {
@@ -1863,7 +1862,11 @@ impl App {
                     if self.settings.advanced.trailing_space {
                         text.push(' ');
                     }
-                    let target = self.target.take();
+                    let target = if self.paste_dictation && self.settings.auto_paste {
+                        self.desktop.focused_target()
+                    } else {
+                        None
+                    };
                     self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
                         text,
                         target,
@@ -1908,7 +1911,7 @@ impl App {
         }
     }
 
-    fn press(&mut self, id: u32, origin: Origin) {
+    fn press(&mut self, id: u32) {
         if self
             .registered_cancel
             .is_some_and(|hotkey| hotkey.id() == id)
@@ -1935,7 +1938,7 @@ impl App {
                     at: now,
                     behavior: self.settings.dictation.behavior,
                 };
-                if let Err(error) = self.start(Some(origin), Some(press), key == 1) {
+                if let Err(error) = self.start(Some(press), key == 1) {
                     self.complete(error);
                 }
             }
@@ -2085,7 +2088,6 @@ impl App {
             .send(job)
             .map_err(|_| "The dictation worker stopped. Restart Hanasu.")?;
         self.destination = destination;
-        self.target = None;
         self.released_at = None;
         self.transcribing();
         Ok(())
@@ -2093,7 +2095,6 @@ impl App {
 
     fn start(
         &mut self,
-        origin: Option<Origin>,
         shortcut: Option<ShortcutPress>,
         cleanup_shortcut: bool,
     ) -> Result<(), &'static str> {
@@ -2111,11 +2112,7 @@ impl App {
         self.released_at = None;
         self.microphone_open = false;
         self.level.store(0, Ordering::Relaxed);
-        self.target = if self.settings.auto_paste {
-            origin.and_then(|origin| self.desktop.target(origin))
-        } else {
-            None
-        };
+        self.paste_dictation = shortcut.is_some();
         self.stop_playback();
         if self.settings.dictation.mute_while_recording {
             match OutputMute::begin() {
@@ -2198,7 +2195,6 @@ impl App {
         if matches!(self.phase, Phase::Listening { .. }) {
             self.status.meter(self.level.load(Ordering::Relaxed));
         }
-        self.desktop.track_focus(&mut self.target);
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
@@ -2229,7 +2225,7 @@ impl App {
 
     fn finish(&mut self) {
         self.phase = Phase::Idle;
-        self.target = None;
+        self.paste_dictation = false;
         self.overlay_until = None;
     }
 
@@ -2282,10 +2278,7 @@ fn bind_events(waker: &Waker) {
     let notify = waker.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
         notify.post(match event.state {
-            HotKeyState::Pressed => Event::HotkeyPressed {
-                id: event.id,
-                origin: platform::shortcut_origin(),
-            },
+            HotKeyState::Pressed => Event::HotkeyPressed { id: event.id },
             HotKeyState::Released => Event::HotkeyReleased {
                 id: event.id,
                 at: Instant::now(),
