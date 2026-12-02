@@ -13,6 +13,7 @@ const API: &str = "https://api.github.com/repos/MantakaMahir/hanasu/releases?per
 const DOWNLOADS: &str = "https://github.com/MantakaMahir/hanasu/releases/download";
 const MAX_ASSET: u64 = 100 * 1024 * 1024;
 const NETWORK_ERROR: &str = "Couldn't reach GitHub for the update. Try again later.";
+const VERIFICATION_ERROR: &str = "The update failed verification. Nothing was installed.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Package {
@@ -181,11 +182,25 @@ pub fn check(package: Package) -> Result<Option<Update>, &'static str> {
     if body.len() > 2 * 1024 * 1024 {
         return Err("GitHub returned too much release information.");
     }
-    let releases = serde_json::from_slice(&body)
+    let releases: Vec<Release> = serde_json::from_slice(&body)
         .map_err(|_| "GitHub returned invalid release information.")?;
     let current = version(env!("CARGO_PKG_VERSION"))
         .ok_or("This build has an unsupported version number.")?;
-    Ok(select(releases, current, package))
+    let newer_release_exists = releases.iter().any(|release| {
+        !release.draft
+            && release
+                .tag_name
+                .strip_prefix('v')
+                .and_then(version)
+                .is_some_and(|version| version > current)
+    });
+    let update = select(releases, current, package);
+    if update.is_none() && newer_release_exists {
+        return Err(
+            "A newer Hanasu release exists, but its verified package isn't available yet. Try again later.",
+        );
+    }
+    Ok(update)
 }
 
 pub struct Download {
@@ -207,31 +222,48 @@ impl Update {
             .send()
             .and_then(|response| response.error_for_status())
             .map_err(|_| NETWORK_ERROR)?;
-        let mut response = response.take(self.size + 1);
+        self.write_verified(response, &mut file)?;
+        file.sync_all().map_err(|_| "Couldn't save the update.")?;
+        Ok(Download {
+            directory,
+            package: self.package,
+        })
+    }
+
+    fn write_verified(
+        &self,
+        response: impl Read,
+        mut file: impl Write,
+    ) -> Result<(), &'static str> {
+        let mut response = response.take(self.size);
         let mut hash = Sha256::new();
         let mut buffer = [0; 32768];
-        loop {
+        while response.limit() != 0 {
             let count = response.read(&mut buffer).map_err(|_| NETWORK_ERROR)?;
             if count == 0 {
-                break;
+                return Err(VERIFICATION_ERROR);
             }
             hash.update(&buffer[..count]);
             file.write_all(&buffer[..count])
                 .map_err(|_| "Couldn't save the update.")?;
+        }
+        if response
+            .into_inner()
+            .read(&mut buffer[..1])
+            .map_err(|_| NETWORK_ERROR)?
+            != 0
+        {
+            return Err(VERIFICATION_ERROR);
         }
         let mut digest = String::with_capacity(64);
         for byte in hash.finalize() {
             use std::fmt::Write;
             let _ = write!(digest, "{byte:02x}");
         }
-        if response.limit() != 1 || digest != self.digest {
-            return Err("The update failed verification. Nothing was installed.");
+        if digest != self.digest {
+            return Err(VERIFICATION_ERROR);
         }
-        file.sync_all().map_err(|_| "Couldn't save the update.")?;
-        Ok(Download {
-            directory,
-            package: self.package,
-        })
+        Ok(())
     }
 }
 
@@ -317,6 +349,29 @@ try {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verifies_the_exact_package_bytes_before_installation() {
+        #[cfg(windows)]
+        let package = Package::Portable;
+        #[cfg(target_os = "linux")]
+        let package = Package::Deb;
+        let update = Update {
+            tag: "v0.4.5".into(),
+            package,
+            size: 3,
+            digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
+        };
+        let mut file = Vec::new();
+        assert_eq!(update.write_verified(&b"abc"[..], &mut file), Ok(()));
+        assert_eq!(file, b"abc");
+        for invalid in [b"ab".as_slice(), b"abcd", b"abd"] {
+            assert_eq!(
+                update.write_verified(invalid, std::io::sink()),
+                Err(VERIFICATION_ERROR)
+            );
+        }
+    }
 
     #[test]
     fn chooses_the_newest_verified_package_without_downgrading() {
