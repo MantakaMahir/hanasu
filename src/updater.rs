@@ -10,6 +10,7 @@ use std::process::Command;
 use std::time::Duration;
 
 const API: &str = "https://api.github.com/repos/MantakaMahir/hanasu/releases?per_page=20";
+const RELEASE_FEED: &str = "https://mantakamahir.github.io/hanasu/updates.json";
 const DOWNLOADS: &str = "https://github.com/MantakaMahir/hanasu/releases/download";
 const MAX_ASSET: u64 = 100 * 1024 * 1024;
 const NETWORK_ERROR: &str = "Couldn't reach GitHub for the update. Try again later.";
@@ -169,21 +170,9 @@ fn client() -> Result<Client, &'static str> {
 }
 
 pub fn check(package: Package) -> Result<Option<Update>, &'static str> {
-    let response = client()?
-        .get(API)
-        .send()
-        .and_then(|response| response.error_for_status())
-        .map_err(|_| NETWORK_ERROR)?;
-    let mut body = Vec::new();
-    response
-        .take(2 * 1024 * 1024 + 1)
-        .read_to_end(&mut body)
-        .map_err(|_| NETWORK_ERROR)?;
-    if body.len() > 2 * 1024 * 1024 {
-        return Err("GitHub returned too much release information.");
-    }
-    let releases: Vec<Release> = serde_json::from_slice(&body)
-        .map_err(|_| "GitHub returned invalid release information.")?;
+    let client = client()?;
+    let releases = fetch_releases(&client, API)
+        .or_else(|github_error| fetch_releases(&client, RELEASE_FEED).map_err(|_| github_error))?;
     let current = version(env!("CARGO_PKG_VERSION"))
         .ok_or("This build has an unsupported version number.")?;
     let newer_release_exists = releases.iter().any(|release| {
@@ -201,6 +190,34 @@ pub fn check(package: Package) -> Result<Option<Update>, &'static str> {
         );
     }
     Ok(update)
+}
+
+fn fetch_releases(client: &Client, url: &str) -> Result<Vec<Release>, &'static str> {
+    let response = client
+        .get(url)
+        .timeout(Duration::from_secs(12))
+        .send()
+        .map_err(|_| NETWORK_ERROR)?;
+    if response.status().as_u16() == 429
+        || response
+            .headers()
+            .get("x-ratelimit-remaining")
+            .is_some_and(|value| value == "0")
+            && response.status().as_u16() == 403
+    {
+        return Err("GitHub is rate-limiting update checks. Try again later.");
+    }
+    let response = response.error_for_status().map_err(|_| NETWORK_ERROR)?;
+    let mut body = Vec::new();
+    response
+        .take(2 * 1024 * 1024 + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| NETWORK_ERROR)?;
+    if body.len() > 2 * 1024 * 1024 {
+        return Err("GitHub returned too much release information.");
+    }
+    serde_json::from_slice(&body)
+        .map_err(|_| "The update server returned invalid release information.")
 }
 
 pub struct Download {
