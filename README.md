@@ -1,10 +1,12 @@
-# Hanasu — Open-source Wispr Flow alternative for Windows and Linux
+# Hanasu — Open-source voice typing and Wispr Flow alternative
 
-**Hanasu is a push-to-talk voice typing app for Windows and Linux.** Hold a shortcut, speak, and release. On Windows and Linux X11, Hanasu pastes the transcript into the app in focus when it's ready. Use it for short emails, notes, messages, and prompts for ChatGPT or Claude.
+**Hanasu is a free, MIT-licensed voice typing app for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Connect a compatible ChatGPT subscription through Codex or bring your own OpenAI-compatible speech-to-text endpoint.
 
-The name comes from *hanasu* (話す), Japanese for “to speak.” Hanasu is free to download and [MIT-licensed](LICENSE). You can use a compatible ChatGPT subscription through Codex without a separate transcription API key or bill, or bring your own OpenAI-compatible speech-to-text endpoint.
+Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The Codex integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
 [Website](https://mantakamahir.github.io/hanasu/) · [Setup and troubleshooting](https://mantakamahir.github.io/hanasu/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
+
+![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
 ## Download Hanasu
 
@@ -74,8 +76,6 @@ From **Home**, **Try dictation** copies the transcript on both platforms. Each r
 
 Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Recognized standalone terminals use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
-![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
-
 ## Set up transcription
 
 Hanasu offers two separate providers in **Setup**.
@@ -115,9 +115,13 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 Both offer desktop voice typing into the app where you’re working. Hanasu is open source, ships Windows and Ubuntu builds, and lets you choose between your existing ChatGPT sign-in through Codex and your own speech-to-text endpoint. On Wayland, recording starts from the dashboard and output goes to the clipboard.
 
+See the [dictation comparison guide](https://mantakamahir.github.io/hanasu/compare/) for the tradeoffs among Hanasu, Wispr Flow, Handy, OpenWhispr, and Voquill.
+
 ### Can I dictate into ChatGPT or Claude?
 
 Yes. Focus the prompt field in ChatGPT or Claude and use the shortcut on Windows or Linux X11. On Wayland, record in Hanasu and paste into the prompt field. ChatGPT or Claude is the **destination** in this example; speech recognition still uses the provider selected in Hanasu.
+
+The same workflow can be used to compose prompts for Claude Code, Codex, and Cursor. For standalone terminals, paste the transcript manually and review it before submitting.
 
 ### Do I need internet access?
 
@@ -143,6 +147,10 @@ bash scripts/package-linux.sh
 ```
 
 The package is written to `target/packages/`. The dashboard is bundled with the app. Rust handles microphone capture, transcription, local storage, global shortcuts, and paste.
+
+## Contribute
+
+Report reproducible issues on [GitHub Issues](https://github.com/MantakaMahir/hanasu/issues). Include your Hanasu version, OS, Linux session type if applicable, and steps to reproduce. Omit API keys and private transcripts. For code changes, build locally and run `cargo test --locked` before opening a pull request.
 
 ## License
 
