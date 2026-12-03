@@ -129,9 +129,16 @@
       </section>
 
       <section id="privacy" aria-labelledby="privacy-title">
-        <h2 id="privacy-title">Data and privacy</h2>
-        <p>Audio and dictionary hints go directly to the provider you selected. Cleanup, if configured, sends transcript text to its own endpoint. There is no Hanasu transcription server. Hanasu does not store a copy of your Codex token.</p>
-        <p>On Windows, the local library is under <code>%LOCALAPPDATA%\DesktopDictation</code> and settings are in the user registry. On Ubuntu, the app uses <code>~/.local/share/Flow</code> and <code>~/.config/Flow</code> unless you’ve customized the XDG locations. Custom keys are scoped per URL and stored in Windows Credential Manager or your Linux Secret Service keyring.</p>
+        <h2 id="privacy-title">Hanasu privacy policy</h2>
+        <h3>Audio and text sent to your providers</h3>
+        <p>When you dictate or transcribe a file, Hanasu sends audio directly to the transcription provider you chose. The request can also include dictionary hints and language preferences. If you enable text cleanup, Hanasu sends transcript text and cleanup instructions to the configured cleanup provider. Hanasu does not operate a server that receives your audio or transcripts.</p>
+        <p>For the ChatGPT subscription connection, Hanasu uses the local Codex sign-in session and does not store a copy of its access token. OpenAI handles data it receives under its <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. If you use a custom endpoint for transcription or cleanup, check that provider’s policy for how it uses and retains your data.</p>
+        <h3>Data stored on your device</h3>
+        <p>Settings, dictionary entries, snippets, styles, and saved transcript history are stored locally. Recording copies are saved only if you enable that option. You can delete dictations in History and change history and recording retention in Settings.</p>
+        <p>On Windows, the local library is under <code>%LOCALAPPDATA%\DesktopDictation</code> and settings are in the user registry. On Ubuntu, Hanasu uses <code>~/.local/share/Flow</code> and <code>~/.config/Flow</code> unless you’ve customized the XDG locations. Custom API keys are scoped to the configured URL and stored in Windows Credential Manager or the Linux Secret Service keyring.</p>
+        <h3>Downloads, updates, and support</h3>
+        <p>The website is hosted on GitHub Pages. App downloads and update checks contact GitHub, and setup may download the Codex helper from OpenAI’s public GitHub release. See <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a>. You can turn off automatic update checks in About.</p>
+        <p>For privacy questions, email <a href="mailto:mantaka@gotiq.co">mantaka@gotiq.co</a>. GitHub issues are public, so remove any private transcripts, recordings, and credentials before attaching logs.</p>
       </section>
     </article>
   </main>
