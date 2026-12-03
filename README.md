@@ -82,7 +82,7 @@ Hanasu offers two separate providers in **Setup**.
 
 ### Codex · ChatGPT subscription
 
-1. Open Hanasu. It checks for Codex and your ChatGPT sign-in. If Codex is missing, select **Install Codex** or follow [OpenAI’s install guide](https://github.com/openai/codex#installing-and-running-codex-cli). The app uses WinGet on Windows and OpenAI’s user-level installer pinned to Codex `0.163.0` on Linux.
+1. Open Hanasu. It checks for Codex and your ChatGPT sign-in. If Codex is missing, select **Connect ChatGPT**. On Windows, Hanasu downloads and verifies the OpenAI helper in the app (about 114 MB). On Linux, Hanasu runs OpenAI’s user-level installer. Both use Codex `0.163.0`.
 2. Select **Sign in with ChatGPT** if prompted and complete the sign-in in your browser. Hanasu checks again automatically and shows **Ready to dictate** when it verifies the sign-in.
 3. Select **Try dictation** on Home. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
 

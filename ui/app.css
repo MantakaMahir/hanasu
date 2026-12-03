@@ -164,7 +164,13 @@ h3 { font-weight: 700; font-size: 1.075rem; line-height: 1.3; }
 .setup-copy p { margin-top: .45rem; color: var(--secondary); max-width: 62ch; }
 .setup-actions, .setup-help { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; }
 .setup-actions { margin-top: .95rem; }
+#setup-download { margin-top: .95rem; }
+#setup-download-progress { width: min(100%, 20rem); accent-color: var(--primary); }
 .setup-help { margin-top: .4rem; }
+#setup-help { margin-top: .65rem; }
+#setup-help summary { cursor: pointer; width: fit-content; }
+#setup-diagnostic { flex-basis: 100%; }
+#dictation-preview, #dictation-help { margin-top: 1rem; }
 .text-button { padding: .25rem 0; background: none; color: var(--primary); border: 0; text-decoration: underline; text-underline-offset: .22em; font-size: .86rem; }
 .text-button:hover { text-decoration-thickness: .125em; }
 

@@ -43,14 +43,23 @@
               <h2 id="setup-title">Checking for Codex…</h2>
               <p id="setup-description">Hanasu is looking for Codex and your ChatGPT sign-in.</p>
             </div>
+            <div id="setup-download" hidden>
+              <p id="setup-download-label" class="helper">Downloading helper…</p>
+              <progress id="setup-download-progress" max="100" value="0" aria-label="Helper download progress"></progress>
+            </div>
             <div class="setup-actions">
               <button type="button" class="button primary" id="setup-action" hidden><span id="setup-action-icon" data-icon="arrow"></span><span id="setup-action-text"></span></button>
-              <button type="button" class="button outline" id="setup-alternative" data-go="setup">Use an endpoint instead</button>
+              <button type="button" class="button outline" id="setup-alternative" data-go="setup">Use your own endpoint</button>
             </div>
-            <div id="setup-help" class="setup-help" hidden>
+            <details id="setup-help" hidden>
+              <summary>Troubleshoot setup</summary>
+              <div class="setup-help">
+              <p class="helper" id="setup-diagnostic"></p>
               <button type="button" class="text-button" id="setup-guide" data-action="open_codex_install_guide" hidden>Open the Codex install guide</button>
               <button type="button" class="text-button" id="setup-recheck" data-action="check_codex" hidden>Check again</button>
-            </div>
+              <button type="button" class="text-button" data-go="setup">Open provider settings</button>
+              </div>
+            </details>
           </section>
           <div class="hero" id="dictation-hero">
             <svg class="hero-signal" viewBox="0 0 250 170" aria-hidden="true" fill="none">
@@ -61,7 +70,8 @@
             <div class="hero-inner">
               <div class="hero-symbol" data-icon="mic"></div>
               <h2 id="hero-title">Dictate</h2>
-              <p id="codex-ready" class="ready-line" role="status" hidden><span data-icon="check"></span>Codex connected. Ready to dictate.</p>
+               <p id="codex-ready" class="ready-line" role="status" hidden><span data-icon="check"></span>Codex connected. Ready to dictate.</p>
+               <p id="first-dictation-hint" hidden>Try saying: “I’ll send the draft tomorrow.”</p>
               <p id="hero-description"><span id="hero-shortcut"><span id="shortcut-prefix">Hold</span> <kbd id="hotkey-label">Ctrl + Shift + F9</kbd><span id="shortcut-suffix"> to record. Release to transcribe.</span></span><span id="hero-manual" hidden></span></p>
               <div class="hero-actions">
                 <button id="try-button" class="button lavender" data-action="record" disabled><span data-icon="mic"></span><span id="try-label">Try dictation</span></button>
@@ -71,6 +81,11 @@
               <p class="hero-message" id="record-message" role="status" hidden></p>
             </div>
           </div>
+          <section id="dictation-preview" class="panel form-panel" aria-labelledby="dictation-preview-title" hidden>
+            <h2 id="dictation-preview-title">Your transcript</h2>
+            <p id="dictation-preview-text" class="entry-text" role="status"></p>
+          </section>
+          <p id="dictation-help" class="helper" hidden><button type="button" class="text-button" data-go="settings">Check microphone settings</button> · <button type="button" class="text-button" data-go="setup">Check your provider</button></p>
 
           <section class="metrics" aria-label="Usage from saved dictations">
             <div class="metric"><div class="metric-icon green" data-icon="text"></div><div><strong id="words">0</strong><span>Words dictated</span></div></div>

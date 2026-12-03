@@ -19,7 +19,7 @@ pub const SIGN_IN: &str = "Sign in to Codex with ChatGPT from Hanasu's setup scr
 pub const NOT_INSTALLED: &str = "Hanasu couldn't find Codex. Open Setup to install it.";
 pub const INSTALL_GUIDE: &str = "https://github.com/openai/codex#installing-and-running-codex-cli";
 #[cfg(windows)]
-pub const INSTALL_DESCRIPTION: &str = "Windows Package Manager will open to install Codex. Follow any prompts there, then return to Hanasu.";
+pub const INSTALL_DESCRIPTION: &str = "Hanasu will download a helper from OpenAI (about 114 MB), then open ChatGPT sign-in in your browser.";
 #[cfg(not(windows))]
 pub const INSTALL_DESCRIPTION: &str =
     "Hanasu will run OpenAI’s installer for your user account. No administrator access is needed.";
@@ -70,15 +70,15 @@ pub fn logout(data_dir: &Path, path: Option<&str>) -> Result<(), SetupError> {
 }
 
 #[cfg(windows)]
-fn winget_executable() -> Option<PathBuf> {
-    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-    let executable = local.join(r"Microsoft\WindowsApps\winget.exe");
+fn system_tar() -> Option<PathBuf> {
+    let root = PathBuf::from(std::env::var_os("SystemRoot")?);
+    let executable = root.join(r"System32\tar.exe");
     (executable.is_absolute() && executable.is_file()).then_some(executable)
 }
 
 pub fn can_install() -> bool {
     #[cfg(windows)]
-    return winget_executable().is_some();
+    return system_tar().is_some();
     #[cfg(not(windows))]
     return shell_program("curl").is_some()
         && shell_program("tar").is_some()
@@ -86,25 +86,89 @@ pub fn can_install() -> bool {
 }
 
 #[cfg(windows)]
-pub fn install(data_dir: &Path) -> Result<Child, &'static str> {
-    let executable = winget_executable()
-        .ok_or("Windows Package Manager isn't available. Use the install guide for Codex.")?;
-    Command::new(executable)
-        .current_dir(data_dir)
-        .args([
-            "install",
-            "--exact",
-            "--id",
-            "OpenAI.Codex",
-            "--source",
-            "winget",
-            "--scope",
-            "user",
-            "--no-upgrade",
-        ])
-        .creation_flags(CREATE_NEW_CONSOLE)
-        .spawn()
-        .map_err(|_| "Couldn't open Windows Package Manager. Use the install guide for Codex.")
+pub fn install(data_dir: &Path, mut progress: impl FnMut(u8)) -> Result<(), &'static str> {
+    use sha2::{Digest, Sha256};
+
+    const MEMBER: &str = "codex-x86_64-pc-windows-msvc.exe";
+    const URL: &str = "https://github.com/openai/codex/releases/download/rust-v0.163.0/codex-x86_64-pc-windows-msvc.exe.tar.gz";
+    const SIZE: u64 = 113_807_177;
+    const HASH: &str = "dbdd5ab5ecce1358e69fac8db1cb3538659c48e99498f3d2ea0e3e7ae878ef8c";
+    const NETWORK: &str =
+        "Couldn't download the helper. Check your internet connection and try again.";
+    const VERIFY: &str = "The helper download didn't pass verification. Try downloading it again.";
+    const SAVE: &str =
+        "Couldn't save the helper. Check that you have about 500 MB of free space and try again.";
+
+    let tar = system_tar().ok_or(
+        "Windows couldn't open the helper archive. See Troubleshoot setup for other options.",
+    )?;
+    let target = managed_executable(data_dir);
+    let directory = target
+        .parent()
+        .expect("managed helper has a parent directory");
+    std::fs::create_dir_all(directory).map_err(|_| SAVE)?;
+    let staging = tempfile::tempdir_in(directory).map_err(|_| SAVE)?;
+    let archive = staging.path().join("codex.tar.gz");
+    let mut file = std::fs::File::create(&archive).map_err(|_| SAVE)?;
+    let mut download = reqwest::blocking::Client::builder()
+        .https_only(true)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(600))
+        .build()
+        .and_then(|client| client.get(URL).send())
+        .and_then(|response| response.error_for_status())
+        .map_err(|_| NETWORK)?
+        .take(SIZE + 1);
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 65536];
+    let mut received = 0;
+    let mut last_percent = 0;
+    loop {
+        let count = download.read(&mut buffer).map_err(|_| NETWORK)?;
+        if count == 0 {
+            break;
+        }
+        received += count as u64;
+        if received > SIZE {
+            return Err(VERIFY);
+        }
+        hash.update(&buffer[..count]);
+        file.write_all(&buffer[..count]).map_err(|_| SAVE)?;
+        let percent = (received * 100 / SIZE) as u8;
+        if percent != last_percent {
+            progress(percent);
+            last_percent = percent;
+        }
+    }
+    let mut digest = String::with_capacity(64);
+    for byte in hash.finalize() {
+        use std::fmt::Write;
+        let _ = write!(digest, "{byte:02x}");
+    }
+    if received != SIZE || digest != HASH {
+        return Err(VERIFY);
+    }
+    drop(file);
+    let extracted = Command::new(tar)
+        .current_dir(staging.path())
+        .arg("-xf")
+        .arg(&archive)
+        .arg(MEMBER)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .is_ok_and(|status| status.success());
+    if !extracted {
+        return Err("Couldn't unpack the helper. Check available disk space and try again.");
+    }
+    std::fs::rename(staging.path().join(MEMBER), target).map_err(|_| SAVE)
+}
+
+#[cfg(windows)]
+fn managed_executable(data_dir: &Path) -> PathBuf {
+    data_dir.join(r"codex\0.163.0\codex.exe")
 }
 
 #[cfg(not(windows))]
@@ -143,7 +207,7 @@ CODEX_NON_INTERACTIVE=1 /bin/sh "$file" --release 0.163.0
 }
 
 pub fn sign_in(data_dir: &Path, path: Option<&str>) -> Result<Child, SetupError> {
-    let executable = find_executable(path)?;
+    let executable = find_executable(data_dir, path)?;
     let mut command = codex_command(executable, data_dir);
     command.arg("login");
     #[cfg(windows)]
@@ -203,7 +267,7 @@ pub struct AppServer {
 
 impl AppServer {
     pub fn start(data_dir: &Path, path: Option<&str>) -> Result<Self, SetupError> {
-        let executable = find_executable(path)?;
+        let executable = find_executable(data_dir, path)?;
         let mut command = codex_command(executable, data_dir);
         command
             .args(["app-server", "--listen", "stdio://"])
@@ -387,7 +451,7 @@ pub fn explicit_executable(input: &str) -> Result<String, &'static str> {
 }
 
 #[cfg(windows)]
-fn find_executable(path: Option<&str>) -> Result<PathBuf, SetupError> {
+fn find_executable(data_dir: &Path, path: Option<&str>) -> Result<PathBuf, SetupError> {
     if let Some(path) = path {
         return Ok(PathBuf::from(explicit_executable(path)?));
     }
@@ -422,6 +486,7 @@ fn find_executable(path: Option<&str>) -> Result<PathBuf, SetupError> {
             .map(|dir| dir.join(r"Microsoft\WinGet\Links\codex.exe")),
         machine.map(|dir| dir.join(r"WinGet\Links\codex.exe")),
         std::env::var_os("APPDATA").and_then(|dir| npm_executable(&PathBuf::from(dir).join("npm"))),
+        Some(managed_executable(data_dir)),
     ]
     .into_iter()
     .flatten()
@@ -512,7 +577,7 @@ fn shell_program(name: &str) -> Option<PathBuf> {
 }
 
 #[cfg(not(windows))]
-fn find_executable(path: Option<&str>) -> Result<PathBuf, SetupError> {
+fn find_executable(_data_dir: &Path, path: Option<&str>) -> Result<PathBuf, SetupError> {
     if let Some(path) = path {
         return Ok(PathBuf::from(explicit_executable(path)?));
     }

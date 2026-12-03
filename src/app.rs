@@ -126,6 +126,10 @@ enum Event {
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
     CodexChecked(Result<Option<String>, codex::SetupError>),
+    #[cfg(windows)]
+    CodexDownloadProgress(u8),
+    #[cfg(windows)]
+    CodexInstalled(Result<(), &'static str>),
     CodexLogout(Result<(), codex::SetupError>),
     UpdateChecked(Result<Option<Update>, &'static str>, bool),
     UpdateDownloaded(Result<Download, &'static str>),
@@ -294,6 +298,7 @@ enum CodexConnection {
     Missing,
     SignInRequired,
     Installing,
+    InstallFailed(&'static str),
     SigningIn,
     SigningOut,
     SignedIn,
@@ -347,6 +352,8 @@ struct App {
     codex_connection: CodexConnection,
     codex_account: Option<String>,
     codex_setup: Option<CodexSetupProcess>,
+    codex_download: Option<u8>,
+    sign_in_after_install: bool,
     can_install_codex: bool,
     waker: Waker,
     level: Arc<AtomicU32>,
@@ -430,6 +437,8 @@ impl App {
             codex_connection: CodexConnection::Unchecked,
             codex_account: None,
             codex_setup: None,
+            codex_download: None,
+            sign_in_after_install: false,
             can_install_codex: codex::can_install(),
             waker,
             level,
@@ -582,6 +591,7 @@ impl App {
                     "codex_account": self.codex_account,
                     "can_install_codex": self.can_install_codex,
                     "install_description": codex::INSTALL_DESCRIPTION,
+                    "codex_download": self.codex_download,
                     "sign_in_description": codex::SIGN_IN_DESCRIPTION,
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else { "Linux" },
@@ -690,6 +700,7 @@ impl App {
             return Err("Save Codex as your transcription provider first.");
         }
         if self.codex_setup.is_some()
+            || self.codex_download.is_some()
             || matches!(
                 self.codex_connection,
                 CodexConnection::Checking | CodexConnection::SigningOut
@@ -754,6 +765,7 @@ impl App {
         }
         if !matches!(self.phase, Phase::Idle)
             || self.codex_setup.is_some()
+            || self.codex_download.is_some()
             || matches!(
                 self.codex_connection,
                 CodexConnection::Checking | CodexConnection::SigningOut
@@ -763,15 +775,43 @@ impl App {
         }
         let (child, state) = match action {
             CodexAction::Install => {
-                if !matches!(self.codex_connection, CodexConnection::Missing) {
+                if !matches!(
+                    self.codex_connection,
+                    CodexConnection::Missing | CodexConnection::InstallFailed(_)
+                ) {
                     return Err("Check for Codex before installing it.");
                 }
+                #[cfg(windows)]
+                {
+                    let data_dir = self.data_dir.clone();
+                    let waker = self.waker.clone();
+                    if std::thread::Builder::new()
+                        .name("codex-download".into())
+                        .spawn(move || {
+                            let result = codex::install(&data_dir, |percent| {
+                                waker.post(Event::CodexDownloadProgress(percent));
+                            });
+                            waker.post(Event::CodexInstalled(result));
+                        })
+                        .is_err()
+                    {
+                        self.set_codex_connection(CodexConnection::InstallFailed(
+                            "Couldn't start the download. Try again.",
+                        ));
+                        return Ok(());
+                    }
+                    self.codex_download = Some(0);
+                    self.sign_in_after_install = true;
+                    self.set_codex_connection(CodexConnection::Installing);
+                    return Ok(());
+                }
+                #[cfg(not(windows))]
                 match codex::install(&self.data_dir) {
                     Ok(child) => (child, CodexConnection::Installing),
                     Err(error) => {
-                        self.can_install_codex = false;
-                        self.refresh_dashboard();
-                        return Err(error);
+                        self.can_install_codex = codex::can_install();
+                        self.set_codex_connection(CodexConnection::InstallFailed(error));
+                        return Ok(());
                     }
                 }
             }
@@ -793,6 +833,7 @@ impl App {
             child,
             expires: Instant::now() + Duration::from_secs(600),
         });
+        self.sign_in_after_install = matches!(state, CodexConnection::Installing);
         self.set_codex_connection(state);
         Ok(())
     }
@@ -820,8 +861,19 @@ impl App {
             _ => false,
         };
         if matches!(setup.action, CodexAction::Install) && !succeeded {
-            self.can_install_codex = false;
-            self.notice("Codex installation didn't finish. Open the install guide or check again after installing.", true);
+            self.sign_in_after_install = false;
+            drop(self.codex_setup.take());
+            if self.settings.provider == Provider::Codex {
+                self.set_codex_connection(CodexConnection::InstallFailed(
+                    "Couldn't install the helper. Try again or see Troubleshoot setup.",
+                ));
+            }
+            return;
+        } else if matches!(setup.action, CodexAction::SignIn) && !succeeded {
+            self.notice(
+                "Sign-in didn't finish. Return to Hanasu to try again.",
+                true,
+            );
         }
         self.finish_codex_setup();
     }
@@ -841,6 +893,7 @@ impl App {
         if self.settings.provider == Provider::Codex
             && let Err(error) = self.check_codex()
         {
+            self.sign_in_after_install = false;
             self.set_codex_connection(CodexConnection::Failed(error));
         }
     }
@@ -890,13 +943,16 @@ impl App {
             _ => settings.save()?,
         }
         self.settings = settings;
+        if self.settings.provider != Provider::Codex {
+            self.sign_in_after_install = false;
+        }
         if matches!(self.codex_connection, CodexConnection::SigningIn) {
             drop(self.codex_setup.take());
         }
         self.codex_connection = CodexConnection::Unchecked;
         self.codex_account = None;
         if self.settings.provider == Provider::Codex {
-            if self.codex_setup.is_some() {
+            if self.codex_setup.is_some() || self.codex_download.is_some() {
                 self.set_codex_connection(CodexConnection::Installing);
             } else if let Err(error) = self.check_codex() {
                 self.set_codex_connection(CodexConnection::Failed(error));
@@ -1704,6 +1760,7 @@ impl App {
                 CodexConnection::Unchecked => Some("Check Codex sign-in in Setup."),
                 CodexConnection::Checking => Some("Checking Codex sign-in…"),
                 CodexConnection::Missing => Some(codex::NOT_INSTALLED),
+                CodexConnection::InstallFailed(error) => Some(error),
                 CodexConnection::SignInRequired => Some(codex::SIGN_IN),
                 CodexConnection::Installing => Some("Installing Codex…"),
                 CodexConnection::SigningIn => Some("Finish signing in to Codex in your browser."),
@@ -1810,6 +1867,26 @@ impl App {
                 }
                 Err(error) => self.update_failed(error),
             },
+            #[cfg(windows)]
+            Event::CodexDownloadProgress(percent) => {
+                self.codex_download = Some(percent);
+                if self.settings.provider == Provider::Codex && self.dashboard_ready {
+                    self.dashboard.event("codex_download", percent);
+                }
+            }
+            #[cfg(windows)]
+            Event::CodexInstalled(result) => {
+                self.codex_download = None;
+                if self.settings.provider == Provider::Codex {
+                    match result {
+                        Ok(()) => self.finish_codex_setup(),
+                        Err(error) => {
+                            self.sign_in_after_install = false;
+                            self.set_codex_connection(CodexConnection::InstallFailed(error));
+                        }
+                    }
+                }
+            }
             Event::CodexChecked(result) => {
                 let connection = match result {
                     Ok(account) => {
@@ -1819,6 +1896,12 @@ impl App {
                     Err(error) => error.into(),
                 };
                 self.set_codex_connection(connection);
+                if std::mem::take(&mut self.sign_in_after_install)
+                    && matches!(self.codex_connection, CodexConnection::SignInRequired)
+                    && let Err(error) = self.begin_codex_setup(CodexAction::SignIn)
+                {
+                    self.notice(error, true);
+                }
             }
             Event::CodexLogout(result) => {
                 match result {
@@ -1858,6 +1941,9 @@ impl App {
         match result {
             Ok(Some(transcript)) => {
                 if matches!(destination, JobDestination::Dictation) {
+                    if !self.paste_dictation && self.dashboard_ready {
+                        self.dashboard.event("dictation_preview", &transcript.text);
+                    }
                     let mut text = transcript.text.clone();
                     if self.settings.advanced.trailing_space {
                         text.push(' ');

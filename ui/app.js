@@ -47,9 +47,10 @@ const navLinks = [...document.querySelectorAll("[data-view]")];
 const codexSetup = {
   unchecked: { label: "Not checked", title: "Connect Codex to Hanasu", description: "Hanasu will look for Codex on this device.", action: "check_codex", button: "Check for Codex" },
   checking: { label: "Checking…", title: "Checking for Codex…", description: "Hanasu is looking for Codex and your ChatGPT sign-in." },
-  missing: { label: "Codex not found", title: "Install Codex", action: "install_codex", button: "Install Codex", icon: "arrow" },
-  sign_in_required: { label: "Sign-in required", title: "Sign in to Codex", description: "Choose your ChatGPT account in the browser, then return here. Hanasu checks your sign-in automatically.", action: "sign_in_codex", button: "Sign in with ChatGPT", icon: "arrow" },
-  installing: { label: "Installing Codex…", title: "Installing Codex…", description: "Hanasu will check for Codex when the installer closes." },
+  missing: { label: "Codex not found", title: "Connect ChatGPT", action: "install_codex", button: "Connect ChatGPT", icon: "arrow" },
+  sign_in_required: { label: "Sign-in required", title: "Connect ChatGPT", description: "Sign in in your browser, then return here. Hanasu checks the connection automatically.", action: "sign_in_codex", button: "Sign in with ChatGPT", icon: "arrow" },
+  installing: { label: "Setting up…", title: "Getting ChatGPT sign-in ready", description: "Hanasu will open your browser when the helper is ready." },
+  install_failed: { label: "Setup interrupted", title: "Couldn't connect ChatGPT", action: "install_codex", button: "Try again", icon: "refresh" },
   signing_in: { label: "Waiting for sign-in…", title: "Finish signing in", action: "cancel_codex_setup", button: "Cancel sign-in", icon: "close" },
   signing_out: { label: "Signing out…", title: "Signing out of Codex…", description: "Wait for Codex to finish signing out." },
   signed_in: { label: "Ready to dictate", ready: true },
@@ -450,6 +451,7 @@ function renderCodexSetup() {
   panel.hidden = !setup;
   $("dictation-hero").hidden = setup;
   $("codex-ready").hidden = !codex || setup;
+  $("first-dictation-hint").hidden = !codex || setup || state.history.length > 0 || !$("dictation-preview").hidden;
   document.querySelector(".metrics").hidden = setup && state.history.length === 0;
   $("recent-dictations").hidden = setup && state.history.length === 0;
   $("home-title").textContent = setup ? "Set up dictation" : "Home";
@@ -461,29 +463,32 @@ function renderCodexSetup() {
 
   const step = codexSetup[status];
   const missing = status === "missing";
-  const manualInstall = missing && !state.can_install_codex;
+  const installFailed = status === "install_failed";
+  const manualInstall = (missing || installFailed) && !state.can_install_codex;
   const title = step.title;
   let description = step.description || state.codex.message;
   if (missing) {
-    description = manualInstall ? "Follow OpenAI’s install guide, then return to Hanasu and check again." : state.install_description;
+    description = manualInstall ? "Automatic installation is unavailable on this device. Open Troubleshoot setup or use your own endpoint." : state.install_description;
   } else if (status === "signing_in") {
     description = state.sign_in_description;
   }
-  panel.dataset.state = status;
   if ($("setup-title").textContent !== title) $("setup-title").textContent = title;
   if ($("setup-description").textContent !== description) $("setup-description").textContent = description;
-  primary.hidden = !step.action;
-  const action = manualInstall ? "open_codex_install_guide" : step.action || "";
-  if (primary.dataset.action !== action) {
+  primary.hidden = !step.action || manualInstall;
+  const action = step.action || "";
+  if (panel.dataset.state !== status || primary.dataset.action !== action) {
     primary.dataset.action = action;
-    $("setup-action-text").textContent = manualInstall ? "Open install guide" : step.button || "";
+    $("setup-action-text").textContent = step.button || "";
     drawIcon($("setup-action-icon"), step.icon || "refresh");
   }
+  panel.dataset.state = status;
+  renderCodexDownload(status === "installing" ? state.codex_download : null);
   primary.classList.toggle("primary", status !== "signing_in");
   primary.classList.toggle("quiet", status === "signing_in");
-  $("setup-help").hidden = !missing && status !== "failed";
-  $("setup-guide").hidden = manualInstall;
-  $("setup-recheck").hidden = !missing;
+  $("setup-help").hidden = !missing && !installFailed && !["failed", "sign_in_required"].includes(status);
+  $("setup-diagnostic").textContent = missing || installFailed ? "If you install Codex separately, return here and check again." : state.codex.message || "If you signed in outside Hanasu, check the connection again.";
+  $("setup-guide").hidden = !manualInstall && !installFailed;
+  $("setup-recheck").hidden = status === "failed";
   if (currentView === "home" && actionWasFocused && primary.hidden) {
     focusAfterCodexSetup = true;
     $("content").focus({ preventScroll: true });
@@ -491,6 +496,13 @@ function renderCodexSetup() {
     primary.focus({ preventScroll: true });
     focusAfterCodexSetup = false;
   }
+}
+
+function renderCodexDownload(percent) {
+  $("setup-download").hidden = percent == null;
+  if (percent == null) return;
+  $("setup-download-progress").value = percent;
+  $("setup-download-label").textContent = percent === 100 ? "Verifying and unpacking…" : `Downloading helper… ${percent}%`;
 }
 
 function showProviderMessage(text = "", failed = false) {
@@ -549,7 +561,7 @@ function renderProvider() {
   const savedCodex = codex && settings.provider === "codex";
   const step = codexSetup[state.codex.status];
   const codexButton = $("provider-codex-action");
-  const useGuide = state.codex.status === "missing" && !state.can_install_codex;
+  const useGuide = ["missing", "install_failed"].includes(state.codex.status) && !state.can_install_codex;
   const showAction = savedCodex && step.action && step.action !== "check_codex";
   codexButton.hidden = !showAction;
   codexButton.disabled = providerDirty || providerPending || busy;
@@ -679,6 +691,8 @@ function updateRecordButton() {
 
 function updatePhase({ state: nextPhase, text, can_stop = true }) {
   phase = nextPhase;
+  if (phase === "opening") $("dictation-preview").hidden = true;
+  $("dictation-help").hidden = phase !== "idle" || !text || /^(Copied|Pasted|Recording cancelled|Transcript saved)/.test(text);
   canStopRecording = can_stop;
   if (state) {
     renderProvider();
@@ -804,10 +818,10 @@ function handleAction(button) {
     case "dismiss_update": $("update-dialog").close(); break;
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
+    case "install_codex":
     case "check_codex":
     case "check_for_updates":
     case "install_update":
-    case "install_codex":
     case "open_codex_install_guide":
     case "sign_in_codex":
     case "open_source":
@@ -968,6 +982,17 @@ $("entry-dialog").addEventListener("close", () => { currentEntry = null; });
 window.hanasuReceive = ({ type, data }) => {
   switch (type) {
     case "state": renderState(data); break;
+    case "codex_download":
+      if (state.settings.provider === "codex" && state.codex.status === "installing") {
+        state.codex_download = data;
+        renderCodexDownload(data);
+      }
+      break;
+    case "dictation_preview":
+      $("dictation-preview-text").textContent = data;
+      $("dictation-preview").hidden = false;
+      $("first-dictation-hint").hidden = true;
+      break;
     case "phase": updatePhase(data); break;
     case "entry": showEntry(data); break;
     case "history_results":
