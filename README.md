@@ -1,6 +1,6 @@
 # Hanasu — Open-source voice typing and Wispr Flow alternative
 
-**Hanasu is a free, MIT-licensed voice typing app for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Connect a compatible ChatGPT subscription through Codex or bring your own OpenAI-compatible speech-to-text endpoint.
+**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account through Codex, or bring your own OpenAI-compatible speech-to-text endpoint.
 
 Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The Codex integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
@@ -86,7 +86,7 @@ Hanasu offers two separate providers in **Setup**.
 2. Select **Sign in with ChatGPT** if prompted and complete the sign-in in your browser. Hanasu checks again automatically and shows **Ready to dictate** when it verifies the sign-in.
 3. Select **Try dictation** on Home. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
 
-Codex mode requires a compatible ChatGPT subscription and workspace. Hanasu uses that signed-in session for speech-to-text, so there is no separate transcription API key or bill from the app. The subscription has its own price and limits. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
+**Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
 This mode is an unofficial integration that relies on Codex account information and an undocumented ChatGPT voice endpoint. OpenAI can change which Codex versions and workspaces work with it. A verified sign-in confirms the Codex connection; the first dictation confirms transcription access. Hanasu starts no Codex agent session.
 
