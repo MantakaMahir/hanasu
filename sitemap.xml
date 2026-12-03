@@ -2,4 +2,14 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://mantakamahir.github.io/hanasu/</loc></url>
   <url><loc>https://mantakamahir.github.io/hanasu/docs/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/windows/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/linux/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/chatgpt-dictation/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/transcription-endpoints/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/developer-dictation/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/compare/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/compare/wispr-flow/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/compare/handy/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/compare/openwhispr/</loc></url>
+  <url><loc>https://mantakamahir.github.io/hanasu/compare/voquill/</loc></url>
 </urlset>

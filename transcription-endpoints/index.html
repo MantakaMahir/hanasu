@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-radius="soft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFEB">
+  <title>Voice typing with an OpenAI-compatible endpoint | Hanasu</title>
+  <meta name="description" content="Configure a custom speech-to-text API for push-to-talk dictation, with the request format, local server requirements, and pricing caveats.">
+  <link rel="canonical" href="https://mantakamahir.github.io/hanasu/transcription-endpoints/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Voice typing with an OpenAI-compatible endpoint | Hanasu">
+  <meta property="og:description" content="Configure a custom speech-to-text API for push-to-talk dictation, with the request format, local server requirements, and pricing caveats.">
+  <meta property="og:url" content="https://mantakamahir.github.io/hanasu/transcription-endpoints/">
+  <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
+  <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap site-bar">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
+    <nav class="site-nav" aria-label="Main"><a href="../compare/">Compare</a><a href="../docs/">Docs</a></nav>
+    <a class="btn btn--primary header-download" href="../#download">Download</a>
+  </div></header>
+  <main id="main" class="wrap docs-layout">
+    <aside class="docs-nav" aria-label="Related guides">
+        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT and Codex</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
+    <article class="docs-content">
+      <h1>Voice typing with an OpenAI-compatible endpoint</h1>
+      <p class="docs-lead">Configure a custom speech-to-text API for push-to-talk dictation, with the request format, local server requirements, and pricing caveats.</p>
+      <section>
+        <h2>Connect your transcription server</h2>
+        <ol><li>In Setup, select <strong>OpenAI-compatible endpoint</strong>.</li><li>Enter the full transcription URL, including the path, such as <code>https://api.openai.com/v1/audio/transcriptions</code>. Enter a model ID your provider supports.</li><li>Enter an API key only if required. Save the provider and run a short dictation from Home.</li></ol>
+        <h2>Check compatibility before paying for a provider</h2>
+        <p>The server must accept multipart WAV uploads with a model and return a JSON object containing a <code>text</code> field. Use HTTPS for remote servers. HTTP is allowed for localhost or loopback addresses. ChatGPT and Codex are optional in this mode; any costs come from the selected provider.</p>
+        <h2>Can it run without internet access?</h2>
+        <p>Hanasu does not bundle a speech model. It can send audio to a compatible server running locally. For a local-only workflow, also leave optional cleanup off or point it at a local chat endpoint. See <a href="../docs/#privacy">data and privacy</a> for where audio, text, and keys go.</p>
+      </section>
+      <section><h2>Try Hanasu</h2>
+        <p>Download the current preview or read the setup guide before choosing a provider.</p><div class="btn-row"><a class="btn btn--primary" href="../#download">Download Hanasu</a><a class="btn btn--secondary" href="../docs/">Read setup instructions</a></div></section>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+</body>
+</html>

@@ -6,14 +6,15 @@
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#FFFFEB">
-  <title>Hanasu | Free desktop dictation for Windows and Linux</title>
-  <meta name="description" content="Hanasu is a free, open-source Wispr Flow alternative. Dictate on Windows and Ubuntu with Codex and your ChatGPT subscription or your own speech-to-text endpoint.">
+  <title>Hanasu | Open-source Wispr Flow alternative</title>
+  <meta name="description" content="Free voice typing for Windows and Ubuntu. Use a compatible ChatGPT subscription through Codex or connect your own OpenAI-compatible speech-to-text endpoint.">
   <link rel="canonical" href="https://mantakamahir.github.io/hanasu/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Hanasu | Free desktop dictation for Windows and Linux">
-  <meta property="og:description" content="Hold a shortcut, speak, and get a transcript in the app you’re using. Free and open source.">
+  <meta property="og:title" content="Hanasu | Open-source Wispr Flow alternative">
+  <meta property="og:description" content="Voice typing for Windows and Ubuntu with a compatible ChatGPT subscription through Codex or your own speech-to-text endpoint.">
   <meta property="og:url" content="https://mantakamahir.github.io/hanasu/">
   <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
+  <meta property="og:image:alt" content="Hanasu's Windows dashboard, showing the microphone control and dictation shortcut">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/hanasu.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/eb-garamond.woff2" as="font" type="font/woff2" crossorigin>
@@ -22,7 +23,7 @@
   <link rel="stylesheet" href="site.css">
   <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Hanasu","url":"https://mantakamahir.github.io/hanasu/","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10 and 11 (x64), Ubuntu 24.04 (x64 and ARM64)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://github.com/MantakaMahir/hanasu/blob/main/LICENSE","isAccessibleForFree":true}
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Hanasu","url":"https://mantakamahir.github.io/hanasu/","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10 and 11 (x64), Ubuntu 24.04 (x64 and ARM64)","downloadUrl":"https://mantakamahir.github.io/hanasu/#download","screenshot":"https://mantakamahir.github.io/hanasu/assets/home-windows.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free app download. Transcription provider charges and limits may apply."},"license":"https://github.com/MantakaMahir/hanasu/blob/main/LICENSE","isAccessibleForFree":true}
   </script>
 </head>
 <body id="top" class="landing">
@@ -34,6 +35,7 @@
       <nav class="site-nav" aria-label="Main">
         <a href="#how">Dictation shortcut</a>
         <a href="docs/">Docs</a>
+        <a href="compare/">Compare</a>
         <a class="github-nav" href="https://github.com/MantakaMahir/hanasu">GitHub</a>
       </nav>
       <a class="btn btn--primary header-download" href="#download">Download</a>
@@ -88,7 +90,7 @@
         <div>
           <h2 id="providers-title">Transcription providers</h2>
           <dl class="provider-list">
-            <div><dt>Codex · ChatGPT subscription</dt><dd>Sign in with a compatible ChatGPT subscription. You don’t need a separate transcription API key or bill.</dd></div>
+            <div><dt>Codex · ChatGPT subscription</dt><dd>Use a compatible ChatGPT subscription without a separate transcription API key. <a class="link" href="chatgpt-dictation/">See setup and limits</a>. This unofficial integration uses an undocumented endpoint.</dd></div>
             <div><dt>OpenAI-compatible endpoint</dt><dd>Use a hosted or local speech-to-text server. Set its URL, model, and an API key if required.</dd></div>
           </dl>
           <a class="link" href="docs/#connect">Set up a provider</a>

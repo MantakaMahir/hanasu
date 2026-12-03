@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-radius="soft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFEB">
+  <title>Voice typing for Claude Code, Codex, and Cursor | Hanasu</title>
+  <meta name="description" content="Draft developer prompts and bug reports by voice, with workflows for editor chat fields, terminals, and Wayland.">
+  <link rel="canonical" href="https://mantakamahir.github.io/hanasu/developer-dictation/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Voice typing for Claude Code, Codex, and Cursor | Hanasu">
+  <meta property="og:description" content="Draft developer prompts and bug reports by voice, with workflows for editor chat fields, terminals, and Wayland.">
+  <meta property="og:url" content="https://mantakamahir.github.io/hanasu/developer-dictation/">
+  <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
+  <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap site-bar">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
+    <nav class="site-nav" aria-label="Main"><a href="../compare/">Compare</a><a href="../docs/">Docs</a></nav>
+    <a class="btn btn--primary header-download" href="../#download">Download</a>
+  </div></header>
+  <main id="main" class="wrap docs-layout">
+    <aside class="docs-nav" aria-label="Related guides">
+        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT and Codex</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
+    <article class="docs-content">
+      <h1>Voice typing for Claude Code, Codex, and Cursor</h1>
+      <p class="docs-lead">Draft developer prompts and bug reports by voice, with workflows for editor chat fields, terminals, and Wayland.</p>
+      <section>
+        <h2>Draft a prompt in an editor or chat field</h2>
+        <p>Focus the prompt field, hold <kbd>Ctrl+Shift+F9</kbd> on Windows or X11, and describe the task. For example: “Explain why the login test fails on Windows and suggest two ways to isolate the cause.” Review the transcript and add exact file paths before sending it. Some editor windows, including apps that host terminals, may require manual paste on the published preview.</p>
+        <h2>Use terminals and Wayland with the clipboard</h2>
+        <p>For Claude Code or Codex in a standalone terminal, record with Hanasu and paste using your terminal’s paste shortcut. Review the words before submitting anything. On Wayland, record and stop from Hanasu’s Home screen, then paste into the destination. The transcription provider is configured separately from the app that receives the text.</p>
+        <h2>Keep recurring names and text handy</h2>
+        <p>Add project names and acronyms to Dictionary if your provider mishears them; those hints may be sent with the recording. Use Snippets for a repeated phrase or link. Avoid dictating secrets into a remote provider; see <a href="../docs/#privacy">what leaves your device</a>.</p>
+      </section>
+      <section><h2>Try Hanasu</h2>
+        <p>Download the current preview or read the setup guide before choosing a provider.</p><div class="btn-row"><a class="btn btn--primary" href="../#download">Download Hanasu</a><a class="btn btn--secondary" href="../docs/">Read setup instructions</a></div></section>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+</body>
+</html>

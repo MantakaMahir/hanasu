@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-radius="soft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFEB">
+  <title>Open-source voice typing for Ubuntu Linux | Hanasu</title>
+  <meta name="description" content="See which Hanasu dictation features work on X11 and Wayland, and install the Ubuntu 24.04 package for x64 or ARM64.">
+  <link rel="canonical" href="https://mantakamahir.github.io/hanasu/linux/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Open-source voice typing for Ubuntu Linux | Hanasu">
+  <meta property="og:description" content="See which Hanasu dictation features work on X11 and Wayland, and install the Ubuntu 24.04 package for x64 or ARM64.">
+  <meta property="og:url" content="https://mantakamahir.github.io/hanasu/linux/">
+  <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
+  <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap site-bar">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
+    <nav class="site-nav" aria-label="Main"><a href="../compare/">Compare</a><a href="../docs/">Docs</a></nav>
+    <a class="btn btn--primary header-download" href="../#download">Download</a>
+  </div></header>
+  <main id="main" class="wrap docs-layout">
+    <aside class="docs-nav" aria-label="Related guides">
+        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT and Codex</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
+    <article class="docs-content">
+      <h1>Open-source voice typing for Ubuntu Linux</h1>
+      <p class="docs-lead">See which Hanasu dictation features work on X11 and Wayland, and install the Ubuntu 24.04 package for x64 or ARM64.</p>
+      <section>
+        <h2>Install the Ubuntu package</h2>
+        <p>Hanasu publishes <a href="../#download">Ubuntu 24.04 packages</a> for x64 and ARM64. Run <code>dpkg --print-architecture</code> if unsure: <code>amd64</code> means x64. Use the <a href="../docs/#install">one-paste install command</a> to select the correct file automatically.</p>
+        <h2>X11 versus Wayland</h2>
+        <p>Check your session with <code>echo "$XDG_SESSION_TYPE"</code>. On <strong>X11</strong>, focus a text field and use <kbd>Ctrl+Shift+F9</kbd> for global hold-to-talk and automatic paste where supported. On <strong>Wayland</strong>, start and stop the recording from Home, then paste the copied text yourself. Hanasu does not provide the global shortcut or auto-paste on Wayland.</p>
+        <p>On either session, <a href="../docs/#connect">connect Codex or a compatible endpoint</a>. The Linux desktop keyring stores custom API keys when needed. Check <a href="../docs/#troubleshooting">troubleshooting</a> if a recording or clipboard operation fails.</p>
+      </section>
+      <section><h2>Try Hanasu</h2>
+        <p>Download the current preview or read the setup guide before choosing a provider.</p><div class="btn-row"><a class="btn btn--primary" href="../#download">Download Hanasu</a><a class="btn btn--secondary" href="../docs/">Read setup instructions</a></div></section>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+</body>
+</html>

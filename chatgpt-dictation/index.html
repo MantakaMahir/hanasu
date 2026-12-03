@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-radius="soft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFEB">
+  <title>Voice typing with a ChatGPT subscription | Hanasu</title>
+  <meta name="description" content="Set up unofficial desktop dictation through Codex using a compatible ChatGPT subscription, and check which limits apply.">
+  <link rel="canonical" href="https://mantakamahir.github.io/hanasu/chatgpt-dictation/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Voice typing with a ChatGPT subscription | Hanasu">
+  <meta property="og:description" content="Set up unofficial desktop dictation through Codex using a compatible ChatGPT subscription, and check which limits apply.">
+  <meta property="og:url" content="https://mantakamahir.github.io/hanasu/chatgpt-dictation/">
+  <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
+  <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap site-bar">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
+    <nav class="site-nav" aria-label="Main"><a href="../compare/">Compare</a><a href="../docs/">Docs</a></nav>
+    <a class="btn btn--primary header-download" href="../#download">Download</a>
+  </div></header>
+  <main id="main" class="wrap docs-layout">
+    <aside class="docs-nav" aria-label="Related guides">
+        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT and Codex</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
+    <article class="docs-content">
+      <h1>Voice typing with a ChatGPT subscription</h1>
+      <p class="docs-lead">Set up unofficial desktop dictation through Codex using a compatible ChatGPT subscription, and check which limits apply.</p>
+      <section>
+        <h2>Can I use my existing ChatGPT subscription?</h2>
+        <p>Yes, if your ChatGPT subscription and workspace are compatible with the Codex connection. Hanasu has no subscription fee of its own, and this route does not ask for a separate transcription API key. Your ChatGPT plan, workspace policy, and usage limits still apply. Hanasu is independent of OpenAI and the integration uses an undocumented ChatGPT endpoint that can change.</p>
+        <h2>Connect and test Codex</h2>
+        <ol><li><a href="../docs/#install">Install Hanasu</a> and open Setup → Transcription.</li><li>Select <strong>Codex · ChatGPT subscription</strong>. Install Codex if prompted and sign in with ChatGPT.</li><li>Return to Hanasu and use <strong>Try dictation</strong> on Home when it says Ready to dictate. A successful sign-in does not by itself test transcription.</li></ol>
+        <p>Audio goes to ChatGPT for transcription. Hanasu does not start a coding-agent session or store a copy of the Codex token. If sign-in or workspace routing fails, check <a href="../docs/#troubleshooting">troubleshooting</a> or use an <a href="../transcription-endpoints/">OpenAI-compatible endpoint</a>.</p>
+      </section>
+      <section><h2>Try Hanasu</h2>
+        <p>Download the current preview or read the setup guide before choosing a provider.</p><div class="btn-row"><a class="btn btn--primary" href="../#download">Download Hanasu</a><a class="btn btn--secondary" href="../docs/">Read setup instructions</a></div></section>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+</body>
+</html>
