@@ -111,11 +111,26 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 - **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
 
-## How does Hanasu compare with Wispr Flow?
+## Hanasu vs. Wispr Flow
 
-Both offer desktop voice typing into the app where you’re working. Hanasu is open source, ships Windows and Ubuntu builds, and lets you choose between your existing ChatGPT sign-in through Codex and your own speech-to-text endpoint. On Wayland, recording starts from the dashboard and output goes to the clipboard.
+**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation, cross-device features, or meeting notes in the same product.
 
-See the [dictation comparison guide](https://mantakamahir.github.io/hanasu/compare/) for the tradeoffs among Hanasu, Wispr Flow, Handy, OpenWhispr, and Voquill.
+| What matters | Hanasu | Wispr Flow |
+| --- | --- | --- |
+| **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
+| **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
+| **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). Linux is not supported. |
+| **Speech-to-text provider** | **Bring your own OpenAI-compatible endpoint**, or sign in with a compatible ChatGPT account through Codex. | Wispr Flow supplies and manages cloud transcription. |
+| **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
+| **Offline dictation** | Use a separately configured local speech-to-text server. The public build does not include a speech model. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
+| **Where audio goes** | Directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
+| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
+| **Dictionary and snippets** | Custom dictionary hints and snippets that expand locally. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
+| **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
+| **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
+| **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
+
+Hanasu’s Codex integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://mantakamahir.github.io/hanasu/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://mantakamahir.github.io/hanasu/compare/) covering Handy, OpenWhispr, and Voquill.
 
 ### Can I dictate into ChatGPT or Claude?
 
