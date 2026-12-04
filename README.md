@@ -12,11 +12,11 @@ Hanasu has no subscription of its own. Provider costs, compatibility, and limits
 
 | Platform | Download | How to run |
 | --- | --- | --- |
-| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
+| Windows 10 / 11, x64 | **[Get it from Microsoft Store](https://apps.microsoft.com/detail/9MXHQFZ6VMS3)** · [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64.exe) | Install from the Store or run Setup, then open **Hanasu** from the Start menu. The portable version runs directly. |
 | Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
 | Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
-Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. Both Windows downloads are unsigned preview builds, so Windows may show a SmartScreen warning. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**. Your local dictation data is kept for reinstalling.
+The Microsoft Store package is free and signed. The direct Setup and portable EXEs are unsigned preview builds, so Windows may show a SmartScreen warning. Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**.
 
 Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.5 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.5) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
 
