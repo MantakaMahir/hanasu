@@ -177,7 +177,7 @@
           <form id="provider-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="provider-title">
             <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose where Hanasu sends audio when you finish speaking.</p></div><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
             <label class="field-label" for="provider">Transcription provider</label>
-            <select id="provider" disabled><option value="codex">Codex · ChatGPT subscription</option><option value="custom">OpenAI-compatible endpoint</option></select>
+            <select id="provider" disabled><option value="codex">Codex · ChatGPT account</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div id="custom-fields" class="provider-fields">
               <label class="field-label" for="endpoint-url">Transcription URL</label>
               <input id="endpoint-url" type="url" maxlength="2048" placeholder="https://example.com/v1/audio/transcriptions" aria-describedby="endpoint-hint" spellcheck="false" required>
@@ -188,7 +188,7 @@
               <p class="helper detail" id="key-hint">Saved keys are scoped to the exact transcription URL.</p>
             </div>
             <div id="codex-fields" class="provider-fields" hidden>
-              <p class="helper detail">Use a supported ChatGPT subscription through Codex. No separate transcription API key is needed.</p>
+              <p class="helper detail">Sign in with a compatible ChatGPT account through Codex. No separate transcription API key is needed. Try a dictation to check that your account works.</p>
               <label class="field-label" for="codex-path">Path to Codex <span class="helper">(optional)</span></label>
               <input id="codex-path" maxlength="2048" placeholder="Detect automatically" spellcheck="false">
               <p class="helper detail" id="codex-account" hidden>Signed in as <strong id="codex-account-name"></strong></p>
