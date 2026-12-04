@@ -76,6 +76,10 @@ fn release_notes() -> &'static [&'static str] {
             "Setup shows the ChatGPT account Codex is signed in with, and you can sign out of it from Setup.",
             "Check for updates automatically and install them from About.",
         ],
+        "0.4.5" => &[
+            "Connect ChatGPT installs the required helper on Windows and opens browser sign-in.",
+            "Try dictation shows your first transcript and copies it to the clipboard.",
+        ],
         _ => &[],
     }
 }
