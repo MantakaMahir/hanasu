@@ -12,13 +12,13 @@ Hanasu has no subscription of its own. Provider costs, compatibility, and limits
 
 | Platform | Download | How to run |
 | --- | --- | --- |
-| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
-| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
-| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
+| Windows 10 / 11, x64 | [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64.exe) | Run Setup, then open **Hanasu** from the Start menu. The portable version runs directly without installing. |
+| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
+| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
 Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. Both Windows downloads are unsigned preview builds, so Windows may show a SmartScreen warning. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**. Your local dictation data is kept for reinstalling.
 
-Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.4 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.4) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
+Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.5 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.5) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
 
 ### Install and open with one paste
 
@@ -31,7 +31,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
     $ErrorActionPreference = 'Stop'
     $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
     try {
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
         $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
         if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
         Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
@@ -54,7 +54,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
     command -v curl >/dev/null || sudo apt install -y curl
     download=$(mktemp -d)
     trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
-    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.4/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.5/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
     chmod 755 "$download"
     sudo apt install -y "$download/hanasu.deb"
     nohup hanasu-dictation >/dev/null 2>&1 &
@@ -63,7 +63,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
 
 ### Update from inside Hanasu
 
-Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About → App updates** to check manually, turn automatic checks off, or install an available update and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, install v0.4.4 once to get the updater. Your settings and history carry forward.
+Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About → App updates** to check manually, turn automatic checks off, or install an available update and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, install the current release using the instructions above. Your settings and history carry forward.
 
 ### X11 and Wayland support
 
@@ -83,8 +83,8 @@ Hanasu offers two separate providers in **Setup**.
 ### Codex · ChatGPT account
 
 1. Open Hanasu. It checks for Codex and your ChatGPT sign-in. If Codex is missing, select **Connect ChatGPT**. On Windows, Hanasu downloads and verifies the OpenAI helper in the app (about 114 MB). On Linux, Hanasu runs OpenAI’s user-level installer. Both use Codex `0.163.0`.
-2. Select **Sign in with ChatGPT** if prompted and complete the sign-in in your browser. Hanasu checks again automatically and shows **Ready to dictate** when it verifies the sign-in.
-3. Select **Try dictation** on Home. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
+2. Finish signing in in your browser. Hanasu opens browser sign-in after setup if needed, or you can select **Sign in with ChatGPT** when prompted. If Hanasu finds an existing compatible session, it skips sign-in.
+3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
 
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
