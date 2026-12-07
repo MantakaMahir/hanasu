@@ -80,7 +80,10 @@ fn release_notes() -> &'static [&'static str] {
             "Connect ChatGPT installs the required helper on Windows and opens browser sign-in.",
             "Try dictation shows your first transcript and copies it to the clipboard.",
         ],
-        "0.4.6" => &["Set shortcuts by pressing the keys you want to use."],
+        "0.4.6" => &[
+            "Set shortcuts by pressing the keys you want to use.",
+            "Changes in Settings save automatically.",
+        ],
         _ => &[],
     }
 }
@@ -1190,55 +1193,65 @@ impl App {
                 mut dictation,
                 advanced,
             } => {
-                if microphone
-                    .as_ref()
-                    .is_some_and(|id| id.len() > 256 || id.parse::<cpal::DeviceId>().is_err())
-                {
-                    return Err("Choose one of the listed microphones.");
+                if !matches!(self.phase, Phase::Idle) {
+                    self.dashboard
+                        .event("settings_saved", serde_json::json!({"busy": true}));
+                    return Ok(());
                 }
-                dictation.cancel_shortcut = dictation.cancel_shortcut.trim().into();
-                dictation.validate()?;
-                advanced.validate()?;
-                if dictation
-                    .output_device
-                    .as_ref()
-                    .is_some_and(|id| id.len() > 256 || id.parse::<cpal::DeviceId>().is_err())
-                {
-                    return Err("Choose one of the listed output devices.");
-                }
-                if start_hidden && (!advanced.show_tray || self.tray.is_none()) {
-                    return Err("Keep the tray icon visible to start with the window hidden.");
-                }
-                let settings = Settings {
-                    shortcut: shortcut.trim().into(),
-                    auto_paste,
-                    save_history,
-                    save_recordings,
-                    microphone,
-                    show_overlay,
-                    start_hidden,
-                    dictation,
-                    advanced,
-                    ..self.settings.clone()
-                };
-                let tray_changed = settings.advanced.show_tray != self.settings.advanced.show_tray;
-                if tray_changed {
-                    self.set_tray_visible(settings.advanced.show_tray)?;
-                }
-                if let Err(error) = self.update_settings(settings) {
-                    if tray_changed {
-                        let _ = self.set_tray_visible(self.settings.advanced.show_tray);
+                let result = (|| {
+                    if microphone
+                        .as_ref()
+                        .is_some_and(|id| id.len() > 256 || id.parse::<cpal::DeviceId>().is_err())
+                    {
+                        return Err("Choose one of the listed microphones.");
                     }
-                    return Err(error);
-                }
-                #[cfg(windows)]
-                self.dashboard.hide_on_close(self.tray_visible());
-                if !self.settings.show_overlay {
-                    self.status.hide();
-                }
-                self.prune_saved_history();
-                self.refresh_dashboard();
-                self.notice("Settings saved.", false);
+                    dictation.cancel_shortcut = dictation.cancel_shortcut.trim().into();
+                    dictation.validate()?;
+                    advanced.validate()?;
+                    if dictation
+                        .output_device
+                        .as_ref()
+                        .is_some_and(|id| id.len() > 256 || id.parse::<cpal::DeviceId>().is_err())
+                    {
+                        return Err("Choose one of the listed output devices.");
+                    }
+                    if start_hidden && (!advanced.show_tray || self.tray.is_none()) {
+                        return Err("Keep the tray icon visible to start with the window hidden.");
+                    }
+                    let settings = Settings {
+                        shortcut: shortcut.trim().into(),
+                        auto_paste,
+                        save_history,
+                        save_recordings,
+                        microphone,
+                        show_overlay,
+                        start_hidden,
+                        dictation,
+                        advanced,
+                        ..self.settings.clone()
+                    };
+                    let tray_changed =
+                        settings.advanced.show_tray != self.settings.advanced.show_tray;
+                    if tray_changed {
+                        self.set_tray_visible(settings.advanced.show_tray)?;
+                    }
+                    if let Err(error) = self.update_settings(settings) {
+                        if tray_changed {
+                            let _ = self.set_tray_visible(self.settings.advanced.show_tray);
+                        }
+                        return Err(error);
+                    }
+                    #[cfg(windows)]
+                    self.dashboard.hide_on_close(self.tray_visible());
+                    if !self.settings.show_overlay {
+                        self.status.hide();
+                    }
+                    self.prune_saved_history();
+                    self.refresh_dashboard();
+                    Ok(())
+                })();
+                self.dashboard
+                    .event("settings_saved", serde_json::json!({"error": result.err()}));
             }
             Command::SaveAppearance {
                 theme,

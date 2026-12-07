@@ -64,6 +64,7 @@ let canStopRecording = true;
 let currentEntry = null;
 let editingSnippet = null;
 let settingsDirty = false;
+let settingsPending = false;
 let providerDirty = false;
 let providerPending = false;
 let cleanupDirty = false;
@@ -373,16 +374,16 @@ function syncSettingsControls() {
   $("output-device").disabled = !$("audio-feedback").checked;
   $("preview-sound").disabled = !$("audio-feedback").checked || phase !== "idle";
   $("volume-label").textContent = `${$("feedback-volume").value}%`;
-  $("save-settings").disabled = phase !== "idle";
 }
 
 function renderSettings() {
+  const editing = settingsDirty || settingsPending;
   const settings = state.settings;
   const { dictation, advanced } = settings;
   const { microphones, outputs } = state.audio_devices;
-  populateDevices($("microphone"), microphones, settingsDirty ? $("microphone").value : settings.microphone || "");
-  populateDevices($("output-device"), outputs, settingsDirty ? $("output-device").value : dictation.output_device || "");
-  renderChannels(settingsDirty ? $("input-channel").value : String(dictation.channel || ""));
+  populateDevices($("microphone"), microphones, editing ? $("microphone").value : settings.microphone || "");
+  populateDevices($("output-device"), outputs, editing ? $("output-device").value : dictation.output_device || "");
+  renderChannels(editing ? $("input-channel").value : String(dictation.channel || ""));
   $("shortcut").placeholder = state.default_shortcut;
   $("shortcut").disabled = Boolean(state.shortcut_limit);
   $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
@@ -407,7 +408,7 @@ function renderSettings() {
       options.append(label);
     }
   }
-  if (!settingsDirty) {
+  if (!editing) {
     if (document.activeElement !== $("shortcut")) $("shortcut").value = settings.shortcut;
     $("shortcut-behavior").value = dictation.behavior;
     if (document.activeElement !== $("cancel-shortcut")) $("cancel-shortcut").value = dictation.cancel_shortcut;
@@ -708,6 +709,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   message.textContent = showOnHome ? text : "";
   clearTimeout(recordMessageTimer);
   if (phase === "idle") {
+    saveSettings();
     if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
     recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
@@ -886,6 +888,7 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
     saved = field.value;
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.blur();
+    field.dispatchEvent(new Event("change", { bubbles: true }));
   });
 });
 navLinks.forEach((button) => {
@@ -925,14 +928,21 @@ $("snippet-form").addEventListener("submit", (event) => {
 });
 $("settings-form").addEventListener("input", (event) => {
   if (!state) return;
-  settingsDirty = true;
   if (event.target.id === "microphone") renderChannels("");
   if (event.target.id === "show-tray" && !event.target.checked) $("start-hidden").checked = false;
   syncSettingsControls();
 });
-$("settings-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!state || phase !== "idle") return;
+$("settings-form").addEventListener("submit", (event) => event.preventDefault());
+$("settings-form").addEventListener("change", () => {
+  settingsDirty = true;
+  saveSettings();
+});
+
+function saveSettings() {
+  if (!state || !settingsDirty || settingsPending || phase !== "idle") return;
+  settingsPending = true;
+  settingsDirty = false;
+  $("settings-status").textContent = "Saving changes…";
   send("save_settings", {
     shortcut: $("shortcut").value,
     microphone: $("microphone").value || null,
@@ -961,7 +971,7 @@ $("settings-form").addEventListener("submit", (event) => {
       recording_days: Number($("recording-days").value) || null,
     },
   });
-});
+}
 $("provider-form").addEventListener("input", (event) => {
   if (!state) return;
   providerDirty = true;
@@ -1066,8 +1076,14 @@ window.hanasuReceive = ({ type, data }) => {
       renderStyles();
       showCleanupMessage(data.error || "Cleanup settings saved.", Boolean(data.error));
       break;
+    case "settings_saved":
+      settingsPending = false;
+      if (data.busy) settingsDirty = true;
+      $("settings-status").textContent = data.error || (data.busy ? "Changes will save after dictation." : "Changes saved.");
+      renderSettings();
+      if (!data.busy) saveSettings();
+      break;
     case "notice":
-      if (data.text === "Settings saved.") { settingsDirty = false; renderSettings(); }
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
       if (data.text === "Snippet saved.") resetSnippetForm();
       if (data.text === "Post-processing shortcut saved.") { cleanupShortcutDirty = false; renderStyles(); }

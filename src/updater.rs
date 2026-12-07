@@ -31,6 +31,16 @@ impl Package {
         let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
         #[cfg(windows)]
         {
+            use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
+            use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+
+            // Packaged installations are updated by their distribution channel.
+            let mut length = 0;
+            if unsafe { GetCurrentPackageFullName(&mut length, std::ptr::null_mut()) }
+                == ERROR_INSUFFICIENT_BUFFER
+            {
+                return None;
+            }
             let installed = installed_exe().and_then(|path| path.canonicalize().ok());
             Some(if installed.as_ref() == Some(&exe) {
                 Self::Setup
