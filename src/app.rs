@@ -80,6 +80,7 @@ fn release_notes() -> &'static [&'static str] {
             "Connect ChatGPT installs the required helper on Windows and opens browser sign-in.",
             "Try dictation shows your first transcript and copies it to the clipboard.",
         ],
+        "0.4.6" => &["Set shortcuts by pressing the keys you want to use."],
         _ => &[],
     }
 }
@@ -362,6 +363,7 @@ struct App {
     waker: Waker,
     level: Arc<AtomicU32>,
     registered: [Option<HotKey>; 2],
+    capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
     worker: Sender<Job>,
     phase: Phase,
@@ -447,6 +449,7 @@ impl App {
             waker,
             level,
             registered: [registered, cleanup_hotkey],
+            capturing_shortcut: false,
             registered_cancel: None,
             worker: commands,
             phase: Phase::Idle,
@@ -1129,6 +1132,27 @@ impl App {
 
     fn dashboard_command(&mut self, command: Command) -> Result<(), &'static str> {
         match command {
+            Command::CaptureShortcut { active } => {
+                if active != self.capturing_shortcut {
+                    self.capturing_shortcut = active;
+                    if active {
+                        for key in self.registered.into_iter().flatten() {
+                            self.desktop.unregister(key);
+                        }
+                    } else {
+                        let before = self.registered;
+                        for key in &mut self.registered {
+                            if key.is_some_and(|key| self.desktop.register(key).is_err()) {
+                                *key = None;
+                            }
+                        }
+                        self.refresh_ready_status();
+                        if self.registered != before {
+                            self.refresh_dashboard();
+                        }
+                    }
+                }
+            }
             Command::Ready => {
                 let first_ready = !self.dashboard_ready;
                 self.dashboard_ready = true;
@@ -1781,7 +1805,8 @@ impl App {
 
     fn handle(&mut self, event: Event) -> bool {
         match event {
-            Event::HotkeyPressed { id } => self.press(id),
+            Event::HotkeyPressed { id } if !self.capturing_shortcut => self.press(id),
+            Event::HotkeyPressed { .. } => (),
             Event::HotkeyReleased { id, at } => self.release(id, at),
             Event::Menu(event) => {
                 if let Some(tray) = &self.tray {

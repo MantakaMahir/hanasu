@@ -43,6 +43,9 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; f
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     Ready,
+    CaptureShortcut {
+        active: bool,
+    },
     RefreshMicrophones,
     SaveProvider {
         update: ProviderUpdate,

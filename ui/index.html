@@ -140,7 +140,7 @@
           <header class="page-title"><h1 id="styles-title">Styles</h1><p>Edit transcripts after speech recognition with a prompt and a cleanup model.</p></header>
           <form id="cleanup-shortcut-form" class="panel form-panel" aria-labelledby="cleanup-shortcut-title">
             <h2 id="cleanup-shortcut-title">Post-processing shortcut</h2>
-            <label class="field-label" for="cleanup-shortcut">Shortcut <span class="helper">(optional)</span></label><input id="cleanup-shortcut" maxlength="64" placeholder="e.g. Ctrl+Shift+F10" autocomplete="off" aria-describedby="cleanup-shortcut-hint">
+            <label class="field-label" for="cleanup-shortcut">Shortcut <span class="helper">(optional)</span></label><input id="cleanup-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="cleanup-shortcut-hint">
             <p class="helper" id="cleanup-shortcut-hint">Record a dictation and always apply the selected cleanup prompt.</p>
             <label class="switch-row"><span><strong>Apply to regular dictation</strong><small>Use the selected prompt with the main shortcut and recordings from Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
             <div class="form-actions"><button type="submit" class="button primary">Save shortcut preferences</button></div>
@@ -203,9 +203,9 @@
           <form id="settings-form">
             <h2 class="group-heading" id="dictation-settings-title">Dictation controls</h2>
             <div class="panel settings-group" aria-labelledby="dictation-settings-title">
-              <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" maxlength="64" autocomplete="off" aria-describedby="shortcut-help" required></div>
+              <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
-              <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Active only while recording. Leave blank to disable.</p></div><input id="cancel-shortcut" maxlength="64" placeholder="Escape" autocomplete="off" aria-describedby="cancel-shortcut-hint"></div>
+              <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Active only while recording.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>
             </div>
             <h2 class="group-heading" id="languages-title">Languages</h2>
             <div class="panel settings-group" aria-labelledby="languages-title">

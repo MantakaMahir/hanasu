@@ -306,13 +306,13 @@ function renderStyles() {
   $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
   $("cleanup-key").placeholder = $("remove-cleanup-key").hidden ? "" : "Leave blank to keep your saved key";
   if (!cleanupShortcutDirty) {
-    $("cleanup-shortcut").value = settings.cleanup_shortcut;
+    if (document.activeElement !== $("cleanup-shortcut")) $("cleanup-shortcut").value = settings.cleanup_shortcut;
     $("cleanup-regular").checked = settings.clean_regular_dictation;
   }
   $("cleanup-shortcut").disabled = Boolean(state.shortcut_limit);
   $("cleanup-shortcut-hint").textContent = state.shortcut_limit || (settings.cleanup_shortcut && !state.cleanup_shortcut_available
     ? "This shortcut is unavailable. Choose another shortcut."
-    : "Record a dictation and always apply the selected cleanup prompt.");
+    : "Press a key combination here. Press Delete to clear the shortcut.");
   $("style-explanation").textContent = state.can_clean_up
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
@@ -387,8 +387,8 @@ function renderSettings() {
   $("shortcut").disabled = Boolean(state.shortcut_limit);
   $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut").disabled = Boolean(state.shortcut_limit);
-  $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Active only while recording. Leave blank to disable.";
-  $("shortcut-help").textContent = state.shortcut_limit || `Use a modifier and a key, for example ${state.default_shortcut}.`;
+  $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Press a key combination or Escape. Press Delete to clear.";
+  $("shortcut-help").textContent = state.shortcut_limit || "Press a key combination here, such as Ctrl + Space.";
   $("auto-paste").disabled = Boolean(state.shortcut_limit);
   $("show-tray").disabled = !state.can_show_tray;
   $("tray-hint").textContent = state.can_show_tray ? "Closing the window leaves Hanasu running when the tray icon is visible." : "A system tray isn’t available in this session.";
@@ -408,9 +408,9 @@ function renderSettings() {
     }
   }
   if (!settingsDirty) {
-    $("shortcut").value = settings.shortcut;
+    if (document.activeElement !== $("shortcut")) $("shortcut").value = settings.shortcut;
     $("shortcut-behavior").value = dictation.behavior;
-    $("cancel-shortcut").value = dictation.cancel_shortcut;
+    if (document.activeElement !== $("cancel-shortcut")) $("cancel-shortcut").value = dictation.cancel_shortcut;
     options.querySelectorAll("input").forEach((input) => { input.checked = dictation.languages.includes(input.value); });
     $("audio-feedback").checked = dictation.audio_feedback;
     $("mute-while-recording").checked = dictation.mute_while_recording;
@@ -839,6 +839,55 @@ function handleAction(button) {
 }
 
 document.querySelectorAll("[data-icon]").forEach((node) => drawIcon(node, node.dataset.icon));
+document.querySelectorAll("[data-shortcut]").forEach((field) => {
+  let saved;
+  let capturedKey;
+  const kind = field.dataset.shortcut;
+
+  field.addEventListener("focus", () => {
+    saved = field.value;
+    capturedKey = undefined;
+    send("capture_shortcut", { active: true });
+  });
+  field.addEventListener("blur", () => {
+    field.value = saved;
+    send("capture_shortcut", { active: false });
+  });
+  window.addEventListener("blur", () => {
+    if (document.activeElement === field) field.blur();
+  });
+  field.addEventListener("keydown", (event) => {
+    const { code, key, ctrlKey, altKey, shiftKey, metaKey } = event;
+    const modifiers = [ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", metaKey && "Super"].filter(Boolean);
+    if (key === "Tab" && !ctrlKey && !altKey && !metaKey) return;
+    event.preventDefault();
+    if (event.repeat || event.isComposing || capturedKey) return;
+    if (key === "Escape" && !modifiers.length && kind !== "cancel") {
+      field.blur();
+      return;
+    }
+    if (/^(Control|Alt|Shift|Meta)(Left|Right)$/.test(code)) {
+      field.value = modifiers.join("+");
+      return;
+    }
+    if (!modifiers.length && (key === "Delete" || key === "Backspace") && kind) {
+      field.value = "";
+    } else if (code && code !== "Unidentified" && (modifiers.length || (key === "Escape" && kind === "cancel"))) {
+      field.value = [...modifiers, code.replace(/^(Key(?=[A-Z]$)|Digit(?=[0-9]$))/, "")].join("+");
+    } else {
+      return;
+    }
+    capturedKey = code;
+  });
+  field.addEventListener("keyup", (event) => {
+    if (!capturedKey) field.value = saved;
+    if (event.code !== capturedKey) return;
+    event.preventDefault();
+    saved = field.value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.blur();
+  });
+});
 navLinks.forEach((button) => {
   const name = button.textContent.trim();
   button.setAttribute("aria-label", name);
