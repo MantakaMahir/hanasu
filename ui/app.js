@@ -854,6 +854,7 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
   field.addEventListener("blur", () => {
     field.value = saved;
     send("capture_shortcut", { active: false });
+    queueMicrotask(saveSettings);
   });
   window.addEventListener("blur", () => {
     if (document.activeElement === field) field.blur();
@@ -939,7 +940,8 @@ $("settings-form").addEventListener("change", () => {
 });
 
 function saveSettings() {
-  if (!state || !settingsDirty || settingsPending || phase !== "idle") return;
+  if (!state || !settingsDirty || settingsPending || phase !== "idle"
+      || document.activeElement?.matches("[data-shortcut]")) return;
   settingsPending = true;
   settingsDirty = false;
   $("settings-status").textContent = "Saving changes…";
