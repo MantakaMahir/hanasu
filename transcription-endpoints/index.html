@@ -27,7 +27,7 @@
   </div></header>
   <main id="main" class="wrap docs-layout">
     <aside class="docs-nav" aria-label="Related guides">
-        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT and Codex</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
+        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT sign-in</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
     <article class="docs-content">
       <h1>Voice typing with an OpenAI-compatible endpoint</h1>
       <p class="docs-lead">Configure a custom speech-to-text API for push-to-talk dictation, with the request format, local server requirements, and pricing caveats.</p>
@@ -35,7 +35,7 @@
         <h2>Connect your transcription server</h2>
         <ol><li>In Setup, select <strong>OpenAI-compatible endpoint</strong>.</li><li>Enter the full transcription URL, including the path, such as <code>https://api.openai.com/v1/audio/transcriptions</code>. Enter a model ID your provider supports.</li><li>Enter an API key only if required. Save the provider and run a short dictation from Home.</li></ol>
         <h2>Check compatibility before paying for a provider</h2>
-        <p>The server must accept multipart WAV uploads with a model and return a JSON object containing a <code>text</code> field. Use HTTPS for remote servers. HTTP is allowed for localhost or loopback addresses. ChatGPT and Codex are optional in this mode; any costs come from the selected provider.</p>
+        <p>The server must accept multipart WAV uploads with a model and return a JSON object containing a <code>text</code> field. Use HTTPS for remote servers. HTTP is allowed for localhost or loopback addresses. A ChatGPT account is optional in this mode; any costs come from the selected provider.</p>
         <h2>Can it run without internet access?</h2>
         <p>Hanasu does not bundle a speech model. It can send audio to a compatible server running locally. For a local-only workflow, also leave optional cleanup off or point it at a local chat endpoint. See <a href="../docs/#privacy">data and privacy</a> for where audio, text, and keys go.</p>
       </section>
