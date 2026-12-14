@@ -574,7 +574,7 @@ function updateActionDisabled() {
 }
 
 function renderAbout() {
-  const { theme, show_whats_new } = state.settings;
+  const { color_theme: theme, show_whats_new } = state.settings;
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   $("app-version").textContent = `v${state.version}`;

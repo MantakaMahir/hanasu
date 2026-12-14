@@ -20,7 +20,7 @@ use tao::window::Window;
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 #[cfg(windows)]
-use windows_sys::Win32::Graphics::Gdi::{COLOR_WINDOW, GetSysColorBrush};
+use windows_sys::Win32::Graphics::Gdi::CreateSolidBrush;
 #[cfg(windows)]
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 #[cfg(windows)]
@@ -215,7 +215,7 @@ impl Dashboard {
             .with_title(TITLE)
             .with_inner_size(LogicalSize::new(1160, 810))
             .with_min_inner_size(LogicalSize::new(530, 510))
-            .with_background_color((255, 255, 235, 255))
+            .with_background_color((15, 16, 17, 255))
             .with_visible(false)
             .build(target)
             .map_err(|_| "Hanasu couldn't create its main window.")?;
@@ -388,7 +388,7 @@ fn dashboard_view(
     on_command: impl Fn(Command) + 'static,
 ) -> WebViewBuilder<'_> {
     WebViewBuilder::new_with_web_context(context)
-        .with_background_color((255, 255, 235, 255))
+        .with_background_color((15, 16, 17, 255))
         .with_devtools(false)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_navigation_handler(|url| url == ORIGIN || url == LOCAL_URL)
@@ -464,7 +464,8 @@ impl DashboardWindow {
             hInstance: instance,
             hCursor: unsafe { LoadCursorW(null_mut(), IDC_ARROW) },
             hIcon: unsafe { LoadIconW(instance, 101 as *const u16) },
-            hbrBackground: unsafe { GetSysColorBrush(COLOR_WINDOW) },
+            // The dashboard canvas color (#0F1011), shown before the page paints.
+            hbrBackground: unsafe { CreateSolidBrush(0x0011_100F) },
             lpszClassName: class_name.as_ptr(),
             ..Default::default()
         };

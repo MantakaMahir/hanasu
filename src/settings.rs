@@ -166,8 +166,8 @@ pub struct CleanupPrompt {
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
-    #[default]
     Light,
+    #[default]
     Dark,
     System,
 }
@@ -323,6 +323,8 @@ pub struct Settings {
     pub cleanup_prompts: Vec<CleanupPrompt>,
     pub clean_regular_dictation: bool,
     pub advanced: AdvancedOptions,
+    /// Saved under a new name so installs that kept the old light default move to dark once.
+    #[serde(rename = "color_theme")]
     pub theme: Theme,
     pub show_whats_new: bool,
     pub check_updates_automatically: bool,
@@ -836,6 +838,21 @@ pub fn wide(text: &str) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_defaults_to_dark_and_ignores_the_old_light_default() {
+        let load = |json| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| false)
+                .unwrap()
+                .theme
+        };
+        assert!(load("{}") == Theme::Dark);
+        assert!(load(r#"{"theme":"light"}"#) == Theme::Dark);
+        assert!(load(r#"{"color_theme":"light"}"#) == Theme::Light);
+        assert!(load(r#"{"color_theme":"system"}"#) == Theme::System);
+    }
 
     #[test]
     fn first_run_uses_chatgpt_without_changing_a_saved_provider() {
