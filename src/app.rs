@@ -84,6 +84,10 @@ fn release_notes() -> &'static [&'static str] {
             "Set shortcuts by pressing the keys you want to use.",
             "Changes in Settings save automatically.",
         ],
+        "0.4.7" => &[
+            "Sign in with ChatGPT in your browser. Hanasu no longer downloads or needs the Codex helper.",
+            "Sign in once more after this update. Your settings and history are kept.",
+        ],
         _ => &[],
     }
 }
