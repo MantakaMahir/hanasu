@@ -1,32 +1,32 @@
 [
   {
-    "tag_name": "v0.4.7",
+    "tag_name": "v0.4.8",
+    "draft": false,
     "assets": [
       {
-        "digest": "sha256:77094fed15ac36e86cf91349e7392d43f3b134f1118dd4adc9ead030c00192c3",
+        "digest": "sha256:1f8c640459f7d0d1f20cae582cf4dfb5b7e1956136a9878774c48aa37fabeca8",
         "name": "Hanasu-Linux-arm64.deb",
-        "size": 2179208,
+        "size": 2465838,
         "state": "uploaded"
       },
       {
-        "digest": "sha256:3a3cccaf27c21f17c8903ab3c5d76e7e1609890440edb432da59dc737d6f16e7",
+        "digest": "sha256:4194d8c4d0fcd36adccc2f6d42891d83b106e462265490806ab7888892f0f0b0",
         "name": "Hanasu-Linux-x64.deb",
-        "size": 2364684,
+        "size": 2651160,
         "state": "uploaded"
       },
       {
-        "digest": "sha256:5c291338be8acccda170d468ab6c502eb4c94e399a1e9ab545b87b9f3c8d7ee6",
+        "digest": "sha256:5c46bbfeb775b202b6238b677e510fc57b2b2b15c8956c46a0db3a3c47af4adb",
         "name": "Hanasu-Windows-x64-Setup.exe",
-        "size": 5392774,
+        "size": 5706430,
         "state": "uploaded"
       },
       {
-        "digest": "sha256:ffaca3c5c9068fe97dc59b11a8c04e9ccaad54420cba938bf125fb9556398be9",
+        "digest": "sha256:9edc1be78d71b95add1c3eddfcfaf49294c5791e3d521c3042f8b2c70f72d823",
         "name": "Hanasu-Windows-x64.exe",
-        "size": 5536768,
+        "size": 5811712,
         "state": "uploaded"
       }
-    ],
-    "draft": false
+    ]
   }
 ]
