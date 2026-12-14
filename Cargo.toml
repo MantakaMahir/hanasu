@@ -20,6 +20,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 tempfile = "3"
 time = { version = "0.3", features = ["formatting", "parsing"] }
+# On-device models (Handy's engine). CPU backend, linked statically.
+transcribe-cpp = { version = "0.6.0", default-features = false }
 tray-icon = { version = "0.27", default-features = false }
 wry = { version = "0.58.2", default-features = false }
 zeroize = "1"
