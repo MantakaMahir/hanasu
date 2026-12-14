@@ -436,18 +436,10 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/app.js"),
         ),
-        "/fonts/eb-garamond.woff2" => (
-            "font/woff2",
-            include_bytes!("../ui/fonts/eb-garamond.woff2"),
-        ),
-        "/fonts/figtree.woff2" => ("font/woff2", include_bytes!("../ui/fonts/figtree.woff2")),
-        "/fonts/eb-garamond-OFL.txt" => (
+        "/fonts/inter.woff2" => ("font/woff2", include_bytes!("../ui/fonts/inter.woff2")),
+        "/fonts/inter-OFL.txt" => (
             "text/plain; charset=utf-8",
-            include_bytes!("../ui/fonts/eb-garamond-OFL.txt"),
-        ),
-        "/fonts/figtree-OFL.txt" => (
-            "text/plain; charset=utf-8",
-            include_bytes!("../ui/fonts/figtree-OFL.txt"),
+            include_bytes!("../ui/fonts/inter-OFL.txt"),
         ),
         _ => {
             response = response.status(StatusCode::NOT_FOUND);

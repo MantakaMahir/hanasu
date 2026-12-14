@@ -1,13 +1,7 @@
 @font-face {
-  font-family: "EB Garamond";
-  src: url("fonts/eb-garamond.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Figtree";
-  src: url("fonts/figtree.woff2") format("woff2");
-  font-weight: 400 800;
+  font-family: "Inter";
+  src: url("fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
   font-display: swap;
 }
 
@@ -21,8 +15,8 @@
   --muted: #8A8A80;
   --highlight: #FFA946;
 
-  --font-heading: "EB Garamond", serif;
-  --font-body: "Figtree", sans-serif;
+  --font-heading: "Inter", sans-serif;
+  --font-body: "Inter", sans-serif;
   --secondary: #5D5E53;
   --line-strong: #92937C;
   --sidebar: color-mix(in srgb, var(--border) 47%, var(--background));

@@ -1,6 +1,6 @@
 # Third-party notices
 
-The bundled EB Garamond and Figtree fonts are distributed under the SIL Open Font License; their notices are in `ui/fonts/`.
+The bundled Inter font is distributed under the SIL Open Font License; its notice is in `ui/fonts/`.
 
 The Windows installer is built with [Inno Setup](https://jrsoftware.org/inno-setup/) and includes Microsoft's [WebView2 Evergreen Bootstrapper](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution).
 
