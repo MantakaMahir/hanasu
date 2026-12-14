@@ -2288,11 +2288,11 @@ fn tray_image(recording: bool) -> Result<Icon, &'static str> {
             let color = if !in_disc {
                 [0, 0, 0, 0]
             } else if (y - 15).abs() <= height {
-                [255, 255, 235, 255]
+                [255, 255, 255, 255]
             } else if recording {
-                [26, 26, 26, 255]
+                [235, 87, 87, 255]
             } else {
-                [3, 79, 70, 255]
+                [94, 106, 210, 255]
             };
             pixels.extend_from_slice(&color);
         }

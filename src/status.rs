@@ -199,12 +199,12 @@ fn paint(window: HWND) {
         let foreground = if high_contrast {
             GetSysColor(COLOR_WINDOWTEXT)
         } else {
-            0x00ebffff
+            0x00f8f8f7
         };
         let background = if high_contrast {
             GetSysColor(COLOR_WINDOW)
         } else {
-            0x001a1a1a
+            0x00161514
         };
         let base = CreateSolidBrush(background);
         FillRect(surface, &rect, base);
@@ -213,9 +213,9 @@ fn paint(window: HWND) {
             foreground
         } else {
             match mode {
-                1 => 0x0046a9ff,
-                2 => 0x00b5e3aa,
-                3 => 0x00ffd7f0,
+                1 => 0x00ff998f,
+                2 => 0x0082b74c,
+                3 => foreground,
                 _ => foreground,
             }
         };
@@ -228,7 +228,7 @@ fn paint(window: HWND) {
         DeleteObject(brush);
         if recording {
             let level = ((signal >> 2) as f32 / 1000.0).sqrt();
-            let wave = CreateSolidBrush(foreground);
+            let wave = CreateSolidBrush(accent);
             for (index, peak) in [7, 13, 21, 15, 9, 5].into_iter().enumerate() {
                 let x = inset + mark + (10 + index as i32 * 5) * dpi / 96;
                 let height = ((4.0 + peak as f32 * (0.25 + level * 0.75)) as i32) * dpi / 96;
