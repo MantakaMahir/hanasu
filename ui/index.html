@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -60,7 +60,7 @@
             <svg class="hero-signal" viewBox="0 0 250 170" aria-hidden="true" fill="none">
               <path d="M0 85h250" stroke="currentColor" opacity=".25"/>
               <path d="M23 78v14m14-18v22m14-28v34m14-42v50m14-65v80m14-95v110m14-96v82m14-69v56m14-83v110m14-125v140m14-155v170m14-147v124m14-98v72m14-61v50m14-43v36m14-30v24m14-19v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-              <circle cx="163" cy="85" r="5" fill="#FFA946"/>
+              <circle class="signal-point" cx="163" cy="85" r="5"/>
             </svg>
             <div class="hero-inner">
               <div class="hero-symbol" data-icon="mic"></div>
@@ -251,7 +251,7 @@
           <div class="panel settings-group" role="group" aria-label="Application">
             <div class="setting-row"><strong>Version</strong><span id="app-version" class="version-label" aria-live="polite"></span></div>
             <div class="setting-row"><strong>Application language</strong><span>English</span></div>
-            <div class="setting-row"><label for="app-theme">Application theme</label><select id="app-theme" disabled><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
+            <div class="setting-row"><label for="app-theme">Application theme</label><select id="app-theme" disabled><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
             <label class="switch-row setting-row"><span><strong>Show what’s new</strong><small>Show release notes the first time you open a new version.</small></span><input id="show-whats-new" type="checkbox" role="switch" disabled></label>
             <label class="switch-row setting-row" id="automatic-update-row" hidden><span><strong>Check for updates automatically</strong><small>Check GitHub when Hanasu starts.</small></span><input id="automatic-update-checks" type="checkbox" role="switch"></label>
             <div class="setting-row" id="app-update-row" hidden><div><strong>App updates</strong><p id="app-update-status" class="helper" role="status"></p></div><button type="button" id="app-update-action" class="button outline" data-action="check_for_updates">Check for updates</button></div>
