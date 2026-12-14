@@ -88,6 +88,10 @@ fn release_notes() -> &'static [&'static str] {
             "Sign in with ChatGPT in your browser. Hanasu no longer downloads or needs the Codex helper.",
             "Sign in once more after this update. Your settings and history are kept.",
         ],
+        "0.4.8" => &[
+            "A new dark look with a lavender-blue accent and the Inter typeface. Switch to Light in About.",
+            "The floating indicator, tray icon, and app icon use the new colors.",
+        ],
         _ => &[],
     }
 }
