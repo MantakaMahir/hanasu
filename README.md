@@ -1,8 +1,8 @@
 # Hanasu — Open-source voice typing and Wispr Flow alternative
 
-**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account through Codex, or bring your own OpenAI-compatible speech-to-text endpoint.
+**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, or bring your own OpenAI-compatible speech-to-text endpoint.
 
-Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The Codex integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
+Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
 [Website](https://mantakamahir.github.io/hanasu/) · [Setup and troubleshooting](https://mantakamahir.github.io/hanasu/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
@@ -80,17 +80,17 @@ Hanasu supports auto-paste in editor and chat fields, including in VS Code and C
 
 Hanasu offers two separate providers in **Setup**.
 
-### Codex · ChatGPT account
+### ChatGPT account
 
-1. Open Hanasu. It checks for Codex and your ChatGPT sign-in. If Codex is missing, select **Connect ChatGPT**. On Windows, Hanasu downloads and verifies the OpenAI helper in the app (about 114 MB). On Linux, Hanasu runs OpenAI’s user-level installer. Both use Codex `0.163.0`.
-2. Finish signing in in your browser. Hanasu opens browser sign-in after setup if needed, or you can select **Sign in with ChatGPT** when prompted. If Hanasu finds an existing compatible session, it skips sign-in.
-3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript. If detection missed an existing install, enter the full Codex executable path in **Setup** and check again.
+1. Open Hanasu and select **Sign in with ChatGPT**. There is nothing else to install.
+2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step.
+3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript.
 
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
-This mode is an unofficial integration that relies on Codex account information and an undocumented ChatGPT voice endpoint. OpenAI can change which Codex versions and workspaces work with it. A verified sign-in confirms the Codex connection; the first dictation confirms transcription access. Hanasu starts no Codex agent session.
+This mode is an unofficial integration. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
 
-![Hanasu on Ubuntu: Setup shows the Codex provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
+![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ### OpenAI-compatible endpoint
 
@@ -120,7 +120,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
 | **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
 | **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). Linux is not supported. |
-| **Speech-to-text provider** | **Bring your own OpenAI-compatible endpoint**, or sign in with a compatible ChatGPT account through Codex. | Wispr Flow supplies and manages cloud transcription. |
+| **Speech-to-text provider** | **Bring your own OpenAI-compatible endpoint**, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
 | **Offline dictation** | Use a separately configured local speech-to-text server. The public build does not include a speech model. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
@@ -130,7 +130,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
 | **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
 
-Hanasu’s Codex integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://mantakamahir.github.io/hanasu/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://mantakamahir.github.io/hanasu/compare/) covering Handy, OpenWhispr, and Voquill.
+Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://mantakamahir.github.io/hanasu/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://mantakamahir.github.io/hanasu/compare/) covering Handy, OpenWhispr, and Voquill.
 
 ### Can I dictate into ChatGPT or Claude?
 
@@ -140,11 +140,11 @@ The same workflow can be used to compose prompts for Claude Code, Codex, and Cur
 
 ### Do I need internet access?
 
-Codex mode needs an internet connection. Hanasu does not bundle a speech model. To transcribe without internet access, connect it to an OpenAI-compatible transcription server running on your device.
+ChatGPT mode needs an internet connection. Hanasu does not bundle a speech model. To transcribe without internet access, connect it to an OpenAI-compatible transcription server running on your device.
 
 ## Where do my recordings and transcripts go?
 
-Hanasu sends the recording and dictionary hints directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. The app does not store a copy of your Codex token; custom API keys are saved per URL in Windows Credential Manager or the Linux desktop keyring (Secret Service).
+Hanasu sends the recording and dictionary hints directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
 
