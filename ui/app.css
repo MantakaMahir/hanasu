@@ -19,7 +19,7 @@
   --secondary: #8A8F98;
   --muted: #62666D;
   --accent: #5E6AD2;
-  --accent-hover: #6A75DC;
+  --accent-hover: #5560C4;
   --accent-ink: #FFFFFF;
   --accent-text: #8F99FF;
   --accent-wash: rgb(94 106 210 / .16);
@@ -188,13 +188,13 @@ h3 { font-size: .875rem; line-height: 1.35; font-weight: 600; }
 .button svg { width: .875rem; height: .875rem; }
 .button.primary, .button.lavender { background: var(--accent); color: var(--accent-ink); }
 .button.primary:hover:not(:disabled), .button.lavender:hover:not(:disabled) { background: var(--accent-hover); }
-.button.primary:active:not(:disabled), .button.lavender:active:not(:disabled) { background: #5560C4; }
+.button.primary:active:not(:disabled), .button.lavender:active:not(:disabled) { background: #4C57B8; }
 .button.outline, .icon-button { border-color: var(--border-strong); background: var(--surface); color: var(--foreground); }
 .button.outline:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--surface-raised); }
 .button.quiet { color: var(--secondary); }
 .button.quiet:hover:not(:disabled) { background: var(--surface-raised); color: var(--foreground); }
 .button.danger { color: #FFFFFF; background: var(--danger-strong); }
-.button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-strong) 88%, #FFFFFF); }
+.button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-strong) 85%, #000000); }
 .icon-button { width: 2rem; height: 2rem; display: inline-grid; flex: none; place-items: center; padding: 0; border-width: 1px; border-style: solid; border-radius: var(--radius-sm); transition: background-color .15s var(--ease-out); }
 .icon-button svg { width: .875rem; height: .875rem; }
 
