@@ -5,7 +5,7 @@ mod app;
 #[cfg(any(windows, target_os = "linux"))]
 mod audio;
 #[cfg(any(windows, target_os = "linux"))]
-mod codex;
+mod chatgpt;
 #[cfg(any(windows, target_os = "linux"))]
 mod dashboard;
 #[cfg(any(windows, target_os = "linux"))]

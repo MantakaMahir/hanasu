@@ -44,17 +44,14 @@ const prettyNumber = new Intl.NumberFormat();
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 const navLinks = [...document.querySelectorAll("[data-view]")];
-const codexSetup = {
-  unchecked: { label: "Not checked", title: "Connect Codex to Hanasu", description: "Hanasu will look for Codex on this device.", action: "check_codex", button: "Check for Codex" },
-  checking: { label: "Checking…", title: "Checking for Codex…", description: "Hanasu is looking for Codex and your ChatGPT sign-in." },
-  missing: { label: "Codex not found", title: "Connect ChatGPT", action: "install_codex", button: "Connect ChatGPT", icon: "arrow" },
-  sign_in_required: { label: "Sign-in required", title: "Connect ChatGPT", description: "Sign in in your browser, then return here. Hanasu checks the connection automatically.", action: "sign_in_codex", button: "Sign in with ChatGPT", icon: "arrow" },
-  installing: { label: "Setting up…", title: "Getting ChatGPT sign-in ready", description: "Hanasu will open your browser when the helper is ready." },
-  install_failed: { label: "Setup interrupted", title: "Couldn't connect ChatGPT", action: "install_codex", button: "Try again", icon: "refresh" },
-  signing_in: { label: "Waiting for sign-in…", title: "Finish signing in", action: "cancel_codex_setup", button: "Cancel sign-in", icon: "close" },
-  signing_out: { label: "Signing out…", title: "Signing out of Codex…", description: "Wait for Codex to finish signing out." },
+const chatgptSetup = {
+  unchecked: { label: "Not checked", title: "Connect ChatGPT", description: "Hanasu will check for a saved ChatGPT sign-in.", action: "check_chatgpt", button: "Check sign-in" },
+  checking: { label: "Checking…", title: "Checking your ChatGPT sign-in…", description: "Hanasu is checking for a saved ChatGPT sign-in." },
+  sign_in_required: { label: "Sign-in required", title: "Connect ChatGPT", description: "Sign in with your ChatGPT account in your browser. Hanasu finishes setup when you return.", action: "sign_in_chatgpt", button: "Sign in with ChatGPT", icon: "arrow" },
+  signing_in: { label: "Waiting for sign-in…", title: "Finish signing in", description: "Complete sign-in in your browser. Hanasu continues automatically.", action: "cancel_chatgpt_sign_in", button: "Cancel sign-in", icon: "close" },
+  signing_out: { label: "Signing out…", title: "Signing out of ChatGPT…", description: "Wait for Hanasu to finish signing out." },
   signed_in: { label: "Ready to dictate", ready: true },
-  failed: { label: "Check Codex setup", title: "Couldn't connect to Codex", action: "check_codex", button: "Check again" },
+  failed: { label: "Check ChatGPT sign-in", title: "Couldn't connect to ChatGPT", action: "check_chatgpt", button: "Check again" },
 };
 
 let state = null;
@@ -76,7 +73,7 @@ let updateShown = false;
 let playback = null;
 let historyRows = [];
 let historyQuery = "";
-let focusAfterCodexSetup = false;
+let focusAfterChatgptSetup = false;
 let toastTimer;
 let recordMessageTimer;
 let searchTimer;
@@ -433,8 +430,8 @@ function renderSettings() {
 }
 
 function providerStatus() {
-  if (state.settings.provider === "codex") {
-    return { ...codexSetup[state.codex.status], error: state.codex.message };
+  if (state.settings.provider === "chatgpt") {
+    return { ...chatgptSetup[state.chatgpt.status], error: state.chatgpt.message };
   }
   if (!state.settings.custom_endpoint) return { label: "Set up endpoint" };
   if (state.custom_key_error) return { label: "Key unavailable", error: state.custom_key_error };
@@ -442,40 +439,32 @@ function providerStatus() {
   return { label: "URL saved", ready: true };
 }
 
-function renderCodexSetup() {
-  const status = state.codex.status;
-  const codex = state.settings.provider === "codex";
-  const setup = codex && status !== "signed_in";
-  const panel = $("codex-setup");
+function renderChatgptSetup() {
+  const status = state.chatgpt.status;
+  const chatgpt = state.settings.provider === "chatgpt";
+  const setup = chatgpt && status !== "signed_in";
+  const panel = $("chatgpt-setup");
   const primary = $("setup-action");
   const actionWasFocused = document.activeElement === primary;
   panel.hidden = !setup;
   $("dictation-hero").hidden = setup;
-  $("codex-ready").hidden = !codex || setup;
-  $("first-dictation-hint").hidden = !codex || setup || state.history.length > 0 || !$("dictation-preview").hidden;
+  $("chatgpt-ready").hidden = !chatgpt || setup;
+  $("first-dictation-hint").hidden = !chatgpt || setup || state.history.length > 0 || !$("dictation-preview").hidden;
   document.querySelector(".metrics").hidden = setup && state.history.length === 0;
   $("recent-dictations").hidden = setup && state.history.length === 0;
   $("home-title").textContent = setup ? "Set up dictation" : "Home";
   if (!setup) {
-    if (currentView === "home" && (actionWasFocused || focusAfterCodexSetup)) $("try-button").focus({ preventScroll: true });
-    focusAfterCodexSetup = false;
+    if (currentView === "home" && (actionWasFocused || focusAfterChatgptSetup)) $("try-button").focus({ preventScroll: true });
+    focusAfterChatgptSetup = false;
     return;
   }
 
-  const step = codexSetup[status];
-  const missing = status === "missing";
-  const installFailed = status === "install_failed";
-  const manualInstall = (missing || installFailed) && !state.can_install_codex;
+  const step = chatgptSetup[status];
   const title = step.title;
-  let description = step.description || state.codex.message;
-  if (missing) {
-    description = manualInstall ? "Automatic installation is unavailable on this device. Open Troubleshoot setup or use your own endpoint." : state.install_description;
-  } else if (status === "signing_in") {
-    description = state.sign_in_description;
-  }
+  const description = step.description || state.chatgpt.message;
   if ($("setup-title").textContent !== title) $("setup-title").textContent = title;
   if ($("setup-description").textContent !== description) $("setup-description").textContent = description;
-  primary.hidden = !step.action || manualInstall;
+  primary.hidden = !step.action;
   const action = step.action || "";
   if (panel.dataset.state !== status || primary.dataset.action !== action) {
     primary.dataset.action = action;
@@ -483,27 +472,18 @@ function renderCodexSetup() {
     drawIcon($("setup-action-icon"), step.icon || "refresh");
   }
   panel.dataset.state = status;
-  renderCodexDownload(status === "installing" ? state.codex_download : null);
   primary.classList.toggle("primary", status !== "signing_in");
   primary.classList.toggle("quiet", status === "signing_in");
-  $("setup-help").hidden = !missing && !installFailed && !["failed", "sign_in_required"].includes(status);
-  $("setup-diagnostic").textContent = missing || installFailed ? "If you install Codex separately, return here and check again." : state.codex.message || "If you signed in outside Hanasu, check the connection again.";
-  $("setup-guide").hidden = !manualInstall && !installFailed;
+  $("setup-help").hidden = !["failed", "sign_in_required"].includes(status);
+  $("setup-diagnostic").textContent = state.chatgpt.message || "If your browser didn't open, select Sign in with ChatGPT again. Sign-in needs an internet connection.";
   $("setup-recheck").hidden = status === "failed";
   if (currentView === "home" && actionWasFocused && primary.hidden) {
-    focusAfterCodexSetup = true;
+    focusAfterChatgptSetup = true;
     $("content").focus({ preventScroll: true });
-  } else if (currentView === "home" && !primary.hidden && focusAfterCodexSetup && document.activeElement === $("content")) {
+  } else if (currentView === "home" && !primary.hidden && focusAfterChatgptSetup && document.activeElement === $("content")) {
     primary.focus({ preventScroll: true });
-    focusAfterCodexSetup = false;
+    focusAfterChatgptSetup = false;
   }
-}
-
-function renderCodexDownload(percent) {
-  $("setup-download").hidden = percent == null;
-  if (percent == null) return;
-  $("setup-download-progress").value = percent;
-  $("setup-download-label").textContent = percent === 100 ? "Verifying and unpacking…" : `Downloading helper… ${percent}%`;
 }
 
 function showProviderMessage(text = "", failed = false) {
@@ -542,53 +522,49 @@ function renderProvider() {
     $("provider").value = settings.provider;
     $("endpoint-url").value = endpoint?.url || "";
     $("transcription-model").value = endpoint?.model || "gpt-4o-transcribe";
-    $("codex-path").value = settings.codex_path || "";
   }
-  const codex = $("provider").value === "codex";
-  const checking = ["checking", "signing_out"].includes(state.codex.status);
-  const codexBusy = checking || ["installing", "signing_in"].includes(state.codex.status);
+  const chatgpt = $("provider").value === "chatgpt";
+  const checking = ["checking", "signing_out"].includes(state.chatgpt.status);
+  const chatgptBusy = checking || state.chatgpt.status === "signing_in";
   const busy = phase !== "idle";
   const sameEndpoint = settings.provider === "custom" && $("endpoint-url").value.trim() === endpoint?.url;
   $("provider").disabled = providerPending || checking;
-  $("custom-fields").hidden = codex;
-  $("codex-fields").hidden = !codex;
+  $("custom-fields").hidden = chatgpt;
+  $("chatgpt-fields").hidden = !chatgpt;
   for (const id of ["endpoint-url", "transcription-model", "endpoint-key"]) {
-    $(id).disabled = codex || providerPending;
+    $(id).disabled = chatgpt || providerPending;
   }
-  $("codex-path").disabled = !codex || providerPending || checking;
   $("save-provider").disabled = providerPending || checking || busy;
   $("remove-key").hidden = !sameEndpoint || (!state.has_key && !state.custom_key_error);
   $("remove-key").disabled = providerPending || busy;
-  const savedCodex = codex && settings.provider === "codex";
-  const step = codexSetup[state.codex.status];
-  const codexButton = $("provider-codex-action");
-  const useGuide = ["missing", "install_failed"].includes(state.codex.status) && !state.can_install_codex;
-  const showAction = savedCodex && step.action && step.action !== "check_codex";
-  codexButton.hidden = !showAction;
-  codexButton.disabled = providerDirty || providerPending || busy;
-  codexButton.dataset.action = useGuide ? "open_codex_install_guide" : step.action || "";
-  codexButton.textContent = useGuide ? "Open install guide" : step.button || "";
-  $("provider-install-guide").hidden = !savedCodex || state.codex.status !== "missing" || useGuide;
-  $("check-codex").hidden = !savedCodex || ["signing_in", "installing", "signing_out"].includes(state.codex.status);
-  $("check-codex").disabled = providerDirty || codexBusy || providerPending || busy;
-  const signedIn = savedCodex && state.codex.status === "signed_in";
-  $("codex-account").hidden = !(signedIn && state.codex_account);
-  $("codex-account-name").textContent = signedIn ? state.codex_account || "" : "";
-  $("logout-codex").hidden = !signedIn;
-  $("logout-codex").disabled = providerDirty || providerPending || codexBusy || busy;
+  const savedChatgpt = chatgpt && settings.provider === "chatgpt";
+  const step = chatgptSetup[state.chatgpt.status];
+  const chatgptButton = $("provider-chatgpt-action");
+  const showAction = savedChatgpt && step.action && step.action !== "check_chatgpt";
+  chatgptButton.hidden = !showAction;
+  chatgptButton.disabled = providerDirty || providerPending || busy;
+  chatgptButton.dataset.action = step.action || "";
+  chatgptButton.textContent = step.button || "";
+  $("check-chatgpt").hidden = !savedChatgpt || ["signing_in", "signing_out"].includes(state.chatgpt.status);
+  $("check-chatgpt").disabled = providerDirty || chatgptBusy || providerPending || busy;
+  const signedIn = savedChatgpt && state.chatgpt.status === "signed_in";
+  $("chatgpt-account").hidden = !(signedIn && state.chatgpt_account);
+  $("chatgpt-account-name").textContent = signedIn ? state.chatgpt_account || "" : "";
+  $("logout-chatgpt").hidden = !signedIn;
+  $("logout-chatgpt").disabled = providerDirty || providerPending || chatgptBusy || busy;
   $("key-hint").textContent = sameEndpoint && state.has_key
     ? `A key is saved in ${state.key_store}. Leave this blank to keep it.`
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
 
   const status = providerStatus();
-  $("connection-provider").textContent = settings.provider === "codex" ? "Codex" : "Custom endpoint";
+  $("connection-provider").textContent = settings.provider === "chatgpt" ? "ChatGPT" : "Custom endpoint";
   $("connection-status").textContent = status.label;
   document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Unsaved changes" : status.label;
   if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
   if (tag.getAttribute("aria-label") !== label) tag.setAttribute("aria-label", label);
-  $("provider-check").hidden = !codex || !status.ready || providerDirty || providerPending;
+  $("provider-check").hidden = !chatgpt || !status.ready || providerDirty || providerPending;
   tag.dataset.ready = String(!providerDirty && Boolean(status.ready));
 }
 
@@ -673,16 +649,16 @@ function renderState(next) {
     showProviderMessage(error, Boolean(error));
   }
   updateRecordButton();
-  renderCodexSetup();
+  renderChatgptSetup();
 }
 
 function updateRecordButton() {
   const button = $("try-button");
-  const checking = state?.settings.provider === "codex" && state.codex.status === "checking";
+  const checking = state?.settings.provider === "chatgpt" && state.chatgpt.status === "checking";
   button.disabled = !state || phase === "processing" || phase === "opening" || (phase === "recording" && !canStopRecording) || (phase === "idle" && checking);
   const labels = { idle: "Try dictation", opening: "Opening microphone…", recording: "Stop recording", processing: "Transcribing…" };
   $("try-label").textContent = phase === "idle" && state && !providerStatus().ready
-    ? checking ? "Checking Codex…" : "Set up dictation"
+    ? checking ? "Checking sign-in…" : "Set up dictation"
     : labels[phase];
   drawIcon(button.querySelector("[data-icon]"), phase === "recording" ? "stop" : "mic");
   document.querySelector(".hero").dataset.phase = phase;
@@ -811,8 +787,8 @@ function handleAction(button) {
     case "remove_cleanup_key":
       askConfirmation("Remove the saved cleanup API key?", "Hanasu will stop using this key for the cleanup endpoint.", "Remove key", () => send(action));
       break;
-    case "logout_codex":
-      askConfirmation("Sign out of Codex?", "This signs you out of the shared Codex session on this device, including in your terminal. Sign in again to use Codex dictation.", "Sign out", () => send(action));
+    case "logout_chatgpt":
+      askConfirmation("Sign out of ChatGPT?", "Hanasu will forget this ChatGPT sign-in. Sign in again to use ChatGPT dictation.", "Sign out", () => send(action));
       break;
     case "disconnect_cleanup":
       askConfirmation("Disconnect the cleanup endpoint?", "Your prompts will stay saved. Dictation will use the original transcript.", "Disconnect", () => submitCleanup(true));
@@ -820,12 +796,10 @@ function handleAction(button) {
     case "dismiss_update": $("update-dialog").close(); break;
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
-    case "install_codex":
-    case "check_codex":
+    case "check_chatgpt":
     case "check_for_updates":
     case "install_update":
-    case "open_codex_install_guide":
-    case "sign_in_codex":
+    case "sign_in_chatgpt":
     case "open_source":
     case "open_releases":
     case "open_license":
@@ -836,7 +810,7 @@ function handleAction(button) {
     case "transcribe_file":
     case "cancel_recording":
     case "quit":
-    case "cancel_codex_setup": send(action); break;
+    case "cancel_chatgpt_sign_in": send(action); break;
   }
 }
 
@@ -902,7 +876,7 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
   const view = button.dataset.view || button.dataset.go;
-  if (view && view !== currentView) focusAfterCodexSetup = false;
+  if (view && view !== currentView) focusAfterChatgptSetup = false;
   if (view && (currentView !== view || button.dataset.go)) showView(view);
   if (button.id === "setup-alternative") {
     $("provider").value = "custom";
@@ -985,8 +959,8 @@ $("provider-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!state || $("save-provider").disabled) return;
   const provider = $("provider").value;
-  const update = provider === "codex"
-    ? { provider, path: $("codex-path").value }
+  const update = provider === "chatgpt"
+    ? { provider }
     : { provider, url: $("endpoint-url").value, model: $("transcription-model").value };
   providerPending = true;
   showProviderMessage();
@@ -1043,12 +1017,6 @@ $("entry-dialog").addEventListener("close", () => { currentEntry = null; });
 window.hanasuReceive = ({ type, data }) => {
   switch (type) {
     case "state": renderState(data); break;
-    case "codex_download":
-      if (state.settings.provider === "codex" && state.codex.status === "installing") {
-        state.codex_download = data;
-        renderCodexDownload(data);
-      }
-      break;
     case "dictation_preview":
       $("dictation-preview-text").textContent = data;
       $("dictation-preview").hidden = false;

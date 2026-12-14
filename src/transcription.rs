@@ -1,4 +1,4 @@
-use crate::codex::{self, AppServer, Credentials};
+use crate::chatgpt::{self, Credentials};
 use crate::settings::{CustomEndpoint, LANGUAGES};
 use reqwest::blocking::multipart::{Form, Part};
 use reqwest::blocking::{Client, ClientBuilder, RequestBuilder, Response};
@@ -9,7 +9,6 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::Read;
 use std::net::SocketAddr;
-use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 use zeroize::Zeroizing;
 
@@ -23,9 +22,7 @@ pub enum Source {
         endpoint: CustomEndpoint,
         key: Option<Zeroizing<String>>,
     },
-    Codex {
-        path: Option<String>,
-    },
+    ChatGpt,
 }
 
 pub struct PostProcess {
@@ -39,7 +36,7 @@ impl Source {
     pub fn destination(&self) -> &str {
         match self {
             Self::Custom { endpoint, .. } => &endpoint.url,
-            Self::Codex { .. } => codex::TRANSCRIPTION_URL,
+            Self::ChatGpt => chatgpt::TRANSCRIPTION_URL,
         }
     }
 }
@@ -87,17 +84,15 @@ impl TranscriptionClient {
     pub fn transcribe(
         &mut self,
         source: &Source,
-        data_dir: &Path,
         wav: Vec<u8>,
         keywords: &[String],
     ) -> Result<Option<String>, &'static str> {
-        self.transcribe_with_languages(source, data_dir, wav, keywords, &[])
+        self.transcribe_with_languages(source, wav, keywords, &[])
     }
 
     pub fn transcribe_with_languages(
         &mut self,
         source: &Source,
-        data_dir: &Path,
         wav: Vec<u8>,
         keywords: &[String],
         languages: &[String],
@@ -111,9 +106,7 @@ impl TranscriptionClient {
                 keywords,
                 languages,
             ),
-            Source::Codex { path } => {
-                self.transcribe_codex(data_dir, path.as_deref(), wav, keywords)
-            }
+            Source::ChatGpt => self.transcribe_chatgpt(wav, keywords),
         }
     }
 
@@ -162,47 +155,39 @@ impl TranscriptionClient {
         Err(custom_error(response))
     }
 
-    fn transcribe_codex(
+    fn transcribe_chatgpt(
         &mut self,
-        data_dir: &Path,
-        path: Option<&str>,
         wav: Vec<u8>,
         keywords: &[String],
     ) -> Result<Option<String>, &'static str> {
-        let mut server = AppServer::start(data_dir, path).map_err(codex::SetupError::message)?;
-        let credentials = server
-            .credentials(false)
-            .map_err(codex::SetupError::message)?;
+        let credentials = chatgpt::credentials(false).map_err(chatgpt::SetupError::message)?;
         let mut response = self
-            .codex_request(&credentials, wav.clone(), keywords)?
+            .chatgpt_request(&credentials, wav.clone(), keywords)?
             .send()
             .map_err(network_error)?;
         if response.status() == StatusCode::UNAUTHORIZED {
             drop(response);
-            let refreshed = server
-                .credentials(true)
-                .map_err(codex::SetupError::message)?;
+            let refreshed = chatgpt::credentials(true).map_err(chatgpt::SetupError::message)?;
             if refreshed.workspace_id != credentials.workspace_id {
                 return Err("The ChatGPT workspace changed. Try another recording.");
             }
             if *refreshed.token == *credentials.token {
-                return Err(codex::SIGN_IN);
+                return Err(chatgpt::SIGN_IN);
             }
             response = self
-                .codex_request(&refreshed, wav, keywords)?
+                .chatgpt_request(&refreshed, wav, keywords)?
                 .send()
                 .map_err(network_error)?;
         }
-        drop(server);
         if response.status() == StatusCode::TOO_MANY_REQUESTS {
-            self.back_off(codex::TRANSCRIPTION_URL, &response);
+            self.back_off(chatgpt::TRANSCRIPTION_URL, &response);
             return Err(RATE_LIMITED);
         }
         if response.status().is_success() {
             return transcript(response);
         }
         Err(match response.status().as_u16() {
-            401 => codex::SIGN_IN,
+            401 => chatgpt::SIGN_IN,
             403 | 404 | 410 => {
                 "ChatGPT transcription is unavailable. Try an OpenAI-compatible endpoint."
             }
@@ -212,7 +197,7 @@ impl TranscriptionClient {
         })
     }
 
-    fn codex_request(
+    fn chatgpt_request(
         &self,
         credentials: &Credentials,
         wav: Vec<u8>,
@@ -225,7 +210,7 @@ impl TranscriptionClient {
         }
         Ok(self
             .https
-            .post(codex::TRANSCRIPTION_URL)
+            .post(chatgpt::TRANSCRIPTION_URL)
             .bearer_auth(credentials.token.as_str())
             .header("ChatGPT-Account-Id", &credentials.workspace_id)
             .multipart(form))
@@ -463,7 +448,7 @@ mod tests {
         let mut client = TranscriptionClient::new().unwrap();
         assert_eq!(
             client
-                .transcribe(&source, Path::new("."), b"RIFF-wave-data".to_vec(), &[])
+                .transcribe(&source, b"RIFF-wave-data".to_vec(), &[])
                 .unwrap()
                 .as_deref(),
             Some("বাংলা and English")
@@ -496,7 +481,6 @@ mod tests {
         assert_eq!(
             client.transcribe(
                 &source,
-                Path::new("."),
                 vec![0],
                 &["বাংলা".into(), "Flow".into()]
             ),
@@ -508,18 +492,18 @@ mod tests {
     }
 
     #[test]
-    fn codex_request_uses_the_chatgpt_destination_and_workspace() {
+    fn chatgpt_request_uses_the_chatgpt_destination_and_workspace() {
         let client = TranscriptionClient::new().unwrap();
         let credentials = Credentials {
             token: Zeroizing::new("test-token".into()),
             workspace_id: "test-workspace".into(),
         };
         let request = client
-            .codex_request(&credentials, vec![0], &["Flow".into()])
+            .chatgpt_request(&credentials, vec![0], &["Flow".into()])
             .unwrap()
             .build()
             .unwrap();
-        assert_eq!(request.url().as_str(), codex::TRANSCRIPTION_URL);
+        assert_eq!(request.url().as_str(), chatgpt::TRANSCRIPTION_URL);
         assert_eq!(request.headers()["chatgpt-account-id"], "test-workspace");
         assert_eq!(request.headers()["authorization"], "Bearer test-token");
         assert!(request.headers()["authorization"].is_sensitive());
@@ -530,7 +514,7 @@ mod tests {
         let (source, server) = mock_endpoint("429 Too Many Requests", "Retry-After: 45\r\n", "{}");
         let mut client = TranscriptionClient::new().unwrap();
         assert_eq!(
-            client.transcribe(&source, Path::new("."), vec![0], &[]),
+            client.transcribe(&source, vec![0], &[]),
             Err(RATE_LIMITED)
         );
         server.join().unwrap();
@@ -539,9 +523,9 @@ mod tests {
                 > Duration::from_secs(40)
         );
         assert_eq!(
-            client.transcribe(&source, Path::new("."), vec![0], &[]),
+            client.transcribe(&source, vec![0], &[]),
             Err(RATE_LIMITED)
         );
-        assert_eq!(client.ready(codex::TRANSCRIPTION_URL), Ok(()));
+        assert_eq!(client.ready(chatgpt::TRANSCRIPTION_URL), Ok(()));
     }
 }

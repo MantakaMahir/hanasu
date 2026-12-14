@@ -52,12 +52,10 @@ pub enum Command {
         #[serde(default)]
         key: String,
     },
-    CheckCodex,
-    InstallCodex,
-    OpenCodexInstallGuide,
-    SignInCodex,
-    LogoutCodex,
-    CancelCodexSetup,
+    CheckChatgpt,
+    SignInChatgpt,
+    LogoutChatgpt,
+    CancelChatgptSignIn,
     SaveSettings {
         shortcut: String,
         auto_paste: bool,
@@ -171,9 +169,8 @@ pub enum ProviderUpdate {
         #[serde(default)]
         cleanup_model: String,
     },
-    Codex {
-        path: String,
-    },
+    #[serde(rename = "chatgpt")]
+    ChatGpt,
 }
 
 pub struct Dashboard {
@@ -262,19 +259,14 @@ impl Dashboard {
         self.window.set_focus();
     }
 
-    pub fn open_codex_install_guide(&self) -> Result<(), &'static str> {
-        self.open_link(crate::codex::INSTALL_GUIDE)
-            .map_err(|_| "Couldn't open the Codex install guide in your browser.")
-    }
-
     #[cfg(windows)]
-    pub fn open_link(&self, url: &'static str) -> Result<(), &'static str> {
+    pub fn open_link(&self, url: &str) -> Result<(), &'static str> {
         self.open_item(&wide(url))
             .map_err(|_| "Couldn't open the link in your browser.")
     }
 
     #[cfg(not(windows))]
-    pub fn open_link(&self, url: &'static str) -> Result<(), &'static str> {
+    pub fn open_link(&self, url: &str) -> Result<(), &'static str> {
         open_url(url).map_err(|_| "Couldn't open the link in your browser.")
     }
 

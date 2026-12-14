@@ -222,8 +222,10 @@ impl AdvancedOptions {
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
     Custom,
+    // Earlier releases reached ChatGPT through Codex and saved this name.
     #[default]
-    Codex,
+    #[serde(rename = "chatgpt", alias = "codex")]
+    ChatGpt,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -314,7 +316,6 @@ pub struct Settings {
     pub start_hidden: bool,
     pub provider: Provider,
     pub custom_endpoint: Option<CustomEndpoint>,
-    pub codex_path: Option<String>,
     pub dictation: DictationOptions,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
     pub cleanup_shortcut: String,
@@ -344,7 +345,6 @@ impl Default for Settings {
             start_hidden: false,
             provider: Provider::default(),
             custom_endpoint: None,
-            codex_path: None,
             dictation: DictationOptions::default(),
             cleanup_endpoint: None,
             cleanup_shortcut: String::new(),
@@ -403,7 +403,7 @@ impl StoredSettings {
             .unwrap_or(if settings.custom_endpoint.is_some() {
                 Provider::Custom
             } else {
-                Provider::Codex
+                Provider::ChatGpt
             });
         Ok(settings)
     }
@@ -811,6 +811,19 @@ fn remove_key(endpoint: &str) -> Result<(), &'static str> {
     }
 }
 
+/// Reads a secret Hanasu saved for itself, such as the ChatGPT sign-in.
+pub fn read_secret(name: &str) -> Result<Option<Zeroizing<String>>, &'static str> {
+    read_key(name)
+}
+
+pub fn save_secret(name: &str, secret: &str) -> Result<(), &'static str> {
+    save_key(name, secret)
+}
+
+pub fn remove_secret(name: &str) -> Result<(), &'static str> {
+    remove_key(name)
+}
+
 fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= MAX_KEY && key.bytes().all(|byte| byte.is_ascii_graphic())
 }
@@ -825,7 +838,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn first_run_uses_codex_without_changing_a_saved_provider() {
+    fn first_run_uses_chatgpt_without_changing_a_saved_provider() {
         let load = |json, legacy_key| {
             serde_json::from_str::<StoredSettings>(json)
                 .unwrap()
@@ -833,7 +846,7 @@ mod tests {
                 .unwrap()
         };
         let fresh = load("{}", false);
-        assert!(fresh.provider == Provider::Codex);
+        assert!(fresh.provider == Provider::ChatGpt);
         assert!(fresh.custom_endpoint.is_none());
         let legacy = load(r#"{"shortcut":"Ctrl+Alt+F10","save_history":false}"#, true);
         assert!(legacy.provider == Provider::Custom);
@@ -844,7 +857,7 @@ mod tests {
             r#"{"provider":"codex","custom_endpoint":{"url":"http://localhost:8000/audio/transcriptions","model":"whisper-1","cleanup_model":null}}"#,
             false,
         );
-        assert!(codex.provider == Provider::Codex);
+        assert!(codex.provider == Provider::ChatGpt);
         assert_eq!(codex.custom_endpoint.unwrap().model, "whisper-1");
         assert!(load(r#"{"provider":"custom"}"#, false).provider == Provider::Custom);
     }

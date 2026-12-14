@@ -1380,6 +1380,7 @@ dependencies = [
  "cpal",
  "dirs",
  "embed-resource",
+ "getrandom 0.4.3",
  "global-hotkey",
  "gtk",
  "hound",

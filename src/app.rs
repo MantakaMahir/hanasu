@@ -1,5 +1,5 @@
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
-use crate::codex;
+use crate::chatgpt;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
 use crate::delivery::{Delivery, PendingDelivery};
 use crate::library::{self, Library, Snippet, Style};
@@ -133,12 +133,9 @@ enum Event {
     OpenDashboard,
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
-    CodexChecked(Result<Option<String>, codex::SetupError>),
-    #[cfg(windows)]
-    CodexDownloadProgress(u8),
-    #[cfg(windows)]
-    CodexInstalled(Result<(), &'static str>),
-    CodexLogout(Result<(), codex::SetupError>),
+    ChatGptChecked(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptSignedIn(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptLogout(Result<(), chatgpt::SetupError>),
     UpdateChecked(Result<Option<Update>, &'static str>, bool),
     UpdateDownloaded(Result<Download, &'static str>),
     #[cfg(target_os = "linux")]
@@ -176,7 +173,7 @@ enum Stop {
     Discard,
 }
 
-fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>, data_dir: PathBuf) {
+fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
     let mut client = TranscriptionClient::new();
     while let Ok(Job {
         source,
@@ -223,15 +220,9 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>, data_dir: Pa
             let Clip { wav, audio_ms } = clip;
             let saved_audio = keep_audio.then(|| wav.clone());
             let text = if languages.is_empty() {
-                client.transcribe(&source, &data_dir, wav, &dictionary)?
+                client.transcribe(&source, wav, &dictionary)?
             } else {
-                client.transcribe_with_languages(
-                    &source,
-                    &data_dir,
-                    wav,
-                    &dictionary,
-                    &languages,
-                )?
+                client.transcribe_with_languages(&source, wav, &dictionary, &languages)?
             };
             Ok(text.map(|text| {
                 let expanded = library::apply_snippets(text, &snippets);
@@ -300,46 +291,21 @@ enum JobDestination {
 
 #[derive(serde::Serialize)]
 #[serde(tag = "status", content = "message", rename_all = "snake_case")]
-enum CodexConnection {
+enum ChatGptConnection {
     Unchecked,
     Checking,
-    Missing,
     SignInRequired,
-    Installing,
-    InstallFailed(&'static str),
     SigningIn,
     SigningOut,
     SignedIn,
     Failed(&'static str),
 }
 
-impl From<codex::SetupError> for CodexConnection {
-    fn from(error: codex::SetupError) -> Self {
+impl From<chatgpt::SetupError> for ChatGptConnection {
+    fn from(error: chatgpt::SetupError) -> Self {
         match error {
-            codex::SetupError::NotInstalled => Self::Missing,
-            codex::SetupError::SignInRequired => Self::SignInRequired,
-            codex::SetupError::Other(message) => Self::Failed(message),
-        }
-    }
-}
-
-enum CodexAction {
-    Install,
-    SignIn,
-}
-
-struct CodexSetupProcess {
-    action: CodexAction,
-    child: std::process::Child,
-    expires: Instant,
-}
-
-impl Drop for CodexSetupProcess {
-    fn drop(&mut self) {
-        if matches!(self.action, CodexAction::SignIn)
-            && !matches!(self.child.try_wait(), Ok(Some(_)))
-        {
-            codex::stop(&mut self.child);
+            chatgpt::SetupError::SignInRequired => Self::SignInRequired,
+            chatgpt::SetupError::Other(message) => Self::Failed(message),
         }
     }
 }
@@ -357,12 +323,9 @@ struct App {
     playback: Option<(Option<u64>, Playback)>,
     playback_event_at: Option<Instant>,
     output_mute: Option<OutputMute>,
-    codex_connection: CodexConnection,
-    codex_account: Option<String>,
-    codex_setup: Option<CodexSetupProcess>,
-    codex_download: Option<u8>,
-    sign_in_after_install: bool,
-    can_install_codex: bool,
+    chatgpt_connection: ChatGptConnection,
+    chatgpt_account: Option<String>,
+    chatgpt_sign_in: Option<chatgpt::SignIn>,
     waker: Waker,
     level: Arc<AtomicU32>,
     registered: [Option<HotKey>; 2],
@@ -408,12 +371,11 @@ impl App {
 
         let level = Arc::new(AtomicU32::new(0));
         let worker_level = Arc::clone(&level);
-        let worker_data = data_dir.clone();
         let worker_events = waker.clone();
         let (commands, command_receiver) = mpsc::channel();
         std::thread::Builder::new()
             .name("dictation".into())
-            .spawn(move || worker(command_receiver, worker_events, worker_level, worker_data))
+            .spawn(move || worker(command_receiver, worker_events, worker_level))
             .map_err(|_| "Couldn't start the dictation worker.")?;
 
         let update_from = settings_error
@@ -443,12 +405,9 @@ impl App {
             playback: None,
             playback_event_at: None,
             output_mute: None,
-            codex_connection: CodexConnection::Unchecked,
-            codex_account: None,
-            codex_setup: None,
-            codex_download: None,
-            sign_in_after_install: false,
-            can_install_codex: codex::can_install(),
+            chatgpt_connection: ChatGptConnection::Unchecked,
+            chatgpt_account: None,
+            chatgpt_sign_in: None,
             waker,
             level,
             registered: [registered, cleanup_hotkey],
@@ -474,10 +433,12 @@ impl App {
         };
         app.apply_tray_setting()?;
         app.prune_saved_history();
-        if app.settings.provider == Provider::Codex
-            && let Err(error) = app.check_codex()
+        // Earlier releases kept a Codex helper here. Signing in no longer needs it.
+        let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));
+        if app.settings.provider == Provider::ChatGpt
+            && let Err(error) = app.check_chatgpt()
         {
-            app.codex_connection = CodexConnection::Failed(error);
+            app.chatgpt_connection = ChatGptConnection::Failed(error);
         }
         app.refresh_ready_status();
         if !app.settings.start_hidden
@@ -597,12 +558,8 @@ impl App {
                     "has_cleanup_key": self.settings.cleanup_endpoint.as_ref().and_then(|endpoint| endpoint.url().ok()).is_some_and(|url| !matches!(self.settings.endpoint_key(url.as_str()), Ok(None))),
                     "has_key": matches!(custom_key, Ok(Some(Some(_)))),
                     "custom_key_error": custom_key.err(),
-                    "codex": self.codex_connection,
-                    "codex_account": self.codex_account,
-                    "can_install_codex": self.can_install_codex,
-                    "install_description": codex::INSTALL_DESCRIPTION,
-                    "codex_download": self.codex_download,
-                    "sign_in_description": codex::SIGN_IN_DESCRIPTION,
+                    "chatgpt": self.chatgpt_connection,
+                    "chatgpt_account": self.chatgpt_account,
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else { "Linux" },
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
@@ -619,8 +576,8 @@ impl App {
                         "checking": self.update_checking,
                         "installing": self.update_installing,
                         "message": self.update_message,
-                        "can_install": self.codex_setup.is_none()
-                            && !matches!(self.codex_connection, CodexConnection::SigningOut),
+                        "can_install": self.chatgpt_sign_in.is_none()
+                            && !matches!(self.chatgpt_connection, ChatGptConnection::SigningOut),
                     },
                     "release_notes": release_notes(),
                     "improve_prompt": library::IMPROVE_TRANSCRIPTIONS,
@@ -705,207 +662,89 @@ impl App {
         Ok(())
     }
 
-    fn check_codex(&mut self) -> Result<(), &'static str> {
-        if self.settings.provider != Provider::Codex {
-            return Err("Save Codex as your transcription provider first.");
+    fn check_chatgpt(&mut self) -> Result<(), &'static str> {
+        if self.settings.provider != Provider::ChatGpt {
+            return Err("Save ChatGPT as your transcription provider first.");
         }
-        if self.codex_setup.is_some()
-            || self.codex_download.is_some()
+        if self.chatgpt_sign_in.is_some()
             || matches!(
-                self.codex_connection,
-                CodexConnection::Checking | CodexConnection::SigningOut
+                self.chatgpt_connection,
+                ChatGptConnection::Checking | ChatGptConnection::SigningOut
             )
         {
             return Ok(());
         }
         if !matches!(self.phase, Phase::Idle) {
-            return Err("Wait for the current dictation before checking your Codex sign-in.");
+            return Err("Wait for the current dictation before checking your ChatGPT sign-in.");
         }
-        let path = self.settings.codex_path.clone();
-        let data_dir = self.data_dir.clone();
         let waker = self.waker.clone();
         std::thread::Builder::new()
-            .name("codex-sign-in".into())
-            .spawn(move || {
-                waker.post(Event::CodexChecked(codex::check_login(
-                    &data_dir,
-                    path.as_deref(),
-                )))
-            })
-            .map_err(|_| "Couldn't start the Codex sign-in check. Try again.")?;
-        self.set_codex_connection(CodexConnection::Checking);
+            .name("chatgpt-check".into())
+            .spawn(move || waker.post(Event::ChatGptChecked(chatgpt::check_login())))
+            .map_err(|_| "Couldn't start the ChatGPT sign-in check. Try again.")?;
+        self.set_chatgpt_connection(ChatGptConnection::Checking);
         Ok(())
     }
 
-    fn logout_codex(&mut self) -> Result<(), &'static str> {
+    fn logout_chatgpt(&mut self) -> Result<(), &'static str> {
         if self.update_installing {
             return Err("Wait for the Hanasu update to finish before signing out.");
         }
-        if self.settings.provider != Provider::Codex {
-            return Err("Choose Codex in Setup before signing out.");
+        if self.settings.provider != Provider::ChatGpt {
+            return Err("Choose ChatGPT in Setup before signing out.");
         }
         if !matches!(self.phase, Phase::Idle) {
-            return Err("Wait for the current dictation before signing out of Codex.");
+            return Err("Wait for the current dictation before signing out of ChatGPT.");
         }
-        if !matches!(self.codex_connection, CodexConnection::SignedIn) {
-            return Err("Sign in to Codex before signing out.");
+        if !matches!(self.chatgpt_connection, ChatGptConnection::SignedIn) {
+            return Err("Sign in with ChatGPT before signing out.");
         }
-        let path = self.settings.codex_path.clone();
-        let data_dir = self.data_dir.clone();
         let waker = self.waker.clone();
         std::thread::Builder::new()
-            .name("codex-sign-out".into())
-            .spawn(move || {
-                waker.post(Event::CodexLogout(codex::logout(
-                    &data_dir,
-                    path.as_deref(),
-                )))
-            })
-            .map_err(|_| "Couldn't start the Codex sign-out. Try again.")?;
-        self.set_codex_connection(CodexConnection::SigningOut);
+            .name("chatgpt-sign-out".into())
+            .spawn(move || waker.post(Event::ChatGptLogout(chatgpt::logout())))
+            .map_err(|_| "Couldn't start the ChatGPT sign-out. Try again.")?;
+        self.set_chatgpt_connection(ChatGptConnection::SigningOut);
         Ok(())
     }
 
-    fn begin_codex_setup(&mut self, action: CodexAction) -> Result<(), &'static str> {
+    fn sign_in_chatgpt(&mut self) -> Result<(), &'static str> {
         if self.update_installing {
-            return Err("Wait for the Hanasu update to finish before starting Codex setup.");
+            return Err("Wait for the Hanasu update to finish before signing in.");
         }
-        if self.settings.provider != Provider::Codex {
-            return Err("Choose Codex in Setup first.");
+        if self.settings.provider != Provider::ChatGpt {
+            return Err("Choose ChatGPT in Setup first.");
         }
-        if !matches!(self.phase, Phase::Idle)
-            || self.codex_setup.is_some()
-            || self.codex_download.is_some()
-            || matches!(
-                self.codex_connection,
-                CodexConnection::Checking | CodexConnection::SigningOut
-            )
-        {
-            return Err("Wait for Hanasu to finish before starting Codex setup.");
+        if !matches!(self.phase, Phase::Idle) || self.chatgpt_sign_in.is_some() {
+            return Err("Wait for Hanasu to finish before signing in.");
         }
-        let (child, state) = match action {
-            CodexAction::Install => {
-                if !matches!(
-                    self.codex_connection,
-                    CodexConnection::Missing | CodexConnection::InstallFailed(_)
-                ) {
-                    return Err("Check for Codex before installing it.");
-                }
-                #[cfg(windows)]
-                {
-                    let data_dir = self.data_dir.clone();
-                    let waker = self.waker.clone();
-                    if std::thread::Builder::new()
-                        .name("codex-download".into())
-                        .spawn(move || {
-                            let result = codex::install(&data_dir, |percent| {
-                                waker.post(Event::CodexDownloadProgress(percent));
-                            });
-                            waker.post(Event::CodexInstalled(result));
-                        })
-                        .is_err()
-                    {
-                        self.set_codex_connection(CodexConnection::InstallFailed(
-                            "Couldn't start the download. Try again.",
-                        ));
-                        return Ok(());
-                    }
-                    self.codex_download = Some(0);
-                    self.sign_in_after_install = true;
-                    self.set_codex_connection(CodexConnection::Installing);
-                    return Ok(());
-                }
-                #[cfg(not(windows))]
-                match codex::install(&self.data_dir) {
-                    Ok(child) => (child, CodexConnection::Installing),
-                    Err(error) => {
-                        self.can_install_codex = codex::can_install();
-                        self.set_codex_connection(CodexConnection::InstallFailed(error));
-                        return Ok(());
-                    }
-                }
-            }
-            CodexAction::SignIn => {
-                if !matches!(self.codex_connection, CodexConnection::SignInRequired) {
-                    return Err("Check your Codex sign-in before starting it again.");
-                }
-                match codex::sign_in(&self.data_dir, self.settings.codex_path.as_deref()) {
-                    Ok(child) => (child, CodexConnection::SigningIn),
-                    Err(error) => {
-                        self.set_codex_connection(error.into());
-                        return Err(error.message());
-                    }
-                }
-            }
-        };
-        self.codex_setup = Some(CodexSetupProcess {
-            action,
-            child,
-            expires: Instant::now() + Duration::from_secs(600),
-        });
-        self.sign_in_after_install = matches!(state, CodexConnection::Installing);
-        self.set_codex_connection(state);
+        if !matches!(self.chatgpt_connection, ChatGptConnection::SignInRequired) {
+            return Err("Check your ChatGPT sign-in before starting it again.");
+        }
+        let waker = self.waker.clone();
+        let sign_in = chatgpt::sign_in(move |result| waker.post(Event::ChatGptSignedIn(result)))?;
+        // Dropping the sign-in on failure stops listening for the browser.
+        self.dashboard.open_link(&sign_in.url)?;
+        self.chatgpt_sign_in = Some(sign_in);
+        self.set_chatgpt_connection(ChatGptConnection::SigningIn);
         Ok(())
     }
 
-    fn set_codex_connection(&mut self, state: CodexConnection) {
-        if !matches!(state, CodexConnection::SignedIn) {
-            self.codex_account = None;
+    fn cancel_chatgpt_sign_in(&mut self) {
+        if self.chatgpt_sign_in.take().is_some() {
+            self.set_chatgpt_connection(ChatGptConnection::SignInRequired);
         }
-        self.codex_connection = state;
+    }
+
+    fn set_chatgpt_connection(&mut self, state: ChatGptConnection) {
+        if !matches!(state, ChatGptConnection::SignedIn) {
+            self.chatgpt_account = None;
+        }
+        self.chatgpt_connection = state;
         if matches!(self.phase, Phase::Idle) {
             self.refresh_ready_status();
         }
         self.refresh_dashboard();
-    }
-
-    fn advance_codex_setup(&mut self, now: Instant) {
-        let Some(setup) = self.codex_setup.as_mut() else {
-            return;
-        };
-        let succeeded = match setup.child.try_wait() {
-            Ok(Some(status)) => status.success(),
-            Ok(None) if matches!(setup.action, CodexAction::Install) || now < setup.expires => {
-                return;
-            }
-            _ => false,
-        };
-        if matches!(setup.action, CodexAction::Install) && !succeeded {
-            self.sign_in_after_install = false;
-            drop(self.codex_setup.take());
-            if self.settings.provider == Provider::Codex {
-                self.set_codex_connection(CodexConnection::InstallFailed(
-                    "Couldn't install the helper. Try again or see Troubleshoot setup.",
-                ));
-            }
-            return;
-        } else if matches!(setup.action, CodexAction::SignIn) && !succeeded {
-            self.notice(
-                "Sign-in didn't finish. Return to Hanasu to try again.",
-                true,
-            );
-        }
-        self.finish_codex_setup();
-    }
-
-    fn cancel_codex_setup(&mut self) {
-        if self
-            .codex_setup
-            .as_ref()
-            .is_some_and(|setup| matches!(setup.action, CodexAction::SignIn))
-        {
-            self.finish_codex_setup();
-        }
-    }
-
-    fn finish_codex_setup(&mut self) {
-        drop(self.codex_setup.take());
-        if self.settings.provider == Provider::Codex
-            && let Err(error) = self.check_codex()
-        {
-            self.sign_in_after_install = false;
-            self.set_codex_connection(CodexConnection::Failed(error));
-        }
     }
 
     fn save_provider(&mut self, update: ProviderUpdate, key: &str) -> Result<(), &'static str> {
@@ -913,10 +752,10 @@ impl App {
             return Err("Wait for the current dictation before changing providers.");
         }
         if matches!(
-            self.codex_connection,
-            CodexConnection::Checking | CodexConnection::SigningOut
+            self.chatgpt_connection,
+            ChatGptConnection::Checking | ChatGptConnection::SigningOut
         ) {
-            return Err("Wait for the Codex account action to finish.");
+            return Err("Wait for the ChatGPT account action to finish.");
         }
         let mut settings = self.settings.clone();
         match update {
@@ -939,12 +778,7 @@ impl App {
                 settings.custom_endpoint = Some(endpoint);
                 settings.provider = Provider::Custom;
             }
-            ProviderUpdate::Codex { path } => {
-                settings.codex_path = (!path.trim().is_empty())
-                    .then(|| codex::explicit_executable(&path))
-                    .transpose()?;
-                settings.provider = Provider::Codex;
-            }
+            ProviderUpdate::ChatGpt => settings.provider = Provider::ChatGpt,
         }
         match settings.custom_endpoint.clone() {
             Some(endpoint) if settings.provider == Provider::Custom && !key.trim().is_empty() => {
@@ -953,19 +787,12 @@ impl App {
             _ => settings.save()?,
         }
         self.settings = settings;
-        if self.settings.provider != Provider::Codex {
-            self.sign_in_after_install = false;
-        }
-        if matches!(self.codex_connection, CodexConnection::SigningIn) {
-            drop(self.codex_setup.take());
-        }
-        self.codex_connection = CodexConnection::Unchecked;
-        self.codex_account = None;
-        if self.settings.provider == Provider::Codex {
-            if self.codex_setup.is_some() || self.codex_download.is_some() {
-                self.set_codex_connection(CodexConnection::Installing);
-            } else if let Err(error) = self.check_codex() {
-                self.set_codex_connection(CodexConnection::Failed(error));
+        drop(self.chatgpt_sign_in.take());
+        self.chatgpt_connection = ChatGptConnection::Unchecked;
+        self.chatgpt_account = None;
+        if self.settings.provider == Provider::ChatGpt {
+            if let Err(error) = self.check_chatgpt() {
+                self.set_chatgpt_connection(ChatGptConnection::Failed(error));
             }
         } else {
             self.refresh_ready_status();
@@ -1100,8 +927,8 @@ impl App {
 
     fn can_install_update(&self) -> bool {
         matches!(self.phase, Phase::Idle)
-            && self.codex_setup.is_none()
-            && !matches!(self.codex_connection, CodexConnection::SigningOut)
+            && self.chatgpt_sign_in.is_none()
+            && !matches!(self.chatgpt_connection, ChatGptConnection::SigningOut)
     }
 
     fn install_update(&mut self) -> Result<(), &'static str> {
@@ -1109,7 +936,7 @@ impl App {
             return Ok(());
         }
         if !self.can_install_update() {
-            return Err("Wait for dictation or Codex setup to finish before updating.");
+            return Err("Wait for dictation or ChatGPT sign-in to finish before updating.");
         }
         let update = self
             .available_update
@@ -1164,10 +991,10 @@ impl App {
                 if first_ready && self.settings.check_updates_automatically {
                     self.check_update(false)?;
                 }
-                if self.settings.provider == Provider::Codex
-                    && matches!(self.codex_connection, CodexConnection::Unchecked)
+                if self.settings.provider == Provider::ChatGpt
+                    && matches!(self.chatgpt_connection, ChatGptConnection::Unchecked)
                 {
-                    self.check_codex()?;
+                    self.check_chatgpt()?;
                 }
             }
             Command::RefreshMicrophones => self.refresh_microphones(),
@@ -1176,12 +1003,10 @@ impl App {
                 self.dashboard
                     .event("provider_saved", serde_json::json!({"error": result.err()}));
             }
-            Command::CheckCodex => self.check_codex()?,
-            Command::InstallCodex => self.begin_codex_setup(CodexAction::Install)?,
-            Command::OpenCodexInstallGuide => self.dashboard.open_codex_install_guide()?,
-            Command::SignInCodex => self.begin_codex_setup(CodexAction::SignIn)?,
-            Command::LogoutCodex => self.logout_codex()?,
-            Command::CancelCodexSetup => self.cancel_codex_setup(),
+            Command::CheckChatgpt => self.check_chatgpt()?,
+            Command::SignInChatgpt => self.sign_in_chatgpt()?,
+            Command::LogoutChatgpt => self.logout_chatgpt()?,
+            Command::CancelChatgptSignIn => self.cancel_chatgpt_sign_in(),
             Command::SaveSettings {
                 shortcut,
                 auto_paste,
@@ -1797,17 +1622,14 @@ impl App {
 
     fn provider_issue(&self) -> Option<&'static str> {
         match self.settings.provider {
-            Provider::Codex => match self.codex_connection {
-                CodexConnection::Unchecked => Some("Check Codex sign-in in Setup."),
-                CodexConnection::Checking => Some("Checking Codex sign-in…"),
-                CodexConnection::Missing => Some(codex::NOT_INSTALLED),
-                CodexConnection::InstallFailed(error) => Some(error),
-                CodexConnection::SignInRequired => Some(codex::SIGN_IN),
-                CodexConnection::Installing => Some("Installing Codex…"),
-                CodexConnection::SigningIn => Some("Finish signing in to Codex in your browser."),
-                CodexConnection::SigningOut => Some("Signing out of Codex…"),
-                CodexConnection::Failed(error) => Some(error),
-                CodexConnection::SignedIn => None,
+            Provider::ChatGpt => match self.chatgpt_connection {
+                ChatGptConnection::Unchecked => Some("Check your ChatGPT sign-in in Setup."),
+                ChatGptConnection::Checking => Some("Checking ChatGPT sign-in…"),
+                ChatGptConnection::SignInRequired => Some(chatgpt::SIGN_IN),
+                ChatGptConnection::SigningIn => Some("Finish signing in to ChatGPT in your browser."),
+                ChatGptConnection::SigningOut => Some("Signing out of ChatGPT…"),
+                ChatGptConnection::Failed(error) => Some(error),
+                ChatGptConnection::SignedIn => None,
             },
             Provider::Custom => match &self.settings.custom_endpoint {
                 None => Some(settings::NEED_ENDPOINT),
@@ -1909,50 +1731,40 @@ impl App {
                 }
                 Err(error) => self.update_failed(error),
             },
-            #[cfg(windows)]
-            Event::CodexDownloadProgress(percent) => {
-                self.codex_download = Some(percent);
-                if self.settings.provider == Provider::Codex && self.dashboard_ready {
-                    self.dashboard.event("codex_download", percent);
-                }
+            Event::ChatGptChecked(result) => {
+                let connection = match result {
+                    Ok(account) => {
+                        self.chatgpt_account = account;
+                        ChatGptConnection::SignedIn
+                    }
+                    Err(error) => error.into(),
+                };
+                self.set_chatgpt_connection(connection);
             }
-            #[cfg(windows)]
-            Event::CodexInstalled(result) => {
-                self.codex_download = None;
-                if self.settings.provider == Provider::Codex {
+            Event::ChatGptSignedIn(result) => {
+                // A cancelled sign-in may still report after the browser finishes.
+                if self.chatgpt_sign_in.take().is_some() {
                     match result {
-                        Ok(()) => self.finish_codex_setup(),
+                        Ok(account) => {
+                            self.chatgpt_account = account;
+                            self.set_chatgpt_connection(ChatGptConnection::SignedIn);
+                            self.dashboard.show();
+                        }
                         Err(error) => {
-                            self.sign_in_after_install = false;
-                            self.set_codex_connection(CodexConnection::InstallFailed(error));
+                            self.set_chatgpt_connection(ChatGptConnection::SignInRequired);
+                            self.notice(error.message(), true);
                         }
                     }
                 }
             }
-            Event::CodexChecked(result) => {
-                let connection = match result {
-                    Ok(account) => {
-                        self.codex_account = account;
-                        CodexConnection::SignedIn
-                    }
-                    Err(error) => error.into(),
-                };
-                self.set_codex_connection(connection);
-                if std::mem::take(&mut self.sign_in_after_install)
-                    && matches!(self.codex_connection, CodexConnection::SignInRequired)
-                    && let Err(error) = self.begin_codex_setup(CodexAction::SignIn)
-                {
-                    self.notice(error, true);
-                }
-            }
-            Event::CodexLogout(result) => {
+            Event::ChatGptLogout(result) => {
                 match result {
-                    Ok(()) => self.notice("Signed out of Codex.", false),
+                    Ok(()) => self.notice("Signed out of ChatGPT.", false),
                     Err(error) => self.notice(error.message(), true),
                 }
-                self.codex_connection = CodexConnection::Unchecked;
-                if let Err(error) = self.check_codex() {
-                    self.set_codex_connection(CodexConnection::Failed(error));
+                self.chatgpt_connection = ChatGptConnection::Unchecked;
+                if let Err(error) = self.check_chatgpt() {
+                    self.set_chatgpt_connection(ChatGptConnection::Failed(error));
                 }
             }
             Event::Started => {
@@ -2023,15 +1835,8 @@ impl App {
                 );
             }
             Err(error) => {
-                if self.settings.provider == Provider::Codex {
-                    let state = match error {
-                        codex::SIGN_IN => Some(CodexConnection::SignInRequired),
-                        codex::NOT_INSTALLED => Some(CodexConnection::Missing),
-                        _ => None,
-                    };
-                    if let Some(state) = state {
-                        self.set_codex_connection(state);
-                    }
+                if self.settings.provider == Provider::ChatGpt && error == chatgpt::SIGN_IN {
+                    self.set_chatgpt_connection(ChatGptConnection::SignInRequired);
                 }
                 self.log(error);
                 self.complete(error);
@@ -2135,13 +1940,11 @@ impl App {
                 let key = self.settings.endpoint_key(&endpoint.url)?;
                 Source::Custom { endpoint, key }
             }
-            Provider::Codex => {
+            Provider::ChatGpt => {
                 if let Some(error) = self.provider_issue() {
                     return Err(error);
                 }
-                Source::Codex {
-                    path: self.settings.codex_path.clone(),
-                }
+                Source::ChatGpt
             }
         })
     }
@@ -2318,7 +2121,6 @@ impl App {
 
     fn tick(&mut self) {
         let now = Instant::now();
-        self.advance_codex_setup(now);
         self.advance_playback(now);
         if matches!(self.phase, Phase::Listening { .. }) {
             self.status.meter(self.level.load(Ordering::Relaxed));
@@ -2397,7 +2199,6 @@ impl App {
     fn needs_timer(&self) -> bool {
         !matches!(self.phase, Phase::Idle)
             || self.overlay_until.is_some()
-            || self.codex_setup.is_some()
             || self.playback.is_some()
     }
 }

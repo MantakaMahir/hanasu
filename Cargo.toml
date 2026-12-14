@@ -8,6 +8,7 @@ license = "MIT"
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 cpal = "0.18.2"
+getrandom = "0.4"
 global-hotkey = "0.10"
 hound = "3.5"
 httpdate = "1"
