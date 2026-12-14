@@ -1,0 +1,104 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Hanasu is a push-to-talk dictation app for Windows and Linux: one Rust binary (`hanasu-dictation`) that embeds an HTML/CSS/JS dashboard and shows it in the system WebView (WebView2 on Windows, WebKitGTK on Linux). It was previously called "Flow"; several on-disk and OS identifiers still use the old names on purpose (see "Legacy identifiers").
+
+## Commands
+
+```sh
+cargo build --locked --release          # target/release/hanasu-dictation[.exe]
+cargo test --locked                     # all tests
+cargo test --locked <name_substring>    # one test, e.g. cargo test --locked release_notes
+cargo test --locked settings::tests::   # one module's tests
+cargo clippy --locked --all-targets -- -D warnings   # CI fails on any warning
+```
+
+- Windows builds need an x64 Visual Studio Developer PowerShell (C++ Build Tools + Windows SDK); `build.rs` compiles `assets/settings.rc` and the app manifest.
+- Linux builds need the apt packages listed in the README (GTK 3, WebKitGTK 4.1, Ayatana AppIndicator, ALSA, PulseAudio, OpenSSL, D-Bus).
+- Packaging runs after a release build and writes to `target/packages/`:
+  - `./scripts/package-windows.ps1` builds the Inno Setup installer and the portable EXE.
+  - `bash scripts/package-linux.sh` builds the `.deb`.
+  - `./scripts/package-store.ps1 -IdentityName … -Publisher … -PublisherDisplayName …` builds the Microsoft Store MSIX.
+- CI (`.github/workflows/desktop.yml`) runs test, clippy, and packaging on Windows x64, Ubuntu x64, and Ubuntu ARM64. Code behind `#[cfg(target_os = "linux")]` is not compiled on a Windows machine, so a local build only checks one platform's half.
+
+There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
+
+## Architecture
+
+### One event loop, one worker thread
+
+`src/app.rs` holds `App`, the single state machine for the whole app. Everything reaches it as an `Event` (hotkey press/release, tray menu, dashboard command, background results) and is handled in `App::handle`. Recording state is the `Phase` enum (`Idle → Listening → Transcribing → Delivering`).
+
+Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. Codex checks, update checks, and device enumeration follow the same post-an-event pattern.
+
+Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
+
+### Platform split
+
+Platform code is selected with `#[path]` attributes, so both variants expose the same names:
+
+| Module | Windows | Linux |
+| --- | --- | --- |
+| `app::platform` (event loop, `Desktop`, `Waker`, single instance, autostart) | `src/app/windows.rs`, a raw Win32 message loop | `src/app/unix.rs`, a `tao` event loop |
+| `delivery` (clipboard and paste into the focused app) | `src/delivery.rs` | `src/unix/delivery.rs` + `delivery_linux.rs` (X11 via `x11rb`) |
+| `status` (floating pill) | `src/status.rs`, drawn with GDI | `src/unix/status.rs`, a WebView showing `ui/pill.html` |
+
+The top-level `src/delivery.rs` and `src/status.rs` are the Windows implementations, not shared code. Other modules (`settings.rs`, `codex.rs`, `audio.rs`, `updater.rs`, `dashboard.rs`) mix both platforms inline with `#[cfg]`. A change to shared behavior usually needs both sides edited.
+
+On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard.
+
+### Dashboard ↔ Rust
+
+`src/dashboard.rs` serves `ui/` from memory through a custom `hanasu://` protocol (`asset()` uses `include_bytes!`). A new file in `ui/` must be added to that match, and UI edits require a rebuild. The CSP is `script-src 'self'; style-src 'self'`, so inline scripts and inline styles do not run.
+
+- JS → Rust: `send(type, attrs)` in `ui/app.js` posts JSON that deserializes into the `Command` enum (`serde` tag `type`, snake_case). `App::dashboard_command` handles it. Messages over 16 KB are dropped.
+- Rust → JS: `Dashboard::event(kind, data)` calls `window.hanasuReceive({type, data})`.
+
+Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`.
+
+### Transcription providers
+
+`transcription.rs` has two `Source`s:
+
+- **Codex**: `codex.rs` finds or installs a pinned Codex CLI, starts its app server over stdio to obtain the ChatGPT credentials, and `transcription.rs` then calls an undocumented ChatGPT transcription endpoint. The token is never persisted by Hanasu. The pinned Codex version appears in several places in `codex.rs` and in the README.
+- **Custom**: any OpenAI-compatible `/audio/transcriptions` endpoint (multipart WAV in, JSON `text` out). URLs must be HTTPS, or HTTP only for loopback.
+
+Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
+
+### Storage
+
+- `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring.
+- `library.rs`: history, dictionary, snippets, and optional saved recordings under the data directory.
+
+### Updater
+
+`updater.rs` decides how the running copy was installed (`Package::current()`: Setup, Portable, or Deb) and returns `None` when self-update must stay off, such as for a Microsoft Store (MSIX) install. It reads `updates.json` from the project website and GitHub releases, and verifies SHA-256 before installing.
+
+## Legacy identifiers
+
+These keep existing installs working. Do not rename them:
+
+- Windows data directory `%LOCALAPPDATA%\DesktopDictation`, mutex `Local\DesktopDictation-e4d221c7`, window class `DesktopDictationHost`.
+- Linux data and config directories named `Flow` (`~/.local/share/Flow`, `~/.config/Flow/settings.json`).
+- Legacy credential names in `settings.rs`.
+
+## Releasing
+
+A version bump touches more than `Cargo.toml`:
+
+- `release_notes()` in `src/app.rs` needs an arm for the new version (shown as "What's new" after upgrade).
+- README download links and the one-paste install blocks hardcode the version tag.
+- `Cargo.lock` must be updated, since every command uses `--locked`.
+- Signed Windows builds come from the manually triggered workflow described in `docs/windows-signing.md`. Signing changes the bytes, so checksums and `updates.json` must be generated from the final signed files.
+- Regenerate `THIRD-PARTY-LICENSES.txt` (config in `scripts/licenses.toml` and `scripts/licenses.hbs`) when dependencies change.
+
+## Git remotes
+
+`origin` is the private development repo (`MantakaMahir/flow-windows`). `public` is the published repo (`MantakaMahir/hanasu`), which is what `Cargo.toml`, the updater, the README links, and the signing workflow point at.
+
+## Design
+
+`PRODUCT.md` and `DESIGN.md` define the product scope and the visual system (palette tokens in `ui/app.css`, EB Garamond for headings, Figtree for controls, both bundled). Read them before changing the dashboard. `docs/desktop-dashboard.md` records the layout intent for Home.
