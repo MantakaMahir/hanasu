@@ -46,7 +46,7 @@ h3 { letter-spacing: -.015em; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--s-3); }
 .btn { min-height: 40px; padding-inline: 16px; border-radius: var(--r-btn); font-size: .875rem; font-weight: 500; letter-spacing: 0; }
 .btn--primary { background: var(--p-action); color: var(--p-action-ink); }
-.btn--primary:hover { background: #6A75DC; }
+.btn--primary:hover { background: #5560C4; }
 .btn--secondary { background: var(--surface-2); color: var(--ink); border: 1px solid var(--hairline-strong); }
 .btn--secondary:hover { background: var(--surface-3); }
 .link { color: var(--accent-text); text-decoration: underline; text-decoration-color: rgb(143 153 255 / .4); text-underline-offset: .2em; }
@@ -120,7 +120,7 @@ main > :is(.workflow, .providers, .download, .landing-hero) > .wrap { height: au
 .download .site-footer { margin-top: var(--s-7); }
 .footer-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--s-4) var(--s-5); font-size: .875rem; }
 .footer-row > span { color: var(--muted); }
-.footer-row .link { color: var(--muted); text-decoration: none; }
+.footer-row .link { color: var(--muted); text-decoration: none; background: none; }
 .footer-row .link:hover { color: var(--ink); }
 
 /* Docs and guide pages */
