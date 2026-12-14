@@ -101,4 +101,4 @@ A version bump touches more than `Cargo.toml`:
 
 ## Design
 
-`PRODUCT.md` and `DESIGN.md` define the product scope and the visual system (palette tokens in `ui/app.css`, EB Garamond for headings, Figtree for controls, both bundled). Read them before changing the dashboard. `docs/desktop-dashboard.md` records the layout intent for Home.
+`PRODUCT.md` and `DESIGN.md` define the product scope and the visual system (palette tokens in `ui/app.css`, dark by default with a light theme, Inter bundled). Read them before changing the dashboard. `docs/desktop-dashboard.md` records the layout intent for Home.

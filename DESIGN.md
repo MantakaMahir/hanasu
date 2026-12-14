@@ -1,11 +1,36 @@
 # Hanasu desktop UI
 
-The dashboard uses the supplied cream, forest, ink, warm white, lavender, stone, ash, and orange tokens in `ui/app.css`. Forest owns the main action and the dictation banner. Lavender highlights the recording action and speed metric. Orange signals the microphone and time estimate. Ash is reserved for low-emphasis indicators; small secondary copy uses a darker tone for contrast.
+Hanasu follows a Linear-style system: a near-black canvas, a ladder of slightly lighter surfaces, 1px hairline borders, one lavender-blue accent, and Inter for every piece of text. Dark is the default theme. Light is available in About, and System follows the OS.
 
-EB Garamond is used for headings and the wordmark. Figtree is used for controls and body text, with a Windows fallback for Bangla and other uncovered scripts. Both primary fonts are bundled. The shell keeps a fixed navigation rail and a scrollable work area. Below 710 CSS pixels, the rail collapses to named icon buttons without removing destinations.
+## Tokens
 
-Home leads with the actual shortcut and a microphone trial, followed by three real history measures and recent text. Table-like lists and grouped forms share the same border, fill, and focus treatment. Confirmation dialogs protect deletion. The floating indicator is an ink-colored pill with a live input meter and status text. On Windows and Linux X11 it stays outside the keyboard focus chain. On Wayland, Home shows the recording status.
+All tokens live at the top of `ui/app.css`. The light theme redefines the same names.
 
-Home shows the next ChatGPT sign-in action until sign-in is verified, then pairs a checkmark with the dictation control. Setup shows the fields for the selected provider, with sign-in errors beside the controls. Settings groups dictation, language, and sound controls before an expandable Advanced section. About uses the same rows for version, appearance, release notes, and local folders. The default theme uses the Hanasu palette; a darker variant carries the same forest and lavender accents.
+| Token | Dark | Light | Use |
+| --- | --- | --- | --- |
+| `--canvas` | `#08090A` | `#F4F5F8` | Sidebar |
+| `--background` | `#0F1011` | `#FCFCFD` | Work area |
+| `--surface` | `#141516` | `#FFFFFF` | Panels, lists, dialogs |
+| `--surface-raised` | `#1C1D1F` | `#EEF0F3` | Current nav item, hover, icon tiles, keys |
+| `--border` / `--border-strong` | `#23252A` / `#34343A` | `#E3E4E8` / `#CFD1D7` | Hairlines; strong for inputs and outline buttons |
+| `--foreground` / `--secondary` | `#F7F8F8` / `#8A8F98` | `#1B1C1F` / `#60646C` | Text and secondary text |
+| `--accent` | `#5E6AD2` | `#5E6AD2` | Primary buttons, switches, brand mark |
+| `--accent-text` | `#8F99FF` | `#4E5AC4` | Links, focus rings, current nav icon, live waveform |
 
-The Hanasu waveform mark is drawn in SVG in the interface and in Rust in the tray. `assets/hanasu.ico` is an original rasterization of the same five-bar motif for the Windows executable, with 16, 32, 48, and 64 pixel variants.
+State colors appear only where they carry meaning: green for connected and ready, amber for missing setup, red for errors and deletion. There is no second decorative color, no gradient, and no drop shadow; depth comes from the surface ladder and hairlines.
+
+## Type and shape
+
+Inter (bundled, variable, `ui/fonts/inter.woff2`) carries headings, controls, and data. The base size is 14px. Page titles are 24px at weight 600 with -0.02em tracking; the dictation title is 28px. Numbers use tabular figures. Controls are 32px tall with 6px corners; panels use 12px corners.
+
+## Layout
+
+The shell keeps a fixed navigation rail and a scrollable work area. Below 710 CSS pixels the rail collapses to icon buttons without removing destinations.
+
+Home leads with the dictation panel: the shortcut as keycaps, the ChatGPT status, and the trial button. Its signature is the waveform mark on the right, which turns lavender-blue and the panel border lights up while recording. Below sit three usage numbers in one panel divided by hairlines, then recent dictations. Setup, Settings, and About use the same grouped rows. Motion is limited to 150 to 250 ms state transitions.
+
+## Outside the dashboard
+
+The floating indicator is a near-black pill with a hairline border, a status dot (lavender-blue while recording, green when done), and a lavender-blue input meter. The Windows version is drawn with GDI in `src/status.rs`; Linux uses `ui/pill.html`. The tray icon is the waveform on a lavender-blue disc, red while recording.
+
+The Hanasu waveform mark is drawn in SVG in the interface and in Rust in the tray. `assets/hanasu.svg`, `assets/hanasu.png`, and `assets/hanasu.ico` (16 to 256 pixels) are rasterizations of the same five-bar mark in white on `#5E6AD2`.
