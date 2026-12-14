@@ -32,7 +32,7 @@ There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
 
 `src/app.rs` holds `App`, the single state machine for the whole app. Everything reaches it as an `Event` (hotkey press/release, tray menu, dashboard command, background results) and is handled in `App::handle`. Recording state is the `Phase` enum (`Idle → Listening → Transcribing → Delivering`).
 
-Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. Codex checks, update checks, and device enumeration follow the same post-an-event pattern.
+Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. ChatGPT sign-in checks, update checks, and device enumeration follow the same post-an-event pattern.
 
 Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
 
@@ -46,7 +46,7 @@ Platform code is selected with `#[path]` attributes, so both variants expose the
 | `delivery` (clipboard and paste into the focused app) | `src/delivery.rs` | `src/unix/delivery.rs` + `delivery_linux.rs` (X11 via `x11rb`) |
 | `status` (floating pill) | `src/status.rs`, drawn with GDI | `src/unix/status.rs`, a WebView showing `ui/pill.html` |
 
-The top-level `src/delivery.rs` and `src/status.rs` are the Windows implementations, not shared code. Other modules (`settings.rs`, `codex.rs`, `audio.rs`, `updater.rs`, `dashboard.rs`) mix both platforms inline with `#[cfg]`. A change to shared behavior usually needs both sides edited.
+The top-level `src/delivery.rs` and `src/status.rs` are the Windows implementations, not shared code. Other modules (`settings.rs`, `audio.rs`, `updater.rs`, `dashboard.rs`) mix both platforms inline with `#[cfg]`. A change to shared behavior usually needs both sides edited.
 
 On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard.
 
@@ -63,14 +63,14 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 `transcription.rs` has two `Source`s:
 
-- **Codex**: `codex.rs` finds or installs a pinned Codex CLI, starts its app server over stdio to obtain the ChatGPT credentials, and `transcription.rs` then calls an undocumented ChatGPT transcription endpoint. The token is never persisted by Hanasu. The pinned Codex version appears in several places in `codex.rs` and in the README.
+- **ChatGPT**: `chatgpt.rs` runs the browser sign-in itself (the same OAuth PKCE flow and client ID as the Codex CLI, with a loopback listener on port 1455 or 1457), stores the single-use refresh token in the credential store, and keeps access tokens in memory. `transcription.rs` then calls an undocumented ChatGPT transcription endpoint. Every refresh returns a new refresh token that must be saved before use. No Codex install is involved. Saved settings and the dashboard use the provider name `chatgpt`; `codex` is still accepted when loading old settings.
 - **Custom**: any OpenAI-compatible `/audio/transcriptions` endpoint (multipart WAV in, JSON `text` out). URLs must be HTTPS, or HTTP only for loopback.
 
 Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
 
 ### Storage
 
-- `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring.
+- `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring. The ChatGPT sign-in uses the same store through `read_secret`/`save_secret`.
 - `library.rs`: history, dictionary, snippets, and optional saved recordings under the data directory.
 
 ### Updater
