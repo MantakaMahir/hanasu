@@ -429,7 +429,78 @@ function renderSettings() {
   syncSettingsControls();
 }
 
+function formatSize(bytes) {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+}
+
+function selectedLocalModel() {
+  return state.local_models.find((model) => model.id === state.settings.local_model);
+}
+
+function modelRow(model, chosen) {
+  const row = el("div", "row model-row");
+  const label = el("label", "model-choice");
+  const radio = el("input");
+  radio.type = "radio";
+  radio.name = "local-model";
+  radio.value = model.id;
+  radio.checked = model.id === chosen;
+  radio.disabled = !model.installed || providerPending;
+  const text = el("span", "row-text");
+  const title = el("span", "model-title");
+  title.append(el("strong", "", model.name));
+  if (model.recommended) title.append(el("span", "tag model-tag", "Recommended"));
+  if (model.installed) title.append(el("span", "tag", "Downloaded"));
+  const languages = model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
+  text.append(title, el("span", "helper model-meta", `${formatSize(model.size)} · ${languages} · ${model.parameters} parameters · ${model.license}`));
+  if (model.description) text.append(el("span", "helper model-description", model.description));
+  label.append(radio, text);
+  const actions = el("div", "row-actions");
+  const download = state.model_download;
+  if (download?.id === model.id) {
+    const progress = el("span", "helper model-progress", `${Math.floor(download.received * 100 / model.size)}%`);
+    progress.id = `model-progress-${model.id}`;
+    const cancel = el("button", "button quiet", "Cancel");
+    cancel.type = "button";
+    cancel.dataset.action = "cancel_model_download";
+    actions.append(progress, cancel);
+  } else if (model.installed) {
+    actions.append(iconButton("trash", `Delete ${model.name}`, "delete_model", { model: model.id }));
+  } else {
+    const button = el("button", "button outline", "Download");
+    button.type = "button";
+    button.dataset.action = "download_model";
+    button.dataset.model = model.id;
+    button.disabled = Boolean(download);
+    actions.append(button);
+  }
+  row.append(label, actions);
+  return row;
+}
+
+function languageName(code) {
+  return state.languages.find(([value]) => value === code)?.[1] || code.toUpperCase();
+}
+
+function renderLocalModels() {
+  const checked = document.querySelector('input[name="local-model"]:checked')?.value;
+  const chosen = providerDirty ? checked : state.settings.local_model;
+  const recommended = state.local_models.filter((model) => model.recommended || model.installed);
+  recommended.sort((a, b) => Number(b.installed) - Number(a.installed));
+  const others = state.local_models.filter((model) => !model.recommended && !model.installed);
+  $("local-models").replaceChildren(...recommended.map((model) => modelRow(model, chosen)));
+  $("local-models-more").replaceChildren(...others.map((model) => modelRow(model, chosen)));
+  $("local-more-label").textContent = `${others.length} more models`;
+  $("local-more").hidden = others.length === 0;
+}
+
 function providerStatus() {
+  if (state.settings.provider === "local") {
+    const model = selectedLocalModel();
+    if (!model) return { label: "Choose a model" };
+    if (!model.installed) return { label: "Download the model" };
+    return { label: "Ready to dictate", ready: true };
+  }
   if (state.settings.provider === "chatgpt") {
     return { ...chatgptSetup[state.chatgpt.status], error: state.chatgpt.message };
   }
@@ -524,15 +595,18 @@ function renderProvider() {
     $("transcription-model").value = endpoint?.model || "gpt-4o-transcribe";
   }
   const chatgpt = $("provider").value === "chatgpt";
+  const local = $("provider").value === "local";
   const checking = ["checking", "signing_out"].includes(state.chatgpt.status);
   const chatgptBusy = checking || state.chatgpt.status === "signing_in";
   const busy = phase !== "idle";
   const sameEndpoint = settings.provider === "custom" && $("endpoint-url").value.trim() === endpoint?.url;
   $("provider").disabled = providerPending || checking;
-  $("custom-fields").hidden = chatgpt;
+  $("custom-fields").hidden = chatgpt || local;
   $("chatgpt-fields").hidden = !chatgpt;
+  $("local-fields").hidden = !local;
+  if (local) renderLocalModels();
   for (const id of ["endpoint-url", "transcription-model", "endpoint-key"]) {
-    $(id).disabled = chatgpt || providerPending;
+    $(id).disabled = chatgpt || local || providerPending;
   }
   $("save-provider").disabled = providerPending || checking || busy;
   $("remove-key").hidden = !sameEndpoint || (!state.has_key && !state.custom_key_error);
@@ -557,14 +631,14 @@ function renderProvider() {
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
 
   const status = providerStatus();
-  $("connection-provider").textContent = settings.provider === "chatgpt" ? "ChatGPT" : "Custom endpoint";
+  $("connection-provider").textContent = { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
   $("connection-status").textContent = status.label;
   document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Unsaved changes" : status.label;
   if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
   if (tag.getAttribute("aria-label") !== label) tag.setAttribute("aria-label", label);
-  $("provider-check").hidden = !chatgpt || !status.ready || providerDirty || providerPending;
+  $("provider-check").hidden = !(chatgpt || local) || !status.ready || providerDirty || providerPending;
   tag.dataset.ready = String(!providerDirty && Boolean(status.ready));
 }
 
@@ -721,6 +795,13 @@ function handleAction(button) {
       else send("toggle_recording");
       break;
     case "read_entry": send("read_entry", { id: Number(id) }); break;
+    case "download_model": send("download_model", { id: button.dataset.model }); break;
+    case "cancel_model_download": send("cancel_model_download"); break;
+    case "delete_model": {
+      const model = state.local_models.find((item) => item.id === button.dataset.model);
+      if (model) askConfirmation(`Delete ${model.name}?`, `This frees ${formatSize(model.size)}. Other apps that use the same Hugging Face model cache, such as Handy, lose their copy too.`, "Delete model", () => send("delete_model", { id: model.id }));
+      break;
+    }
     case "copy": send("copy", { id: Number(id) }); break;
     case "history_favorites":
       button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
@@ -959,9 +1040,17 @@ $("provider-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!state || $("save-provider").disabled) return;
   const provider = $("provider").value;
-  const update = provider === "chatgpt"
+  let update = provider === "chatgpt"
     ? { provider }
     : { provider, url: $("endpoint-url").value, model: $("transcription-model").value };
+  if (provider === "local") {
+    const model = document.querySelector('input[name="local-model"]:checked')?.value;
+    if (!model) {
+      showProviderMessage("Download a model, then select it.", true);
+      return;
+    }
+    update = { provider, model };
+  }
   providerPending = true;
   showProviderMessage();
   send("save_provider", { update, key: provider === "custom" ? $("endpoint-key").value : "" });
@@ -1023,6 +1112,13 @@ window.hanasuReceive = ({ type, data }) => {
       $("first-dictation-hint").hidden = true;
       break;
     case "phase": updatePhase(data); break;
+    case "model_progress": {
+      const model = state?.local_models.find((item) => item.id === data.id);
+      if (state?.model_download) state.model_download.received = data.received;
+      const progress = $(`model-progress-${data.id}`);
+      if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;
+      break;
+    }
     case "entry": showEntry(data); break;
     case "history_results":
       if (data.query === $("history-search").value) renderHistory(data.rows, data.query);
