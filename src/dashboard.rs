@@ -56,6 +56,13 @@ pub enum Command {
     SignInChatgpt,
     LogoutChatgpt,
     CancelChatgptSignIn,
+    DownloadModel {
+        id: String,
+    },
+    CancelModelDownload,
+    DeleteModel {
+        id: String,
+    },
     SaveSettings {
         shortcut: String,
         auto_paste: bool,
@@ -171,6 +178,9 @@ pub enum ProviderUpdate {
     },
     #[serde(rename = "chatgpt")]
     ChatGpt,
+    Local {
+        model: String,
+    },
 }
 
 pub struct Dashboard {

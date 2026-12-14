@@ -2,6 +2,8 @@
 
 The bundled Inter font is distributed under the SIL Open Font License; its notice is in `ui/fonts/`.
 
+On-device transcription uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT). The model list in `assets/models.json` is derived from the catalog of [Handy](https://github.com/cjpais/Handy) (MIT, Copyright (c) CJ Pais). Models are downloaded on request from Hugging Face and keep their own licenses, which Setup shows beside each model.
+
 The Windows installer is built with [Inno Setup](https://jrsoftware.org/inno-setup/) and includes Microsoft's [WebView2 Evergreen Bootstrapper](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution).
 
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) contains the notices for the Rust dependencies in the Windows and Linux binaries. Regenerate it after dependency changes with [cargo-about](https://github.com/EmbarkStudios/cargo-about):

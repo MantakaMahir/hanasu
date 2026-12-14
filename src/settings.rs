@@ -226,6 +226,8 @@ pub enum Provider {
     #[default]
     #[serde(rename = "chatgpt", alias = "codex")]
     ChatGpt,
+    /// An open-source model running on this computer.
+    Local,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -316,6 +318,8 @@ pub struct Settings {
     pub start_hidden: bool,
     pub provider: Provider,
     pub custom_endpoint: Option<CustomEndpoint>,
+    /// Catalog id of the on-device model, from `local::catalog()`.
+    pub local_model: Option<String>,
     pub dictation: DictationOptions,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
     pub cleanup_shortcut: String,
@@ -347,6 +351,7 @@ impl Default for Settings {
             start_hidden: false,
             provider: Provider::default(),
             custom_endpoint: None,
+            local_model: None,
             dictation: DictationOptions::default(),
             cleanup_endpoint: None,
             cleanup_shortcut: String::new(),
@@ -877,6 +882,9 @@ mod tests {
         assert!(codex.provider == Provider::ChatGpt);
         assert_eq!(codex.custom_endpoint.unwrap().model, "whisper-1");
         assert!(load(r#"{"provider":"custom"}"#, false).provider == Provider::Custom);
+        let local = load(r#"{"provider":"local","local_model":"whisper-small"}"#, false);
+        assert!(local.provider == Provider::Local);
+        assert_eq!(local.local_model.as_deref(), Some("whisper-small"));
     }
 
     #[test]

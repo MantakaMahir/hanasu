@@ -3,6 +3,7 @@ use crate::chatgpt;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
 use crate::delivery::{Delivery, PendingDelivery};
 use crate::library::{self, Library, Snippet, Style};
+use crate::local;
 use crate::settings::{
     self, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings, ShortcutBehavior,
 };
@@ -13,7 +14,7 @@ use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -144,6 +145,14 @@ enum Event {
     ChatGptChecked(Result<Option<String>, chatgpt::SetupError>),
     ChatGptSignedIn(Result<Option<String>, chatgpt::SetupError>),
     ChatGptLogout(Result<(), chatgpt::SetupError>),
+    ModelProgress {
+        id: &'static str,
+        received: u64,
+    },
+    ModelDownloaded {
+        id: &'static str,
+        result: Result<(), &'static str>,
+    },
     UpdateChecked(Result<Option<Update>, &'static str>, bool),
     UpdateDownloaded(Result<Download, &'static str>),
     #[cfg(target_os = "linux")]
@@ -334,6 +343,8 @@ struct App {
     chatgpt_connection: ChatGptConnection,
     chatgpt_account: Option<String>,
     chatgpt_sign_in: Option<chatgpt::SignIn>,
+    /// The on-device model being downloaded, and the flag that cancels it.
+    model_download: Option<(&'static str, u64, Arc<AtomicBool>)>,
     waker: Waker,
     level: Arc<AtomicU32>,
     registered: [Option<HotKey>; 2],
@@ -416,6 +427,7 @@ impl App {
             chatgpt_connection: ChatGptConnection::Unchecked,
             chatgpt_account: None,
             chatgpt_sign_in: None,
+            model_download: None,
             waker,
             level,
             registered: [registered, cleanup_hotkey],
@@ -568,6 +580,18 @@ impl App {
                     "custom_key_error": custom_key.err(),
                     "chatgpt": self.chatgpt_connection,
                     "chatgpt_account": self.chatgpt_account,
+                    "local_models": local::catalog().iter().map(|model| serde_json::json!({
+                        "id": model.id,
+                        "name": model.name,
+                        "description": model.description,
+                        "license": model.license,
+                        "parameters": model.parameters,
+                        "languages": model.languages,
+                        "recommended": model.recommended,
+                        "size": model.size,
+                        "installed": local::installed(model),
+                    })).collect::<Vec<_>>(),
+                    "model_download": self.model_download.as_ref().map(|(id, received, _)| serde_json::json!({"id": id, "received": received})),
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else { "Linux" },
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
@@ -787,6 +811,11 @@ impl App {
                 settings.provider = Provider::Custom;
             }
             ProviderUpdate::ChatGpt => settings.provider = Provider::ChatGpt,
+            ProviderUpdate::Local { model } => {
+                let model = local::find(&model).ok_or("Choose one of the listed models.")?;
+                settings.local_model = Some(model.id.clone());
+                settings.provider = Provider::Local;
+            }
         }
         match settings.custom_endpoint.clone() {
             Some(endpoint) if settings.provider == Provider::Custom && !key.trim().is_empty() => {
@@ -1015,6 +1044,13 @@ impl App {
             Command::SignInChatgpt => self.sign_in_chatgpt()?,
             Command::LogoutChatgpt => self.logout_chatgpt()?,
             Command::CancelChatgptSignIn => self.cancel_chatgpt_sign_in(),
+            Command::DownloadModel { id } => self.download_model(&id)?,
+            Command::CancelModelDownload => {
+                if let Some((_, _, cancelled)) = &self.model_download {
+                    cancelled.store(true, Ordering::Relaxed);
+                }
+            }
+            Command::DeleteModel { id } => self.delete_model(&id)?,
             Command::SaveSettings {
                 shortcut,
                 auto_paste,
@@ -1643,7 +1679,64 @@ impl App {
                 None => Some(settings::NEED_ENDPOINT),
                 Some(endpoint) => self.settings.endpoint_key(&endpoint.url).err(),
             },
+            Provider::Local => match self.local_model() {
+                None => Some(local::CHOOSE_MODEL),
+                Some(model) if !local::installed(model) => Some(local::DOWNLOAD_MODEL),
+                Some(_) => None,
+            },
         }
+    }
+
+    fn local_model(&self) -> Option<&'static local::CatalogModel> {
+        self.settings.local_model.as_deref().and_then(local::find)
+    }
+
+    fn download_model(&mut self, id: &str) -> Result<(), &'static str> {
+        if self.model_download.is_some() {
+            return Err("Wait for the current model download to finish.");
+        }
+        let model = local::find(id).ok_or("Choose one of the listed models.")?;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.model_download = Some((model.id.as_str(), 0, cancelled.clone()));
+        let waker = self.waker.clone();
+        std::thread::Builder::new()
+            .name("model-download".into())
+            .spawn(move || {
+                let mut reported = Instant::now();
+                let result = local::download(model, &cancelled, &mut |received| {
+                    if reported.elapsed() >= Duration::from_millis(250) {
+                        reported = Instant::now();
+                        waker.post(Event::ModelProgress {
+                            id: model.id.as_str(),
+                            received,
+                        });
+                    }
+                });
+                waker.post(Event::ModelDownloaded {
+                    id: model.id.as_str(),
+                    result,
+                });
+            })
+            .map_err(|_| {
+                self.model_download = None;
+                "Couldn't start the model download."
+            })?;
+        self.refresh_dashboard();
+        Ok(())
+    }
+
+    fn delete_model(&mut self, id: &str) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation before deleting a model.");
+        }
+        let model = local::find(id).ok_or("Choose one of the listed models.")?;
+        if self.model_download.as_ref().is_some_and(|(active, ..)| *active == model.id) {
+            return Err("Cancel the download before deleting this model.");
+        }
+        local::delete(model)?;
+        self.refresh_ready_status();
+        self.refresh_dashboard();
+        Ok(())
     }
 
     fn handle(&mut self, event: Event) -> bool {
@@ -1774,6 +1867,29 @@ impl App {
                 if let Err(error) = self.check_chatgpt() {
                     self.set_chatgpt_connection(ChatGptConnection::Failed(error));
                 }
+            }
+            Event::ModelProgress { id, received } => {
+                if let Some((active, progress, _)) = &mut self.model_download
+                    && *active == id
+                {
+                    *progress = received;
+                    self.dashboard.event(
+                        "model_progress",
+                        serde_json::json!({"id": id, "received": received}),
+                    );
+                }
+            }
+            Event::ModelDownloaded { id, result } => {
+                self.model_download = None;
+                match result {
+                    Ok(()) => {
+                        let name = local::find(id).map_or("The model", |model| model.name.as_str());
+                        self.notice(&format!("{name} is ready to use on this computer."), false);
+                    }
+                    Err(error) => self.notice(error, error != "Model download cancelled."),
+                }
+                self.refresh_ready_status();
+                self.refresh_dashboard();
             }
             Event::Started => {
                 if matches!(self.phase, Phase::Listening { .. }) {
@@ -1953,6 +2069,12 @@ impl App {
                     return Err(error);
                 }
                 Source::ChatGpt
+            }
+            Provider::Local => {
+                if let Some(error) = self.provider_issue() {
+                    return Err(error);
+                }
+                Source::Local(self.local_model().ok_or(local::CHOOSE_MODEL)?)
             }
         })
     }

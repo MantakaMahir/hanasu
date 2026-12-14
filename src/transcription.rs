@@ -1,4 +1,5 @@
 use crate::chatgpt::{self, Credentials};
+use crate::local::{self, CatalogModel};
 use crate::settings::{CustomEndpoint, LANGUAGES};
 use reqwest::blocking::multipart::{Form, Part};
 use reqwest::blocking::{Client, ClientBuilder, RequestBuilder, Response};
@@ -23,6 +24,7 @@ pub enum Source {
         key: Option<Zeroizing<String>>,
     },
     ChatGpt,
+    Local(&'static CatalogModel),
 }
 
 pub struct PostProcess {
@@ -37,6 +39,7 @@ impl Source {
         match self {
             Self::Custom { endpoint, .. } => &endpoint.url,
             Self::ChatGpt => chatgpt::TRANSCRIPTION_URL,
+            Self::Local(_) => local::DESTINATION,
         }
     }
 }
@@ -107,6 +110,7 @@ impl TranscriptionClient {
                 languages,
             ),
             Source::ChatGpt => self.transcribe_chatgpt(wav, keywords),
+            Source::Local(model) => local::transcribe(model, &wav, keywords, languages),
         }
     }
 
