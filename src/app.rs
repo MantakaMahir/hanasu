@@ -138,6 +138,14 @@ enum Event {
         at: Instant,
     },
     Menu(MenuEvent),
+    /// A Win-key combination pressed in a shortcut field.
+    #[cfg(windows)]
+    ShortcutCaptured {
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        key: String,
+    },
     #[cfg(windows)]
     OpenDashboard,
     Dashboard(Command),
@@ -1005,6 +1013,7 @@ impl App {
             Command::CaptureShortcut { active } => {
                 if active != self.capturing_shortcut {
                     self.capturing_shortcut = active;
+                    self.desktop.capture_shortcut(active);
                     if active {
                         for key in self.registered.into_iter().flatten() {
                             self.desktop.unregister(key);
@@ -1747,6 +1756,16 @@ impl App {
         match event {
             Event::HotkeyPressed { id } if !self.capturing_shortcut => self.press(id),
             Event::HotkeyPressed { .. } => (),
+            #[cfg(windows)]
+            Event::ShortcutCaptured {
+                ctrl,
+                alt,
+                shift,
+                key,
+            } => self.dashboard.event(
+                "shortcut_captured",
+                serde_json::json!({"ctrl": ctrl, "alt": alt, "shift": shift, "key": key}),
+            ),
             Event::HotkeyReleased { id, at } => self.release(id, at),
             Event::Menu(event) => {
                 if let Some(tray) = &self.tray {

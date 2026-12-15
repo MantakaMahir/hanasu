@@ -114,6 +114,8 @@ impl Desktop {
         }
     }
 
+    pub(super) fn capture_shortcut(&self, _: bool) {}
+
     pub(super) fn shortcut_limit(&self) -> Option<&'static str> {
         self.shortcut_limit
     }

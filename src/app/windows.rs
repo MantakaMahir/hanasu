@@ -19,6 +19,9 @@ use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+#[path = "windows_hook.rs"]
+mod hook;
+
 const WM_OPEN_DASHBOARD: u32 = WM_APP + 4;
 const WM_WAKE: u32 = WM_APP + 1;
 const TIMER_ID: usize = 1;
@@ -77,13 +80,19 @@ pub(super) struct Desktop {
 
 impl Desktop {
     pub(super) fn register(&self, hotkey: HotKey) -> Result<(), &'static str> {
-        self.hotkeys
-            .register(hotkey)
-            .map_err(|_| "Windows couldn't register that shortcut. Choose one that isn't in use.")
+        // Windows reserves many Win-key combinations; the keyboard hook takes those.
+        (self.hotkeys.register(hotkey).is_ok() || hook::register(hotkey))
+            .then_some(())
+            .ok_or("Windows couldn't register that shortcut. Choose one that isn't in use.")
     }
 
     pub(super) fn unregister(&self, hotkey: HotKey) {
+        hook::unregister(hotkey);
         let _ = self.hotkeys.unregister(hotkey);
+    }
+
+    pub(super) fn capture_shortcut(&self, active: bool) {
+        hook::capture(active);
     }
 
     pub(super) fn shortcut_limit(&self) -> Option<&'static str> {
@@ -138,6 +147,7 @@ pub fn run() -> Result<(), &'static str> {
         window: window.0 as usize,
     };
     bind_events(&waker);
+    hook::init(waker.clone());
     let notify = waker.clone();
     TrayIconEvent::set_event_handler(Some(move |event| {
         if matches!(

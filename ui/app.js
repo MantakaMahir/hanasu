@@ -95,6 +95,11 @@ function changed(name, ...data) {
   return true;
 }
 
+// Settings store the Win key as "Super", its name on Linux.
+const superName = navigator.userAgent.includes("Windows") ? "Win" : "Super";
+const shownShortcut = (text) => text.replace(/\bSuper\b/, superName);
+const savedShortcut = (id) => $(id).value.replace(/\bWin\b/, "Super");
+
 function send(type, attributes = {}) {
   window.ipc?.postMessage(JSON.stringify({ type, ...attributes }));
 }
@@ -320,7 +325,7 @@ function renderStyles() {
   $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
   $("cleanup-key").placeholder = $("remove-cleanup-key").hidden ? "" : "Leave blank to keep your saved key";
   if (!cleanupShortcutDirty) {
-    if (document.activeElement !== $("cleanup-shortcut")) $("cleanup-shortcut").value = settings.cleanup_shortcut;
+    if (document.activeElement !== $("cleanup-shortcut")) $("cleanup-shortcut").value = shownShortcut(settings.cleanup_shortcut);
     $("cleanup-regular").checked = settings.clean_regular_dictation;
   }
   $("cleanup-shortcut").disabled = Boolean(state.shortcut_limit);
@@ -403,7 +408,7 @@ function renderSettings() {
   $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Press a key combination or Escape. Press Delete to clear.";
-  $("shortcut-help").textContent = state.shortcut_limit || "Press a key combination here, such as Ctrl + Space.";
+  $("shortcut-help").textContent = state.shortcut_limit || "Hold Ctrl, Alt, Shift, or Win (one or more) and press one other key, such as Ctrl + Shift + Space.";
   $("auto-paste").disabled = Boolean(state.shortcut_limit);
   $("show-tray").disabled = !state.can_show_tray;
   $("tray-hint").textContent = state.can_show_tray ? "Closing the window leaves Hanasu running when the tray icon is visible." : "A system tray isn’t available in this session.";
@@ -423,9 +428,9 @@ function renderSettings() {
     }
   }
   if (!editing) {
-    if (document.activeElement !== $("shortcut")) $("shortcut").value = settings.shortcut;
+    if (document.activeElement !== $("shortcut")) $("shortcut").value = shownShortcut(settings.shortcut);
     $("shortcut-behavior").value = dictation.behavior;
-    if (document.activeElement !== $("cancel-shortcut")) $("cancel-shortcut").value = dictation.cancel_shortcut;
+    if (document.activeElement !== $("cancel-shortcut")) $("cancel-shortcut").value = shownShortcut(dictation.cancel_shortcut);
     options.querySelectorAll("input").forEach((input) => { input.checked = dictation.languages.includes(input.value); });
     $("audio-feedback").checked = dictation.audio_feedback;
     $("mute-while-recording").checked = dictation.mute_while_recording;
@@ -621,7 +626,7 @@ function submitCleanup(disconnect = false) {
 function saveCleanupShortcut() {
   if (!state || !cleanupShortcutDirty || phase !== "idle") return;
   cleanupShortcutDirty = false;
-  send("save_cleanup_shortcut", { shortcut: $("cleanup-shortcut").value, apply_to_regular: $("cleanup-regular").checked });
+  send("save_cleanup_shortcut", { shortcut: savedShortcut("cleanup-shortcut"), apply_to_regular: $("cleanup-regular").checked });
 }
 
 function savePrompt() {
@@ -780,7 +785,7 @@ function renderState(next) {
   $("hero-manual").hidden = state.shortcut_available;
   $("hero-manual").textContent = state.shortcut_limit ? "Record here and paste the transcript from your clipboard." : "Record here or choose an available shortcut in Settings.";
   $("shortcut-link").textContent = state.shortcut_limit ? "Open settings" : "Change shortcut";
-  $("hotkey-label").textContent = state.settings.shortcut.replaceAll("+", " + ");
+  $("hotkey-label").textContent = shownShortcut(state.settings.shortcut).replaceAll("+", " + ");
   const [prefix, suffix] = shortcutText[state.settings.dictation.behavior];
   $("shortcut-prefix").textContent = prefix;
   $("shortcut-suffix").textContent = suffix;
@@ -997,11 +1002,20 @@ document.querySelectorAll("[data-icon]").forEach((node) => drawIcon(node, node.d
 document.querySelectorAll("[data-shortcut]").forEach((field) => {
   let saved;
   let capturedKey;
+  let held = 0;
+  const keyName = (code) => code.replace(/^(Key(?=[A-Z]$)|Digit(?=[0-9]$))/, "");
   const kind = field.dataset.shortcut;
 
+  const commit = () => {
+    saved = field.value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.blur();
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  };
   field.addEventListener("focus", () => {
     saved = field.value;
     capturedKey = undefined;
+    held = 0;
     send("capture_shortcut", { active: true });
   });
   field.addEventListener("blur", () => {
@@ -1014,35 +1028,47 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
   });
   field.addEventListener("keydown", (event) => {
     const { code, key, ctrlKey, altKey, shiftKey, metaKey } = event;
-    const modifiers = [ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", metaKey && "Super"].filter(Boolean);
+    const modifiers = [ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", metaKey && superName].filter(Boolean);
     if (key === "Tab" && !ctrlKey && !altKey && !metaKey) return;
     event.preventDefault();
-    if (event.repeat || event.isComposing || capturedKey) return;
+    if (event.repeat || event.isComposing) return;
     if (key === "Escape" && !modifiers.length && kind !== "cancel") {
       field.blur();
       return;
     }
     if (/^(Control|Alt|Shift|Meta)(Left|Right)$/.test(code)) {
-      field.value = modifiers.join("+");
+      // Keys count in any order until one is released, so Ctrl+Space then Shift works.
+      held = modifiers.length;
+      if (!capturedKey || field.value) field.value = [...modifiers, capturedKey && keyName(capturedKey)].filter(Boolean).join("+");
+      return;
+    }
+    if (capturedKey) {
+      showToast("A shortcut can use Ctrl, Alt, Shift, and Win with only one other key.", true);
       return;
     }
     if (!modifiers.length && (key === "Delete" || key === "Backspace") && kind) {
       field.value = "";
     } else if (code && code !== "Unidentified" && (modifiers.length || (key === "Escape" && kind === "cancel"))) {
-      field.value = [...modifiers, code.replace(/^(Key(?=[A-Z]$)|Digit(?=[0-9]$))/, "")].join("+");
+      field.value = [...modifiers, keyName(code)].join("+");
     } else {
       return;
     }
     capturedKey = code;
   });
   field.addEventListener("keyup", (event) => {
-    if (!capturedKey) field.value = saved;
-    if (event.code !== capturedKey) return;
+    if (!capturedKey) {
+      if (held > 1) showToast("Add a letter, number, Space, or function key to that combination.", true);
+      held = 0;
+      field.value = saved;
+      return;
+    }
     event.preventDefault();
-    saved = field.value;
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    field.blur();
-    field.dispatchEvent(new Event("change", { bubbles: true }));
+    commit();
+  });
+  // Windows never shows these keys to the page; see windows_hook.rs.
+  field.addEventListener("captured", ({ detail }) => {
+    field.value = [detail.ctrl && "Ctrl", detail.alt && "Alt", detail.shift && "Shift", superName, keyName(detail.key)].filter(Boolean).join("+");
+    commit();
   });
 });
 navLinks.forEach((button) => {
@@ -1099,7 +1125,7 @@ function saveSettings() {
   settingsDirty = false;
   $("settings-status").textContent = "Saving changes…";
   send("save_settings", {
-    shortcut: $("shortcut").value,
+    shortcut: savedShortcut("shortcut"),
     microphone: $("microphone").value || null,
     auto_paste: $("auto-paste").checked,
     save_history: $("save-history").checked,
@@ -1108,7 +1134,7 @@ function saveSettings() {
     start_hidden: !$("start-hidden").disabled && $("start-hidden").checked,
     dictation: {
       behavior: $("shortcut-behavior").value,
-      cancel_shortcut: $("cancel-shortcut").value,
+      cancel_shortcut: savedShortcut("cancel-shortcut"),
       languages: selectedLanguages(),
       channel: Number($("input-channel").value) || null,
       mute_while_recording: $("mute-while-recording").checked,
@@ -1189,6 +1215,9 @@ window.hanasuReceive = ({ type, data }) => {
       break;
     }
     case "entry": showEntry(data); break;
+    case "shortcut_captured":
+      if (document.activeElement?.matches("[data-shortcut]")) document.activeElement.dispatchEvent(new CustomEvent("captured", { detail: data }));
+      break;
     case "history_results":
       if (data.query === $("history-search").value) renderHistory(data.rows, data.query);
       break;
