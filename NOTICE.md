@@ -13,3 +13,5 @@ cargo about generate --locked --fail --config scripts/licenses.toml \
   --target x86_64-pc-windows-msvc --target x86_64-unknown-linux-gnu \
   --target aarch64-unknown-linux-gnu scripts/licenses.hbs -o THIRD-PARTY-LICENSES.txt
 ```
+
+The test clip `tests/fixtures/jfk.wav` is an excerpt from John F. Kennedy’s 1961 inaugural address (public domain), as distributed with [whisper.cpp](https://github.com/ggml-org/whisper.cpp).

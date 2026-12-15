@@ -306,4 +306,31 @@ mod tests {
             model.revision, model.filename
         )));
     }
+
+    /// Downloads real models, so CI runs it on its own with `-- --ignored`.
+    #[test]
+    #[ignore = "downloads about 80 MB"]
+    fn downloads_transcribes_and_deletes_real_models() {
+        let wav = include_bytes!("../tests/fixtures/jfk.wav");
+        let vocabulary = ["Americans".to_owned()];
+        for id in ["moonshine-tiny", "whisper-tiny"] {
+            let model = find(id).unwrap();
+            let already_installed = installed(model);
+            let mut received = 0;
+            download(model, &AtomicBool::new(false), &mut |bytes| received = bytes).unwrap();
+            assert!(installed(model));
+            assert!(already_installed || received == model.size);
+
+            let text = transcribe(model, wav, &vocabulary, &["en".to_owned()])
+                .unwrap()
+                .unwrap()
+                .to_lowercase();
+            assert!(text.contains("what your country can do for you"), "{id}: {text}");
+
+            if !already_installed {
+                delete(model).unwrap();
+                assert!(!installed(model));
+            }
+        }
+    }
 }
