@@ -16,7 +16,7 @@ cargo test --locked settings::tests::   # one module's tests
 cargo clippy --locked --all-targets -- -D warnings   # CI fails on any warning
 ```
 
-- Windows builds need an x64 Visual Studio Developer PowerShell (C++ Build Tools + Windows SDK); `build.rs` compiles `assets/settings.rc` and the app manifest.
+- Windows builds need an x64 Visual Studio Developer PowerShell (C++ Build Tools, CMake, Windows SDK); `build.rs` compiles `assets/settings.rc` and the app manifest.
 - Linux builds need the apt packages listed in the README (GTK 3, WebKitGTK 4.1, Ayatana AppIndicator, ALSA, PulseAudio, OpenSSL, D-Bus).
 - Packaging runs after a release build and writes to `target/packages/`:
   - `./scripts/package-windows.ps1` builds the Inno Setup installer and the portable EXE.
@@ -61,10 +61,13 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 ### Transcription providers
 
-`transcription.rs` has two `Source`s:
+`transcription.rs` has three `Source`s:
 
 - **ChatGPT**: `chatgpt.rs` runs the browser sign-in itself (the same OAuth PKCE flow and client ID as the Codex CLI, with a loopback listener on port 1455 or 1457), stores the single-use refresh token in the credential store, and keeps access tokens in memory. `transcription.rs` then calls an undocumented ChatGPT transcription endpoint. Every refresh returns a new refresh token that must be saved before use. No Codex install is involved. Saved settings and the dashboard use the provider name `chatgpt`; `codex` is still accepted when loading old settings.
 - **Custom**: any OpenAI-compatible `/audio/transcriptions` endpoint (multipart WAV in, JSON `text` out). URLs must be HTTPS, or HTTP only for loopback.
+- **Local**: `local.rs` runs a GGUF model on the CPU through `transcribe-cpp` (built from C++ source, so CMake and a C++ toolchain are required). `assets/models.json` is the model list, derived from Handy's catalog with pinned revisions and SHA-256. Models download on request into the shared Hugging Face cache, which Handy also uses. `.cargo/config.toml` pins a portable AVX2 CPU target; without it the engine is tuned to the build machine and can crash elsewhere.
+
+`cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
 Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
 
