@@ -164,7 +164,21 @@ pub enum Command {
     },
     ToggleRecording,
     CancelRecording,
+    /// The page draws its own title bar on Windows.
+    Window {
+        action: WindowAction,
+    },
     Quit,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowAction {
+    Drag,
+    ResizeTop,
+    Minimize,
+    ToggleMaximize,
+    Close,
 }
 
 #[derive(Deserialize)]
@@ -254,6 +268,46 @@ impl Dashboard {
         unsafe {
             ShowWindow(self.hwnd(), SW_RESTORE);
             SetForegroundWindow(self.hwnd());
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn window_action(&self, _: WindowAction) {
+        // Linux keeps the desktop's own title bar.
+    }
+
+    #[cfg(windows)]
+    pub fn window_action(&self, action: WindowAction) {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, ReleaseCapture, VK_LBUTTON, VK_RBUTTON,
+        };
+        let window = self.hwnd();
+        let command = |command: u32| unsafe {
+            PostMessageW(window, WM_SYSCOMMAND, command as WPARAM, 0);
+        };
+        // Hands the press to Windows, which then runs its own move, snap, or resize.
+        let press = |area: u32| unsafe {
+            let button = if GetSystemMetrics(SM_SWAPBUTTON) == 0 {
+                VK_LBUTTON
+            } else {
+                VK_RBUTTON
+            };
+            // A quick click may already be over; starting a move then would stick.
+            if GetAsyncKeyState(i32::from(button)) < 0 {
+                let mut point = windows_sys::Win32::Foundation::POINT::default();
+                GetCursorPos(&mut point);
+                let position = ((point.y as u16 as u32) << 16 | point.x as u16 as u32) as LPARAM;
+                ReleaseCapture();
+                PostMessageW(window, WM_NCLBUTTONDOWN, area as WPARAM, position);
+            }
+        };
+        match action {
+            WindowAction::Drag => press(HTCAPTION),
+            WindowAction::ResizeTop => press(HTTOP),
+            WindowAction::Minimize => command(SC_MINIMIZE),
+            WindowAction::ToggleMaximize if unsafe { IsZoomed(window) } != 0 => command(SC_RESTORE),
+            WindowAction::ToggleMaximize => command(SC_MAXIMIZE),
+            WindowAction::Close => command(SC_CLOSE),
         }
     }
 
@@ -499,6 +553,25 @@ impl DashboardWindow {
         if hwnd.is_null() {
             return Err("Hanasu couldn't create its main window.");
         }
+        let dark = 1_i32;
+        unsafe {
+            windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+                hwnd,
+                windows_sys::Win32::Graphics::Dwm::DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+                (&raw const dark).cast(),
+                size_of::<i32>() as u32,
+            );
+            // Applies WM_NCCALCSIZE below, which removes the system title bar.
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
         Ok(Self(hwnd))
     }
 }
@@ -539,6 +612,25 @@ unsafe extern "system" fn window_proc(
                 }
             }
             0
+        }
+        WM_NCCALCSIZE if param != 0 && data != 0 => {
+            // Keep the side and bottom frame for resizing and the shadow, but give
+            // the title bar's space to the page.
+            let area = data as *mut NCCALCSIZE_PARAMS;
+            unsafe {
+                let top = (*area).rgrc[0].top;
+                let result = DefWindowProcW(window, message, param, data);
+                (*area).rgrc[0].top = if IsZoomed(window) != 0 {
+                    use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+                    let dpi = GetDpiForWindow(window);
+                    // A maximized window hangs over the screen edge by its frame.
+                    top + GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)
+                        + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+                } else {
+                    top
+                };
+                result
+            }
         }
         WM_GETMINMAXINFO => {
             if data == 0 {

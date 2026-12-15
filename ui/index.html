@@ -5,10 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Hanasu</title>
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
 </head>
 <body>
+  <div class="titlebar" id="titlebar">
+    <div class="titlebar-resize" id="titlebar-resize"></div>
+    <button type="button" data-action="window_minimize" aria-label="Minimize" tabindex="-1"><span data-icon="minimize"></span></button>
+    <button type="button" data-action="window_maximize" aria-label="Maximize or restore" tabindex="-1"><span data-icon="maximize"></span></button>
+    <button type="button" class="titlebar-close" data-action="window_close" aria-label="Close" tabindex="-1"><span data-icon="close"></span></button>
+  </div>
   <a class="skip" href="#content">Skip to content</a>
   <div class="shell">
     <aside class="sidebar" aria-label="Hanasu">
@@ -126,19 +133,18 @@
             <h2 id="snippet-form-title">Create a snippet</h2><p>Say the trigger by itself. Hanasu replaces the whole dictation on your device.</p>
             <label class="field-label" for="snippet-trigger">Spoken phrase</label><input id="snippet-trigger" maxlength="100" required placeholder="e.g. my email">
             <label class="field-label" for="snippet-text">Insert this text</label><textarea id="snippet-text" rows="3" maxlength="2000" required placeholder="e.g. hello@example.com"></textarea>
-            <div class="form-actions"><button type="submit" class="button primary" id="save-snippet">Save snippet</button><button type="button" class="button quiet" id="cancel-snippet" data-action="cancel_snippet" hidden>Cancel edit</button></div>
+            <div class="form-actions"><button type="submit" class="button primary" id="save-snippet">Add snippet</button><button type="button" class="button quiet" id="cancel-snippet" data-action="cancel_snippet" hidden>Cancel edit</button></div>
           </form>
           <div class="section-heading"><h2>Saved snippets</h2></div><div id="snippet-list" class="list"></div>
         </section>
 
         <section id="styles" class="view" aria-labelledby="styles-title" hidden>
-          <header class="page-title"><h1 id="styles-title">Styles</h1><p>Edit transcripts after speech recognition with a prompt and a cleanup model.</p></header>
+          <header class="page-title"><h1 id="styles-title">Styles</h1><p>Edit transcripts after speech recognition with a prompt and a cleanup model. Changes save automatically.</p></header>
           <form id="cleanup-shortcut-form" class="panel form-panel" aria-labelledby="cleanup-shortcut-title">
             <h2 id="cleanup-shortcut-title">Post-processing shortcut</h2>
             <label class="field-label" for="cleanup-shortcut">Shortcut <span class="helper">(optional)</span></label><input id="cleanup-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="cleanup-shortcut-hint">
             <p class="helper" id="cleanup-shortcut-hint">Record a dictation and always apply the selected cleanup prompt.</p>
             <label class="switch-row"><span><strong>Apply to regular dictation</strong><small>Use the selected prompt with the main shortcut and recordings from Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
-            <div class="form-actions"><button type="submit" class="button primary">Save shortcut preferences</button></div>
           </form>
           <form id="cleanup-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="cleanup-title">
             <h2 id="cleanup-title">Cleanup endpoint</h2>
@@ -151,7 +157,7 @@
             </div>
             <label class="field-label" for="cleanup-model">Cleanup model</label><input id="cleanup-model" maxlength="200" placeholder="Model ID from your provider" spellcheck="false">
             <p class="helper" id="cleanup-message" role="status" hidden></p>
-            <div class="form-actions"><button type="submit" class="button primary" id="save-cleanup">Save cleanup endpoint</button><button type="button" class="button quiet" data-action="disconnect_cleanup" id="disconnect-cleanup" hidden>Disconnect</button></div>
+            <div class="form-actions"><button type="button" class="button quiet" data-action="disconnect_cleanup" id="disconnect-cleanup" hidden>Disconnect</button></div>
           </form>
           <div class="panel form-panel" aria-labelledby="prompt-title">
             <h2 id="prompt-title">Prompt</h2>
@@ -162,13 +168,14 @@
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
               <label class="field-label" for="prompt-instructions">Instructions</label><textarea id="prompt-instructions" rows="10" maxlength="10000" spellcheck="false" required></textarea>
-              <div class="form-actions"><button type="submit" class="button primary" id="save-prompt">Save prompt</button><button type="button" class="button quiet" id="delete-prompt" data-action="delete_prompt" hidden>Delete prompt</button><button type="button" class="button quiet" id="cancel-prompt" data-action="cancel_prompt" hidden>Cancel</button></div>
+              <p class="helper" id="prompt-hint" hidden>Enter a name and instructions. Hanasu saves the prompt when both are filled in.</p>
+              <div class="form-actions"><button type="button" class="button quiet" id="delete-prompt" data-action="delete_prompt" hidden>Delete prompt</button><button type="button" class="button quiet" id="cancel-prompt" data-action="cancel_prompt" hidden>Cancel</button></div>
             </form>
           </div>
         </section>
 
         <section id="setup" class="view" aria-labelledby="setup-page-title" hidden>
-          <header class="page-title"><h1 id="setup-page-title">Setup</h1><p>Connect a transcription provider.</p></header>
+          <header class="page-title"><h1 id="setup-page-title">Setup</h1><p>Connect a transcription provider. Changes save automatically.</p></header>
           <form id="provider-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="provider-title">
             <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose what turns your speech into text.</p></div><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
             <label class="field-label" for="provider">Transcription provider</label>
@@ -192,7 +199,7 @@
               <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
             </div>
             <p id="provider-message" class="helper detail" role="status" hidden></p>
-            <div class="form-actions"><button id="save-provider" type="submit" class="button primary" disabled>Save provider</button><button id="provider-chatgpt-action" type="button" class="button outline" hidden></button><button id="check-chatgpt" type="button" class="button outline" data-action="check_chatgpt" hidden>Check sign-in</button><button id="logout-chatgpt" type="button" class="button outline" data-action="logout_chatgpt" hidden>Sign out</button></div>
+            <div class="form-actions"><button id="provider-chatgpt-action" type="button" class="button outline" hidden></button><button id="check-chatgpt" type="button" class="button outline" data-action="check_chatgpt" hidden>Check sign-in</button><button id="logout-chatgpt" type="button" class="button outline" data-action="logout_chatgpt" hidden>Sign out</button></div>
           </form>
         </section>
 

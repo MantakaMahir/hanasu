@@ -139,6 +139,18 @@ svg { display: block; }
 .sidebar-footer > p { padding: .625rem 0 0 .5rem; color: var(--secondary); font-size: .75rem; }
 
 .main { overflow: auto; min-width: 0; }
+.titlebar { display: none; }
+[data-titlebar] .titlebar { position: fixed; z-index: 1; inset: 0 0 auto; display: flex; justify-content: flex-end; height: 2.25rem; user-select: none; }
+[data-titlebar] .main { margin-top: 2.25rem; }
+[data-titlebar] .workspace { padding-top: .75rem; }
+.titlebar-resize { position: absolute; inset: 0 0 auto; height: .25rem; cursor: ns-resize; }
+.titlebar button { display: grid; place-items: center; width: 2.875rem; padding: 0; border: 0; background: transparent; color: var(--secondary); transition: background-color .12s var(--ease-out), color .12s var(--ease-out); }
+.titlebar button svg { width: .875rem; height: .875rem; }
+.titlebar button:hover { background: var(--surface-raised); color: var(--foreground); }
+.titlebar .titlebar-close:hover { background: #C42B1C; color: #FFFFFF; }
+.view:not([hidden]) { animation: view-in .14s var(--ease-out); }
+@keyframes view-in { from { opacity: 0; } }
+.model-row, .history-list .row { content-visibility: auto; contain-intrinsic-size: auto 4rem; }
 .main:focus { outline: none; }
 #chatgpt-account { overflow-wrap: anywhere; }
 .workspace { max-width: 60rem; padding: 2rem clamp(1.25rem, 4vw, 2.75rem) 2.5rem; margin-inline: auto; }

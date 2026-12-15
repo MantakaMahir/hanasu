@@ -223,6 +223,9 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                     }
                     let recording = Recording::start(device.as_deref(), channel, &level)?;
                     waker.post(Event::Started);
+                    if let Source::Local(model) = source {
+                        std::thread::spawn(move || local::preload(model));
+                    }
                     if !wait_for_recording(&recording, &stop)? {
                         drop(recording);
                         cancelled = true;
@@ -1429,6 +1432,7 @@ impl App {
             }
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
+            Command::Window { action } => self.dashboard.window_action(action),
             Command::Quit => unreachable!("quit is handled by the event loop"),
         }
         Ok(())

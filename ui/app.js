@@ -8,6 +8,8 @@ const icons = {
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16l5-5m3-3 5-5"/>',
   pen: '<path d="m16 3 5 5-12 12-6 1 1-6zm-2 2 5 5M4 15l5 5"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M20 10l1-2-2-2-2 1-2-1-1-3h-4L9 6 7 7 5 6 3 8l1 2v4l-1 2 2 2 2-1 2 1 1 3h4l1-3 2-1 2 1 2-2-1-2z"/>',
+  minimize: '<path d="M5 12h14"/>',
+  maximize: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/>',
@@ -78,6 +80,20 @@ let toastTimer;
 let recordMessageTimer;
 let searchTimer;
 let confirmAction;
+let providerQueued = false;
+let cleanupQueued = false;
+let promptQueued = false;
+let sentProviderKey = "";
+let sentCleanupKey = "";
+const rendered = {};
+
+// Rebuilding a list is the slow part of an update, so skip it when nothing changed.
+function changed(name, ...data) {
+  const next = JSON.stringify(data);
+  if (rendered[name] === next) return false;
+  rendered[name] = next;
+  return true;
+}
 
 function send(type, attributes = {}) {
   window.ipc?.postMessage(JSON.stringify({ type, ...attributes }));
@@ -221,6 +237,7 @@ function renderHistory(rows, query) {
   historyRows = rows;
   historyQuery = query;
   const favorites = $("history-favorites").getAttribute("aria-pressed") === "true";
+  if (!changed("history", rows, query, favorites, state?.settings.save_history)) return;
   const filtered = favorites ? rows.filter((entry) => entry.favorite) : rows;
   const list = $("history-list");
   $("history-count").textContent = `${filtered.length} ${filtered.length === 1 ? "dictation" : "dictations"}`;
@@ -250,6 +267,7 @@ function renderHistory(rows, query) {
 }
 
 function renderDictionary() {
+  if (!changed("dictionary", state.dictionary)) return;
   const list = $("dictionary-list");
   $("dictionary-count").textContent = `${state.dictionary.length} / 50`;
   list.replaceChildren(...state.dictionary.map((word) => {
@@ -264,11 +282,12 @@ function resetSnippetForm() {
   editingSnippet = null;
   $("snippet-form").reset();
   $("snippet-form-title").textContent = "Create a snippet";
-  $("save-snippet").textContent = "Save snippet";
+  $("save-snippet").textContent = "Add snippet";
   $("cancel-snippet").hidden = true;
 }
 
 function renderSnippets() {
+  if (!changed("snippets", state.snippets)) return;
   const list = $("snippet-list");
   list.replaceChildren(...state.snippets.map(({ trigger, expansion }) => {
     const row = el("article", "row");
@@ -287,18 +306,15 @@ function renderStyles() {
   const endpoint = settings.cleanup_endpoint;
   const canReuse = settings.provider === "custom" && Boolean(settings.custom_endpoint);
   $("reuse-cleanup-row").hidden = !canReuse;
-  if (!cleanupDirty) {
+  if (!cleanupDirty && !cleanupPending) {
     $("reuse-cleanup").checked = canReuse && !endpoint && Boolean(settings.custom_endpoint.cleanup_model);
     $("cleanup-url").value = endpoint?.base_url || "";
     $("cleanup-model").value = endpoint?.model || (canReuse ? settings.custom_endpoint.cleanup_model || "" : "");
   }
   const reuse = canReuse && $("reuse-cleanup").checked;
   $("cleanup-url-fields").hidden = reuse;
-  $("cleanup-url").disabled = reuse || cleanupPending;
-  $("cleanup-key").disabled = reuse || cleanupPending;
-  $("cleanup-model").disabled = cleanupPending;
-  $("reuse-cleanup").disabled = cleanupPending;
-  $("save-cleanup").disabled = cleanupPending || phase !== "idle";
+  $("cleanup-url").disabled = reuse;
+  $("cleanup-key").disabled = reuse;
   $("disconnect-cleanup").hidden = !state.can_clean_up;
   $("disconnect-cleanup").disabled = cleanupPending || phase !== "idle";
   $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
@@ -333,6 +349,7 @@ function showPrompt(prompt, editing = false) {
   $("prompt-instructions").value = prompt?.instructions || "";
   $("delete-prompt").hidden = promptId === null;
   $("cancel-prompt").hidden = !editing;
+  $("prompt-hint").hidden = !editing;
 }
 
 function populateDevices(select, items, selected) {
@@ -445,7 +462,7 @@ function modelRow(model, chosen) {
   radio.name = "local-model";
   radio.value = model.id;
   radio.checked = model.id === chosen;
-  radio.disabled = !model.installed || providerPending;
+  radio.disabled = !model.installed;
   const text = el("span", "row-text");
   const title = el("span", "model-title");
   title.append(el("strong", "", model.name));
@@ -484,7 +501,11 @@ function languageName(code) {
 
 function renderLocalModels() {
   const checked = document.querySelector('input[name="local-model"]:checked')?.value;
-  const chosen = providerDirty ? checked : state.settings.local_model;
+  const chosen = (providerDirty || providerPending) && checked ? checked : state.settings.local_model;
+  if (!changed("models", state.local_models, state.model_download?.id)) {
+    document.querySelectorAll('input[name="local-model"]').forEach((radio) => { radio.checked = radio.value === chosen; });
+    return;
+  }
   const recommended = state.local_models.filter((model) => model.recommended || model.installed);
   recommended.sort((a, b) => Number(b.installed) - Number(a.installed));
   const others = state.local_models.filter((model) => !model.recommended && !model.installed);
@@ -571,25 +592,95 @@ function showCleanupMessage(text = "", failed = false) {
   message.dataset.failed = String(failed);
 }
 
+// Text fields report a change when they lose focus or on Enter, and that saves them.
+// A change made during a dictation or another save waits in the queue.
 function submitCleanup(disconnect = false) {
-  if (!state || cleanupPending || phase !== "idle") return;
+  if (!state || (!cleanupDirty && !disconnect)) return;
+  if (cleanupPending || phase !== "idle") {
+    cleanupQueued = true;
+    return;
+  }
   const reuse = !disconnect && !$("reuse-cleanup-row").hidden && $("reuse-cleanup").checked;
+  if (!disconnect && (!$("cleanup-model").value.trim() || (!reuse && !$("cleanup-url").value.trim()))) {
+    showCleanupMessage(reuse ? "Enter a cleanup model to finish." : "Enter the API base URL and cleanup model to finish.");
+    return;
+  }
   cleanupPending = true;
+  cleanupDirty = false;
   showCleanupMessage();
+  sentCleanupKey = reuse || disconnect ? "" : $("cleanup-key").value;
   send("save_cleanup", {
     base_url: reuse || disconnect ? "" : $("cleanup-url").value,
     model: disconnect ? "" : $("cleanup-model").value,
-    key: reuse || disconnect ? "" : $("cleanup-key").value,
+    key: sentCleanupKey,
     use_transcription_endpoint: reuse,
   });
-  $("cleanup-key").value = "";
   renderStyles();
+}
+
+function saveCleanupShortcut() {
+  if (!state || !cleanupShortcutDirty || phase !== "idle") return;
+  cleanupShortcutDirty = false;
+  send("save_cleanup_shortcut", { shortcut: $("cleanup-shortcut").value, apply_to_regular: $("cleanup-regular").checked });
+}
+
+function savePrompt() {
+  if (!state || !editingPrompt) return;
+  const label = $("prompt-label").value;
+  const instructions = $("prompt-instructions").value;
+  const complete = Boolean(label.trim() && instructions.trim());
+  $("prompt-hint").hidden = complete;
+  if (!complete) return;
+  promptQueued = phase !== "idle";
+  if (!promptQueued) send("save_prompt", { id: promptId, label, instructions });
+}
+
+function saveProvider() {
+  if (!state || !providerDirty) return;
+  if (providerPending || phase !== "idle" || ["checking", "signing_out"].includes(state.chatgpt.status)) {
+    providerQueued = true;
+    return;
+  }
+  const provider = $("provider").value;
+  let update = { provider };
+  if (provider === "custom") {
+    update = { provider, url: $("endpoint-url").value, model: $("transcription-model").value };
+    if (!update.url.trim() || !update.model.trim()) {
+      showProviderMessage("Enter the transcription URL and model to finish.");
+      return;
+    }
+  } else if (provider === "local") {
+    update.model = document.querySelector('input[name="local-model"]:checked:not(:disabled)')?.value;
+    if (!update.model) {
+      showProviderMessage("Download a model, then select it.");
+      return;
+    }
+  }
+  if (provider === state.settings.provider && (provider === "chatgpt" || (provider === "local" && update.model === state.settings.local_model))) {
+    providerDirty = false;
+    renderProvider();
+    return;
+  }
+  providerPending = true;
+  providerDirty = false;
+  showProviderMessage();
+  sentProviderKey = provider === "custom" ? $("endpoint-key").value : "";
+  send("save_provider", { update, key: sentProviderKey });
+  renderProvider();
+}
+
+function saveQueued() {
+  if (phase !== "idle") return;
+  if (providerQueued) { providerQueued = false; saveProvider(); }
+  if (cleanupQueued) { cleanupQueued = false; submitCleanup(); }
+  if (promptQueued) savePrompt();
+  if (!document.activeElement?.matches("[data-shortcut]")) saveCleanupShortcut();
 }
 
 function renderProvider() {
   const settings = state.settings;
   const endpoint = settings.custom_endpoint;
-  if (!providerDirty) {
+  if (!providerDirty && !providerPending) {
     $("provider").value = settings.provider;
     $("endpoint-url").value = endpoint?.url || "";
     $("transcription-model").value = endpoint?.model || "gpt-4o-transcribe";
@@ -600,15 +691,14 @@ function renderProvider() {
   const chatgptBusy = checking || state.chatgpt.status === "signing_in";
   const busy = phase !== "idle";
   const sameEndpoint = settings.provider === "custom" && $("endpoint-url").value.trim() === endpoint?.url;
-  $("provider").disabled = providerPending || checking;
+  $("provider").disabled = checking;
   $("custom-fields").hidden = chatgpt || local;
   $("chatgpt-fields").hidden = !chatgpt;
   $("local-fields").hidden = !local;
   if (local) renderLocalModels();
   for (const id of ["endpoint-url", "transcription-model", "endpoint-key"]) {
-    $(id).disabled = chatgpt || local || providerPending;
+    $(id).disabled = chatgpt || local;
   }
-  $("save-provider").disabled = providerPending || checking || busy;
   $("remove-key").hidden = !sameEndpoint || (!state.has_key && !state.custom_key_error);
   $("remove-key").disabled = providerPending || busy;
   const savedChatgpt = chatgpt && settings.provider === "chatgpt";
@@ -635,7 +725,7 @@ function renderProvider() {
   $("connection-status").textContent = status.label;
   document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
   const tag = $("provider-status");
-  const label = providerPending ? "Saving…" : providerDirty ? "Unsaved changes" : status.label;
+  const label = providerPending ? "Saving…" : providerDirty ? "Not finished" : status.label;
   if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
   if (tag.getAttribute("aria-label") !== label) tag.setAttribute("aria-label", label);
   $("provider-check").hidden = !(chatgpt || local) || !status.ready || providerDirty || providerPending;
@@ -699,8 +789,9 @@ function renderState(next) {
   const minutes = state.metrics.saved_minutes;
   $("saved").textContent = minutes >= 60 ? `${(minutes / 60).toFixed(1)} hr` : minutes > 0 && minutes < 1 ? "<1 min" : `${Math.floor(minutes)} min`;
   const recent = $("recent-list");
-  recent.replaceChildren(...state.history.slice(0, 3).map((entry) => entryRow(entry)));
-  if (!state.history.length) {
+  const recentChanged = changed("recent", state.history.slice(0, 3), state.settings.save_history);
+  if (recentChanged) recent.replaceChildren(...state.history.slice(0, 3).map((entry) => entryRow(entry)));
+  if (recentChanged && !state.history.length) {
     recent.append(state.settings.save_history
       ? empty("wave", "Your dictations will appear here", "Try the microphone above, or use your shortcut in another app.")
       : empty("history", "History is turned off", "You can turn it back on in Settings."));
@@ -724,6 +815,7 @@ function renderState(next) {
   }
   updateRecordButton();
   renderChatgptSetup();
+  saveQueued();
 }
 
 function updateRecordButton() {
@@ -760,6 +852,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   clearTimeout(recordMessageTimer);
   if (phase === "idle") {
     saveSettings();
+    saveQueued();
     if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
     recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
@@ -840,7 +933,7 @@ function handleAction(button) {
       $("snippet-trigger").value = snippet.trigger;
       $("snippet-text").value = snippet.expansion;
       $("snippet-form-title").textContent = "Edit snippet";
-      $("save-snippet").textContent = "Save changes";
+      $("save-snippet").textContent = "Update snippet";
       $("cancel-snippet").hidden = false;
       $("snippet-trigger").focus();
       break;
@@ -849,9 +942,14 @@ function handleAction(button) {
       askConfirmation("Delete this snippet?", `Hanasu will stop expanding “${trigger}.”`, "Delete snippet", () => send("delete_snippet", { trigger }));
       break;
     case "cancel_snippet": resetSnippetForm(); break;
-    case "new_prompt":
     case "duplicate_prompt":
-      showPrompt(action === "duplicate_prompt" ? { label: "Improve Transcriptions (copy)", instructions: state.improve_prompt } : null, true);
+      send("save_prompt", { id: null, label: "Improve Transcriptions (copy)", instructions: state.improve_prompt });
+      break;
+    case "window_minimize": send("window", { action: "minimize" }); break;
+    case "window_maximize": send("window", { action: "toggle_maximize" }); break;
+    case "window_close": send("window", { action: "close" }); break;
+    case "new_prompt":
+      showPrompt(null, true);
       renderStyles();
       $("prompt-label").focus();
       break;
@@ -1036,27 +1134,9 @@ $("provider-form").addEventListener("input", (event) => {
   showProviderMessage();
   renderProvider();
 });
-$("provider-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!state || $("save-provider").disabled) return;
-  const provider = $("provider").value;
-  let update = provider === "chatgpt"
-    ? { provider }
-    : { provider, url: $("endpoint-url").value, model: $("transcription-model").value };
-  if (provider === "local") {
-    const model = document.querySelector('input[name="local-model"]:checked')?.value;
-    if (!model) {
-      showProviderMessage("Download a model, then select it.", true);
-      return;
-    }
-    update = { provider, model };
-  }
-  providerPending = true;
-  showProviderMessage();
-  send("save_provider", { update, key: provider === "custom" ? $("endpoint-key").value : "" });
-  $("endpoint-key").value = "";
-  renderProvider();
-});
+$("provider-form").addEventListener("change", saveProvider);
+$("provider-form").addEventListener("submit", (event) => event.preventDefault());
+
 $("cleanup-form").addEventListener("input", (event) => {
   if (!state) return;
   cleanupDirty = true;
@@ -1064,29 +1144,18 @@ $("cleanup-form").addEventListener("input", (event) => {
   showCleanupMessage();
   renderStyles();
 });
-$("cleanup-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  submitCleanup();
-});
+$("cleanup-form").addEventListener("change", () => submitCleanup());
+$("cleanup-form").addEventListener("submit", (event) => event.preventDefault());
 $("cleanup-shortcut-form").addEventListener("input", () => { cleanupShortcutDirty = true; });
-$("cleanup-shortcut-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!state || phase !== "idle") return;
-  send("save_cleanup_shortcut", { shortcut: $("cleanup-shortcut").value, apply_to_regular: $("cleanup-regular").checked });
-});
+$("cleanup-shortcut-form").addEventListener("change", saveCleanupShortcut);
+$("cleanup-shortcut-form").addEventListener("submit", (event) => event.preventDefault());
 $("selected-prompt").addEventListener("change", () => {
   const [style, id] = $("selected-prompt").value.split(":");
   send("select_prompt", { style, custom_id: id ? Number(id) : null });
 });
-$("prompt-form").addEventListener("input", () => {
-  editingPrompt = true;
-  $("cancel-prompt").hidden = false;
-});
-$("prompt-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!state || phase !== "idle") return;
-  send("save_prompt", { id: promptId, label: $("prompt-label").value, instructions: $("prompt-instructions").value });
-});
+$("prompt-form").addEventListener("input", () => { editingPrompt = true; });
+$("prompt-form").addEventListener("change", savePrompt);
+$("prompt-form").addEventListener("submit", (event) => event.preventDefault());
 for (const id of ["app-theme", "show-whats-new"]) {
   $(id).addEventListener("change", () => {
     send("save_appearance", { theme: $("app-theme").value, show_whats_new: $("show-whats-new").checked });
@@ -1129,18 +1198,24 @@ window.hanasuReceive = ({ type, data }) => {
       break;
     case "provider_saved": {
       providerPending = false;
-      if (!data.error) providerDirty = false;
+      if (data.error) providerDirty = true;
+      else if ($("endpoint-key").value === sentProviderKey) $("endpoint-key").value = "";
+      sentProviderKey = "";
       renderProvider();
       const error = data.error || providerStatus().error;
       showProviderMessage(error, Boolean(error));
       if (!data.error) showToast("Transcription settings saved.");
+      saveQueued();
       break;
     }
     case "cleanup_saved":
       cleanupPending = false;
-      if (!data.error) cleanupDirty = false;
+      if (data.error) cleanupDirty = true;
+      else if ($("cleanup-key").value === sentCleanupKey) $("cleanup-key").value = "";
+      sentCleanupKey = "";
       renderStyles();
       showCleanupMessage(data.error || "Cleanup settings saved.", Boolean(data.error));
+      saveQueued();
       break;
     case "settings_saved":
       settingsPending = false;
@@ -1152,7 +1227,8 @@ window.hanasuReceive = ({ type, data }) => {
     case "notice":
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
       if (data.text === "Snippet saved.") resetSnippetForm();
-      if (data.text === "Post-processing shortcut saved.") { cleanupShortcutDirty = false; renderStyles(); }
+      // A rejected shortcut goes back to the saved one.
+      if (data.failed && state) renderStyles();
       if (["Prompt saved.", "Prompt deleted.", "Post-processing prompt selected."].includes(data.text)) {
         editingPrompt = false;
         renderStyles();
@@ -1161,6 +1237,18 @@ window.hanasuReceive = ({ type, data }) => {
       break;
   }
 };
+
+// Windows draws no title bar of its own; see window_action() in dashboard.rs.
+if (navigator.userAgent.includes("Windows")) {
+  document.documentElement.dataset.titlebar = "";
+  $("titlebar").addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || event.target.closest("button")) return;
+    event.preventDefault();
+    document.activeElement?.blur();
+    const action = event.target.id === "titlebar-resize" ? "resize_top" : event.detail === 2 ? "toggle_maximize" : "drag";
+    send("window", { action });
+  });
+}
 
 updateRecordButton();
 send("ready");

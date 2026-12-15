@@ -216,6 +216,30 @@ fn loaded() -> std::sync::MutexGuard<'static, Option<(String, Session)>> {
     LOADED.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Loads `model` while the user is still speaking, so the transcript comes sooner.
+/// Failures are left for `transcribe` to report.
+pub fn preload(model: &CatalogModel) {
+    let _ = load(&mut loaded(), model);
+}
+
+fn load(
+    cache: &mut Option<(String, Session)>,
+    model: &CatalogModel,
+) -> Result<(), &'static str> {
+    if cache.as_ref().is_some_and(|(id, _)| id == &model.id) {
+        return Ok(());
+    }
+    *cache = None;
+    let path = model_path(model)
+        .filter(|_| installed(model))
+        .ok_or(DOWNLOAD_MODEL)?;
+    let session = Model::load(&path)
+        .and_then(|loaded| loaded.session())
+        .map_err(|_| "Couldn't load the on-device model. Delete it in Setup and download it again.")?;
+    *cache = Some((model.id.clone(), session));
+    Ok(())
+}
+
 pub fn transcribe(
     model: &CatalogModel,
     wav: &[u8],
@@ -224,16 +248,7 @@ pub fn transcribe(
 ) -> Result<Option<String>, &'static str> {
     let pcm = decode(wav)?;
     let mut cache = loaded();
-    if !cache.as_ref().is_some_and(|(id, _)| id == &model.id) {
-        *cache = None;
-        let path = model_path(model)
-            .filter(|_| installed(model))
-            .ok_or(DOWNLOAD_MODEL)?;
-        let session = Model::load(&path)
-            .and_then(|loaded| loaded.session())
-            .map_err(|_| "Couldn't load the on-device model. Delete it in Setup and download it again.")?;
-        *cache = Some((model.id.clone(), session));
-    }
+    load(&mut cache, model)?;
     let Some((_, session)) = cache.as_mut() else {
         return Err(DOWNLOAD_MODEL);
     };
