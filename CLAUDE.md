@@ -48,6 +48,8 @@ Platform code is selected with `#[path]` attributes, so both variants expose the
 
 The top-level `src/delivery.rs` and `src/status.rs` are the Windows implementations, not shared code. Other modules (`settings.rs`, `audio.rs`, `updater.rs`, `dashboard.rs`) mix both platforms inline with `#[cfg]`. A change to shared behavior usually needs both sides edited.
 
+On Windows, `RegisterHotKey` refuses combinations the system reserves, such as Ctrl+Win+Space. `src/app/windows_hook.rs` handles those with a low-level keyboard hook that runs only while such a shortcut is set or a shortcut field has focus.
+
 On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard.
 
 ### Dashboard ↔ Rust
