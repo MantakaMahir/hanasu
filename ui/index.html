@@ -170,7 +170,7 @@
         <section id="setup" class="view" aria-labelledby="setup-page-title" hidden>
           <header class="page-title"><h1 id="setup-page-title">Setup</h1><p>Connect a transcription provider.</p></header>
           <form id="provider-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="provider-title">
-            <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose where Hanasu sends audio when you finish speaking.</p></div><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
+            <div class="panel-heading"><div><h2 id="provider-title">Transcription</h2><p>Choose what turns your speech into text.</p></div><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
             <label class="field-label" for="provider">Transcription provider</label>
             <select id="provider" disabled><option value="chatgpt">ChatGPT account</option><option value="local">On-device model (private, offline)</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div id="custom-fields" class="provider-fields">
@@ -187,7 +187,7 @@
               <p class="helper detail" id="chatgpt-account" hidden>Signed in as <strong id="chatgpt-account-name"></strong></p>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
-              <p class="helper detail">Audio never leaves this computer. Download a model once, then dictate offline. The models come from Handy’s open-source catalog and are stored in the shared Hugging Face cache, so a model Handy already downloaded is ready here too.</p>
+              <p class="helper detail">Audio never leaves this computer. Download a model once, then dictate offline. If you turn on cleanup in Styles, the transcript text still goes to the endpoint you chose there. The models come from Handy’s open-source catalog and are stored in the shared Hugging Face cache, so a model Handy already downloaded is ready here too.</p>
               <div id="local-models" class="list model-list" role="radiogroup" aria-label="On-device models"></div>
               <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
             </div>
