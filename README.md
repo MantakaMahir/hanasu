@@ -1,6 +1,6 @@
 # Hanasu — Open-source voice typing and Wispr Flow alternative
 
-**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, or bring your own OpenAI-compatible speech-to-text endpoint.
+**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, run an open-source model on your own computer, or bring your own OpenAI-compatible speech-to-text endpoint.
 
 Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
@@ -78,7 +78,7 @@ Hanasu supports auto-paste in editor and chat fields, including in VS Code and C
 
 ## Set up transcription
 
-Hanasu offers two separate providers in **Setup**.
+Hanasu offers three separate providers in **Setup**.
 
 ### ChatGPT account
 
@@ -91,6 +91,18 @@ Hanasu offers two separate providers in **Setup**.
 This mode is an unofficial integration. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
 
 ![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
+
+### On-device model (private, offline)
+
+> On-device models were added after v0.4.8. Until the next release, build from source to use them.
+
+1. In **Setup**, choose **On-device model (private, offline)**.
+2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
+3. Select the downloaded model and save. Dictation then works without an internet connection.
+
+The list has 78 open-source speech models from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral. They run on your CPU through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), so larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
+
+Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`). Hanasu can use a catalog model that Handy already downloaded, and deleting it in Hanasu removes it for Handy too.
 
 ### OpenAI-compatible endpoint
 
@@ -120,10 +132,10 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
 | **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
 | **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). Linux is not supported. |
-| **Speech-to-text provider** | **Bring your own OpenAI-compatible endpoint**, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
+| **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
-| **Offline dictation** | Use a separately configured local speech-to-text server. The public build does not include a speech model. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
-| **Where audio goes** | Directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
+| **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
+| **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
 | **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
 | **Dictionary and snippets** | Custom dictionary hints and snippets that expand locally. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
 | **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
@@ -140,22 +152,22 @@ The same workflow can be used to compose prompts for Claude Code, Codex, and Cur
 
 ### Do I need internet access?
 
-ChatGPT mode needs an internet connection. Hanasu does not bundle a speech model. To transcribe without internet access, connect it to an OpenAI-compatible transcription server running on your device.
+ChatGPT mode does. To transcribe offline, download an [on-device model](#on-device-model-private-offline) once, or connect an OpenAI-compatible transcription server running on your device.
 
 ## Where do my recordings and transcripts go?
 
-Hanasu sends the recording and dictionary hints directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
+With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
 
 ## Build from source
 
-Use stable Rust. On Windows, run `cargo build --locked --release` from an x64 Visual Studio Developer PowerShell with the C++ Build Tools and Windows SDK installed. The executable is `target/release/hanasu-dictation.exe`. Run `./scripts/package-windows.ps1` to build Setup and the portable download under `target/packages/`.
+Use stable Rust. On Windows, run `cargo build --locked --release` from an x64 Visual Studio Developer PowerShell with the C++ Build Tools, CMake, and Windows SDK installed. The executable is `target/release/hanasu-dictation.exe`. Run `./scripts/package-windows.ps1` to build Setup and the portable download under `target/packages/`.
 
 On Ubuntu 24.04, install the build dependencies and package the binary:
 
 ```sh
-sudo apt install build-essential pkg-config dpkg-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+sudo apt install build-essential cmake pkg-config dpkg-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
   libayatana-appindicator3-dev libasound2-dev libpulse-dev libssl-dev libdbus-1-dev
 cargo build --locked --release
 bash scripts/package-linux.sh
