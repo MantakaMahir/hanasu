@@ -29,7 +29,7 @@ use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
 
 const APP_NAME: &str = "Hanasu";
-const TICK_MS: u32 = 30;
+const TICK_MS: u32 = 16;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
 const RELEASES_URL: &str = concat!(
@@ -2275,9 +2275,7 @@ impl App {
     fn tick(&mut self) {
         let now = Instant::now();
         self.advance_playback(now);
-        if matches!(self.phase, Phase::Listening { .. }) {
-            self.status.meter(self.level.load(Ordering::Relaxed));
-        }
+        self.status.meter(self.level.load(Ordering::Relaxed));
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
@@ -2328,6 +2326,8 @@ impl App {
                     recording,
                     completed,
                     working,
+                    // A held shortcut finishes on release, so buttons would only be in the way.
+                    self.key_down.is_none(),
                     self.settings.advanced.overlay_at_top,
                 );
             }

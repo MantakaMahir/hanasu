@@ -1,5 +1,5 @@
 use super::{APP_NAME, App, Event, TICK_MS, Tray, bind_events, prepare_data_dir};
-use crate::dashboard::Dashboard;
+use crate::dashboard::{Command, Dashboard};
 use crate::delivery::{Delivery, PendingDelivery, Target};
 use crate::settings::wide;
 use crate::status::StatusWindow;
@@ -175,10 +175,18 @@ pub fn run() -> Result<(), &'static str> {
         timer_running: false,
         window,
     };
+    let notify = waker.clone();
+    let status = StatusWindow::new(instance, move |finish| {
+        notify.post(Event::Dashboard(if finish {
+            Command::ToggleRecording
+        } else {
+            Command::CancelRecording
+        }));
+    })?;
     let mut app = App::new(
         desktop,
         Some(Tray::new()?),
-        StatusWindow::new(instance)?,
+        status,
         dashboard,
         waker,
         data_dir,

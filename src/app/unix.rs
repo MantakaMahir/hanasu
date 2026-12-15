@@ -1,5 +1,5 @@
 use super::{APP_NAME, App, Event, TICK_MS, Tray, bind_events, prepare_data_dir};
-use crate::dashboard::Dashboard;
+use crate::dashboard::{Command, Dashboard};
 use crate::delivery::{Delivery, PendingDelivery, Target};
 use crate::status::StatusWindow;
 use global_hotkey::{GlobalHotKeyManager, hotkey::HotKey};
@@ -233,10 +233,18 @@ fn start(
     let dashboard = Dashboard::new(target, &data_dir, move |command| {
         notify.post(Event::Dashboard(command));
     })?;
+    let notify = waker.clone();
+    let status = StatusWindow::new(target, is_x11(), move |finish| {
+        notify.post(Event::Dashboard(if finish {
+            Command::ToggleRecording
+        } else {
+            Command::CancelRecording
+        }));
+    });
     App::new(
         Desktop::new(),
         Tray::new().ok(),
-        StatusWindow::new(target, is_x11()),
+        status,
         dashboard,
         waker,
         data_dir,

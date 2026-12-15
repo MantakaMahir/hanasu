@@ -1,16 +1,62 @@
+//! The floating dictation pill: cancel, live bars, a clock, and finish.
+//!
+//! Each frame is drawn into a bitmap with antialiased shapes and handed to Windows
+//! with per-pixel transparency. The window never takes focus, so the app being
+//! dictated into keeps it even when a button is clicked.
+
 use crate::settings::wide;
+use std::cell::RefCell;
+use std::f32::consts::TAU;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use std::time::Instant;
+use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+// Sizes are in pixels at 96 DPI.
+const HEIGHT: f32 = 44.0;
+const BUTTON: f32 = 16.0;
+const CANCEL_X: f32 = 6.0 + BUTTON;
+const FINISH_INSET: f32 = 8.0 + BUTTON;
+const BAR: f32 = 2.5;
+const BARS: usize = 18;
+const WORKING_BARS: usize = 10;
+const MAX_TEXT: f32 = 380.0;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Content {
+    Recording { controls: bool },
+    Working,
+    Completed,
+    Message,
+}
+
+type Click = Box<dyn Fn(bool)>;
+
+thread_local! {
+    /// Called with true for finish and false for cancel.
+    static ON_CLICK: RefCell<Option<Click>> = const { RefCell::new(None) };
+}
 
 pub struct StatusWindow {
     window: HWND,
-    needs_meter: bool,
-    level: u32,
+    content: Content,
+    text: String,
+    visible: bool,
+    /// The monitor's DPI scale and the pill's center and top edge.
+    scale: f32,
+    center: i32,
+    top: i32,
+    width: f32,
+    target: f32,
+    started: Instant,
+    shown: Instant,
+    drawn: Instant,
+    level: f32,
+    second: u64,
     reduce_motion: bool,
 }
 
@@ -19,11 +65,15 @@ impl StatusWindow {
         true
     }
 
-    pub fn new(instance: HINSTANCE) -> Result<Self, &'static str> {
+    pub fn new(
+        instance: HINSTANCE,
+        on_click: impl Fn(bool) + 'static,
+    ) -> Result<Self, &'static str> {
         let name = wide("DesktopDictationStatus");
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
             hInstance: instance,
+            hCursor: unsafe { LoadCursorW(null_mut(), IDC_ARROW) },
             lpszClassName: name.as_ptr(),
             ..Default::default()
         };
@@ -47,22 +97,32 @@ impl StatusWindow {
         if window.is_null() {
             return Err("Couldn't create the dictation indicator.");
         }
-        unsafe {
-            SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
-        }
+        ON_CLICK.set(Some(Box::new(on_click)));
         let mut animations = 1_i32;
         unsafe {
             SystemParametersInfoW(
                 SPI_GETCLIENTAREAANIMATION,
                 0,
-                (&mut animations as *mut i32).cast(),
+                (&raw mut animations).cast(),
                 0,
             );
         }
+        let now = Instant::now();
         Ok(Self {
             window,
-            needs_meter: false,
-            level: 0,
+            content: Content::Message,
+            text: String::new(),
+            visible: false,
+            scale: 1.0,
+            center: 0,
+            top: 0,
+            width: 0.0,
+            target: 0.0,
+            started: now,
+            shown: now,
+            drawn: now,
+            level: 0.0,
+            second: 0,
             reduce_motion: animations == 0,
         })
     }
@@ -73,22 +133,28 @@ impl StatusWindow {
         recording: bool,
         completed: bool,
         working: bool,
+        controls: bool,
         at_top: bool,
     ) {
-        self.needs_meter = recording;
-        self.level = 0;
-        let mode = if recording {
-            1
+        let content = if recording {
+            Content::Recording { controls }
         } else if completed {
-            2
+            Content::Completed
         } else if working {
-            3
+            Content::Working
         } else {
-            0
+            Content::Message
         };
+        let now = Instant::now();
+        if recording && !(self.visible && matches!(self.content, Content::Recording { .. })) {
+            self.started = now;
+            self.level = 0.0;
+        }
+        self.content = content;
+        self.text = text.into();
+        self.second = 0;
         unsafe {
-            let active = GetForegroundWindow();
-            let display = MonitorFromWindow(active, MONITOR_DEFAULTTOPRIMARY);
+            let display = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
             let mut info = MONITORINFO {
                 cbSize: size_of::<MONITORINFO>() as u32,
                 ..Default::default()
@@ -99,53 +165,282 @@ impl StatusWindow {
             let mut dpi = 96;
             let mut dpi_y = 96;
             GetDpiForMonitor(display, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
-            let scaled = |pixels: i32| pixels * dpi as i32 / 96;
+            self.scale = dpi as f32 / 96.0;
             let area = info.rcWork;
-            let width = scaled(
-                (if recording { 236 } else { 174 })
-                    + 6 * (text.chars().count().saturating_sub(20) as i32),
-            )
-            .min(scaled(420))
-            .min(area.right - area.left);
-            let height = scaled(44);
+            let margin = (24.0 * self.scale) as i32;
+            self.center = (area.left + area.right) / 2;
+            self.top = if at_top {
+                area.top + margin
+            } else {
+                area.bottom - margin - (HEIGHT * self.scale) as i32
+            };
             SetWindowTextW(self.window, wide(text).as_ptr());
-            SetWindowLongPtrW(self.window, GWLP_USERDATA, mode);
-            let shape = CreateRoundRectRgn(0, 0, width + 1, height + 1, height, height);
-            if !shape.is_null() && SetWindowRgn(self.window, shape, 0) == 0 {
-                DeleteObject(shape);
-            }
+            // Only the recording buttons take clicks; everything else lets them through.
+            let clickable = content == (Content::Recording { controls: true });
+            SetWindowLongPtrW(self.window, GWLP_USERDATA, isize::from(clickable));
+            let style = GetWindowLongPtrW(self.window, GWL_EXSTYLE);
+            let through = WS_EX_TRANSPARENT as isize;
+            SetWindowLongPtrW(
+                self.window,
+                GWL_EXSTYLE,
+                if clickable {
+                    style & !through
+                } else {
+                    style | through
+                },
+            );
+        }
+        self.target = match content {
+            Content::Recording { controls: true } => 228.0,
+            Content::Recording { controls: false } => 164.0,
+            Content::Working | Content::Completed => text_start(content) + self.text_width() + 16.0,
+            Content::Message => 2.0 * text_start(content) + self.text_width(),
+        };
+        if !self.visible {
+            self.shown = now;
+            self.drawn = now;
+        }
+        if !self.visible || self.reduce_motion {
+            self.width = self.target;
+        }
+        self.visible = true;
+        self.draw();
+        unsafe {
             SetWindowPos(
                 self.window,
                 HWND_TOPMOST,
-                area.left + (area.right - area.left - width) / 2,
-                if at_top {
-                    area.top + scaled(24)
-                } else {
-                    area.bottom - height - scaled(24)
-                },
-                width,
-                height,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
             );
-            InvalidateRect(self.window, null(), 0);
         }
     }
 
-    pub fn hide(&self) {
+    pub fn hide(&mut self) {
+        self.visible = false;
         unsafe {
             ShowWindow(self.window, SW_HIDE);
         }
     }
 
+    /// Draws the next animation frame, if there is one.
     pub fn meter(&mut self, level: u32) {
-        if !self.needs_meter || self.reduce_motion || self.level == level {
+        if !self.visible {
             return;
         }
-        self.level = level;
-        unsafe {
-            SetWindowLongPtrW(self.window, GWLP_USERDATA, (level as isize) << 2 | 1);
-            InvalidateRect(self.window, null(), 0);
+        let recording = matches!(self.content, Content::Recording { .. });
+        if self.reduce_motion {
+            if recording && self.started.elapsed().as_secs() != self.second {
+                self.draw();
+            }
+            return;
         }
+        let elapsed = self.drawn.elapsed().as_secs_f32().min(0.1);
+        self.drawn = Instant::now();
+        let moving = (self.width - self.target).abs() > 0.25;
+        self.width = if moving {
+            self.target + (self.width - self.target) * (-elapsed * 22.0).exp()
+        } else {
+            self.target
+        };
+        if recording {
+            // Rise quickly with the voice and fall back gently.
+            let level = (level.min(1000) as f32 / 1000.0).sqrt();
+            let speed = if level > self.level { 28.0 } else { 7.0 };
+            self.level = level + (self.level - level) * (-elapsed * speed).exp();
+        }
+        if recording || self.content == Content::Working || moving || self.opacity() < 1.0 {
+            self.draw();
+        } else if self.second != u64::MAX {
+            // One last frame at the final size and opacity.
+            self.second = u64::MAX;
+            self.draw();
+        }
+    }
+
+    fn opacity(&self) -> f32 {
+        if self.reduce_motion {
+            1.0
+        } else {
+            (self.shown.elapsed().as_secs_f32() / 0.14).min(1.0)
+        }
+    }
+
+    fn text_width(&self) -> f32 {
+        unsafe {
+            let surface = CreateCompatibleDC(null_mut());
+            let font = text_font(self.scale, false);
+            let previous = SelectObject(surface, font);
+            let mut bounds = RECT {
+                right: (MAX_TEXT * self.scale) as i32,
+                ..Default::default()
+            };
+            let text = wide(&self.text);
+            DrawTextW(
+                surface,
+                text.as_ptr(),
+                -1,
+                &mut bounds,
+                DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT,
+            );
+            SelectObject(surface, previous);
+            DeleteObject(font);
+            DeleteDC(surface);
+            (bounds.right + 1) as f32 / self.scale
+        }
+    }
+
+    fn draw(&mut self) {
+        let width = (self.width * self.scale).round().max(1.0) as i32;
+        let height = (HEIGHT * self.scale).round() as i32;
+        let origin = POINT {
+            x: self.center - width / 2,
+            y: self.top,
+        };
+        unsafe {
+            let surface = CreateCompatibleDC(null_mut());
+            let format = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits = null_mut();
+            let bitmap =
+                CreateDIBSection(surface, &format, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+            if bitmap.is_null() || bits.is_null() {
+                DeleteDC(surface);
+                return;
+            }
+            let previous = SelectObject(surface, bitmap);
+            let mut canvas = Canvas {
+                pixels: std::slice::from_raw_parts_mut(
+                    bits.cast::<u32>(),
+                    width as usize * height as usize,
+                ),
+                width: width as usize,
+                scale: self.scale,
+            };
+            self.render(surface, &mut canvas, origin);
+            let size = SIZE {
+                cx: width,
+                cy: height,
+            };
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: (self.opacity() * 255.0) as u8,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+            UpdateLayeredWindow(
+                self.window,
+                null_mut(),
+                &origin,
+                &size,
+                surface,
+                &POINT::default(),
+                0,
+                &blend,
+                ULW_ALPHA,
+            );
+            SelectObject(surface, previous);
+            DeleteObject(bitmap);
+            DeleteDC(surface);
+        }
+    }
+
+    fn render(&mut self, surface: HDC, canvas: &mut Canvas<'_>, origin: POINT) {
+        let colors = Colors::current();
+        let middle = HEIGHT / 2.0;
+        canvas.pixels.fill(colors.background);
+        // Content is laid out for the final width, so it stays put while the pill resizes.
+        let left = (self.width - self.target) / 2.0;
+        let time = self.started.elapsed();
+        match self.content {
+            Content::Recording { controls } => {
+                let start = left + if controls { 50.0 } else { 18.0 };
+                for (index, (delay, duration, height)) in bars().enumerate() {
+                    let wave = if self.reduce_motion {
+                        0.5
+                    } else {
+                        let phase = (time.as_secs_f32() * 1000.0 + delay) / duration;
+                        0.5 - 0.5 * (phase * TAU).cos()
+                    };
+                    let size = height * (0.3 + 0.7 * wave * (0.3 + 0.7 * self.level));
+                    canvas.bar(start, index, size, colors.foreground, 0.9);
+                }
+                let seconds = time.as_secs();
+                self.second = seconds;
+                let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+                let clock_left = start + 95.0;
+                canvas.text(surface, &clock, true, clock_left, 40.0, colors.muted);
+                if controls {
+                    let mut cursor = POINT::default();
+                    unsafe { GetCursorPos(&mut cursor) };
+                    let x = (cursor.x - origin.x) as f32 / self.scale;
+                    let y = (cursor.y - origin.y) as f32 / self.scale;
+                    let over = |center: f32| (x - center).hypot(y - middle) <= BUTTON;
+
+                    let cancel = left + CANCEL_X;
+                    let hover = over(cancel);
+                    if hover {
+                        canvas.circle(cancel, middle, BUTTON, colors.foreground, 0.1);
+                    }
+                    let ink = if hover {
+                        colors.foreground
+                    } else {
+                        colors.muted
+                    };
+                    let arm = 3.6;
+                    for side in [-arm, arm] {
+                        canvas.line(
+                            (cancel - arm, middle - side),
+                            (cancel + arm, middle + side),
+                            0.8,
+                            ink,
+                            1.0,
+                        );
+                    }
+
+                    let finish = left + self.target - FINISH_INSET;
+                    let strength = if over(finish) { 1.0 } else { 0.93 };
+                    canvas.circle(finish, middle, BUTTON, colors.foreground, strength);
+                    canvas.check(finish, middle, colors.background);
+                }
+            }
+            Content::Working => {
+                for (index, (_, _, height)) in bars().take(WORKING_BARS).enumerate() {
+                    let glow = if self.reduce_motion {
+                        0.5
+                    } else {
+                        let phase = self.shown.elapsed().as_secs_f32() / 1.1 - index as f32 * 0.08;
+                        0.5 + 0.3 * (phase * TAU).sin()
+                    };
+                    canvas.bar(left + 16.0, index, height * 0.4, colors.foreground, glow);
+                }
+            }
+            Content::Completed => canvas.check(left + 22.0, middle, colors.success),
+            Content::Message => {}
+        }
+        if !matches!(self.content, Content::Recording { .. }) {
+            canvas.text(
+                surface,
+                &self.text,
+                false,
+                left + text_start(self.content),
+                MAX_TEXT,
+                colors.foreground,
+            );
+        }
+        canvas.finish(self.width, colors.border);
     }
 }
 
@@ -157,96 +452,207 @@ impl Drop for StatusWindow {
     }
 }
 
-unsafe extern "system" fn window_proc(
-    window: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if message == WM_PAINT {
-        paint(window);
-        return 0;
+fn text_start(content: Content) -> f32 {
+    match content {
+        Content::Working => 16.0 + WORKING_BARS as f32 * 2.0 * BAR + 6.0,
+        Content::Completed => 36.0,
+        _ => 18.0,
     }
-    unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-fn paint(window: HWND) {
-    unsafe {
-        let mut text = [0_u16; 256];
-        let length = GetWindowTextW(window, text.as_mut_ptr(), text.len() as i32);
-        let mut paint = PAINTSTRUCT::default();
-        let surface = BeginPaint(window, &mut paint);
-        let mut rect = RECT::default();
-        GetClientRect(window, &mut rect);
-        let dpi = GetDpiForWindow(window).max(96) as i32;
-        let inset = 16 * dpi / 96;
-        let mark = 8 * dpi / 96;
-        let mid = (rect.bottom - rect.top) / 2;
-        let signal = GetWindowLongPtrW(window, GWLP_USERDATA);
-        let mode = signal & 3;
-        let recording = mode == 1;
-        let mut high_contrast = HIGHCONTRASTW {
+/// Each bar's delay and duration in milliseconds, and its full height.
+fn bars() -> impl Iterator<Item = (f32, f32, f32)> {
+    (0..BARS).map(|index| {
+        (
+            (index * 67 % 480) as f32,
+            (640 + index * 131 % 420) as f32,
+            (8 + index * 53 % 12) as f32,
+        )
+    })
+}
+
+struct Colors {
+    background: u32,
+    foreground: u32,
+    muted: u32,
+    success: u32,
+    border: u32,
+}
+
+impl Colors {
+    fn current() -> Self {
+        let mut contrast = HIGHCONTRASTW {
             cbSize: size_of::<HIGHCONTRASTW>() as u32,
             ..Default::default()
         };
-        SystemParametersInfoW(
-            SPI_GETHIGHCONTRAST,
-            high_contrast.cbSize,
-            (&mut high_contrast as *mut HIGHCONTRASTW).cast(),
-            0,
-        );
-        let high_contrast = high_contrast.dwFlags & HCF_HIGHCONTRASTON != 0;
-        let foreground = if high_contrast {
-            GetSysColor(COLOR_WINDOWTEXT)
-        } else {
-            0x00f8f8f7
-        };
-        let background = if high_contrast {
-            GetSysColor(COLOR_WINDOW)
-        } else {
-            0x00161514
-        };
-        let base = CreateSolidBrush(background);
-        FillRect(surface, &rect, base);
-        DeleteObject(base);
-        let accent: COLORREF = if high_contrast {
-            foreground
-        } else {
-            match mode {
-                1 => 0x00ff998f,
-                2 => 0x0082b74c,
-                3 => foreground,
-                _ => foreground,
-            }
-        };
-        let brush = CreateSolidBrush(accent);
-        let old_brush = SelectObject(surface, brush);
-        let old_pen = SelectObject(surface, GetStockObject(NULL_PEN));
-        Ellipse(surface, inset, mid - mark / 2, inset + mark, mid + mark / 2);
-        SelectObject(surface, old_pen);
-        SelectObject(surface, old_brush);
-        DeleteObject(brush);
-        if recording {
-            let level = ((signal >> 2) as f32 / 1000.0).sqrt();
-            let wave = CreateSolidBrush(accent);
-            for (index, peak) in [7, 13, 21, 15, 9, 5].into_iter().enumerate() {
-                let x = inset + mark + (10 + index as i32 * 5) * dpi / 96;
-                let height = ((4.0 + peak as f32 * (0.25 + level * 0.75)) as i32) * dpi / 96;
-                let bar = RECT {
-                    left: x,
-                    top: mid - height / 2,
-                    right: x + 2 * dpi / 96,
-                    bottom: mid + height / 2,
-                };
-                FillRect(surface, &bar, wave);
-            }
-            DeleteObject(wave);
-            rect.left += 38 * dpi / 96;
+        unsafe {
+            SystemParametersInfoW(
+                SPI_GETHIGHCONTRAST,
+                contrast.cbSize,
+                (&raw mut contrast).cast(),
+                0,
+            );
         }
-        rect.left += 2 * inset + mark;
-        rect.right -= inset;
-        let font = CreateFontW(
-            -15 * dpi / 96,
+        if contrast.dwFlags & HCF_HIGHCONTRASTON != 0 {
+            let foreground = swap_red_blue(unsafe { GetSysColor(COLOR_WINDOWTEXT) });
+            Self {
+                background: swap_red_blue(unsafe { GetSysColor(COLOR_WINDOW) }),
+                foreground,
+                muted: foreground,
+                success: foreground,
+                border: foreground,
+            }
+        } else {
+            Self {
+                background: 0x0B0B0D,
+                foreground: 0xF5F5F5,
+                muted: 0xA3A3A3,
+                success: 0x4CB782,
+                border: 0x2B2B2F,
+            }
+        }
+    }
+}
+
+/// GDI colors are 0xBBGGRR; bitmap pixels are 0xRRGGBB.
+fn swap_red_blue(color: u32) -> u32 {
+    (color & 0xFF) << 16 | color & 0xFF00 | color >> 16 & 0xFF
+}
+
+struct Canvas<'a> {
+    pixels: &'a mut [u32],
+    width: usize,
+    scale: f32,
+}
+
+impl Canvas<'_> {
+    /// A line with round ends, from `a` to `b`, reaching `radius` to each side.
+    fn line(&mut self, a: (f32, f32), b: (f32, f32), radius: f32, color: u32, alpha: f32) {
+        let [ax, ay, bx, by, radius] = [a.0, a.1, b.0, b.1, radius].map(|value| value * self.scale);
+        let height = self.pixels.len() / self.width;
+        let range = |low: f32, high: f32, limit: usize| {
+            let low = (low - radius - 1.0).max(0.0) as usize;
+            let high = (high + radius + 2.0).max(0.0) as usize;
+            low.min(limit)..high.min(limit)
+        };
+        for y in range(ay.min(by), ay.max(by), height) {
+            for x in range(ax.min(bx), ax.max(bx), self.width) {
+                let distance = distance((x as f32 + 0.5, y as f32 + 0.5), (ax, ay), (bx, by));
+                let cover = (radius - distance + 0.5).clamp(0.0, 1.0) * alpha;
+                let pixel = &mut self.pixels[y * self.width + x];
+                *pixel = mix(*pixel, color, cover);
+            }
+        }
+    }
+
+    fn circle(&mut self, x: f32, y: f32, radius: f32, color: u32, alpha: f32) {
+        self.line((x, y), (x, y), radius, color, alpha);
+    }
+
+    fn bar(&mut self, start: f32, index: usize, height: f32, color: u32, alpha: f32) {
+        let x = start + index as f32 * 2.0 * BAR + BAR / 2.0;
+        let reach = (height / 2.0 - BAR / 2.0).max(0.0);
+        let middle = HEIGHT / 2.0;
+        self.line(
+            (x, middle - reach),
+            (x, middle + reach),
+            BAR / 2.0,
+            color,
+            alpha,
+        );
+    }
+
+    fn check(&mut self, x: f32, y: f32, color: u32) {
+        let corner = (x - 1.4, y + 3.4);
+        self.line((x - 4.6, y + 0.2), corner, 0.9, color, 1.0);
+        self.line(corner, (x + 4.8, y - 3.6), 0.9, color, 1.0);
+    }
+
+    fn text(&mut self, surface: HDC, text: &str, clock: bool, left: f32, width: f32, color: u32) {
+        let text = wide(text);
+        let height = (self.pixels.len() / self.width) as i32;
+        let style = DT_LEFT | DT_WORDBREAK | DT_NOPREFIX;
+        unsafe {
+            let font = text_font(self.scale, clock);
+            let previous = SelectObject(surface, font);
+            SetBkMode(surface, TRANSPARENT as i32);
+            SetTextColor(surface, swap_red_blue(color));
+            let mut rect = RECT {
+                left: (left * self.scale).round() as i32,
+                right: ((left + width) * self.scale).round() as i32 + 1,
+                ..Default::default()
+            };
+            let mut bounds = rect;
+            let used = DrawTextW(
+                surface,
+                text.as_ptr(),
+                -1,
+                &mut bounds,
+                style | DT_CALCRECT,
+            );
+            rect.top = ((height - used) / 2).max(0);
+            rect.bottom = height;
+            DrawTextW(surface, text.as_ptr(), -1, &mut rect, style);
+            // GDI may batch; the pixels are read directly after this.
+            GdiFlush();
+            SelectObject(surface, previous);
+            DeleteObject(font);
+        }
+    }
+
+    /// Cuts the pill shape, adds its border, and premultiplies for the compositor.
+    fn finish(&mut self, width: f32, border: u32) {
+        let radius = HEIGHT / 2.0 * self.scale;
+        let a = (radius, radius);
+        let b = ((width * self.scale - radius).max(radius), radius);
+        for (index, pixel) in self.pixels.iter_mut().enumerate() {
+            let point = (
+                (index % self.width) as f32 + 0.5,
+                (index / self.width) as f32 + 0.5,
+            );
+            let edge = radius - distance(point, a, b);
+            let cover = edge.clamp(0.0, 1.0);
+            let line = (self.scale.max(1.0) + 0.5 - edge).clamp(0.0, 1.0);
+            let color = mix(*pixel, border, line);
+            let channel = |shift: u32| ((color >> shift & 0xFF) as f32 * cover).round() as u32;
+            *pixel = ((cover * 255.0).round() as u32) << 24
+                | channel(16) << 16
+                | channel(8) << 8
+                | channel(0);
+        }
+    }
+}
+
+/// The distance from `point` to the segment between `a` and `b`.
+fn distance(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (x, y) = (point.0 - a.0, point.1 - a.1);
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx * dx + dy * dy;
+    let along = if length > 0.0 {
+        ((x * dx + y * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (x - dx * along).hypot(y - dy * along)
+}
+
+fn mix(from: u32, to: u32, amount: f32) -> u32 {
+    let channel = |shift: u32| {
+        let (from, to) = ((from >> shift & 0xFF) as f32, (to >> shift & 0xFF) as f32);
+        ((from + (to - from) * amount).round() as u32) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
+fn text_font(scale: f32, clock: bool) -> HFONT {
+    let (size, face) = if clock {
+        (12.0, "Consolas")
+    } else {
+        (13.0, "Segoe UI")
+    };
+    unsafe {
+        CreateFontW(
+            -(size * scale).round() as i32,
             0,
             0,
             0,
@@ -257,28 +663,58 @@ fn paint(window: HWND) {
             DEFAULT_CHARSET as u32,
             0,
             0,
+            ANTIALIASED_QUALITY as u32,
             0,
-            0,
-            wide("Segoe UI").as_ptr(),
-        );
-        let previous = SelectObject(surface, font);
-        SetBkMode(surface, TRANSPARENT as i32);
-        SetTextColor(surface, foreground);
-        let style = DT_LEFT | DT_WORDBREAK | DT_NOPREFIX;
-        let mut bounds = rect;
-        let height = DrawTextW(
-            surface,
-            text.as_ptr(),
-            length,
-            &mut bounds,
-            style | DT_CALCRECT,
-        );
-        rect.top += ((rect.bottom - rect.top - height) / 2).max(0);
-        DrawTextW(surface, text.as_ptr(), length, &mut rect, style);
-        if !previous.is_null() {
-            SelectObject(surface, previous);
+            wide(face).as_ptr(),
+        )
+    }
+}
+
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+        WM_LBUTTONUP => {
+            let mut rect = RECT::default();
+            unsafe { GetClientRect(window, &mut rect) };
+            let x = i32::from(lparam as i16);
+            // Each button's target is the square end of the pill it sits in.
+            let reach = rect.bottom;
+            let clickable = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } != 0;
+            if clickable && (x < reach || x > rect.right - reach) {
+                ON_CLICK.with_borrow(|click| {
+                    if let Some(click) = click {
+                        click(x >= reach);
+                    }
+                });
+            }
+            0
         }
-        DeleteObject(font);
-        EndPaint(window, &paint);
+        _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pill_is_opaque_inside_and_clear_at_the_corners() {
+        let (width, height) = (100, 44);
+        let mut pixels = vec![0x0B0B0D; width * height];
+        let mut canvas = Canvas {
+            pixels: &mut pixels,
+            width,
+            scale: 1.0,
+        };
+        canvas.circle(50.0, 22.0, 10.0, 0xFFFFFF, 1.0);
+        canvas.finish(width as f32, 0x2B2B2F);
+        assert_eq!(pixels[0], 0);
+        assert_eq!(pixels[22 * width + 50], 0xFFFF_FFFF);
+        assert_eq!(pixels[22 * width + 30], 0xFF0B_0B0D);
     }
 }

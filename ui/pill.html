@@ -5,36 +5,80 @@
   <title>Hanasu recording indicator</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: transparent; }
-    body { display: grid; place-items: center; color: #F7F8F8; font: 14px Inter, -apple-system, system-ui, sans-serif; }
-    main { display: flex; align-items: center; gap: 9px; min-width: 152px; max-width: calc(100% - 6px); min-height: 34px; padding: 6px 13px; background: #141516; border: 1px solid #34343A; border-radius: 24px; }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+    body { display: grid; place-items: center; color: #F5F5F5; font: 13px Inter, -apple-system, system-ui, sans-serif; user-select: none; cursor: default; }
+    main { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 6px); height: 44px; padding: 6px 18px; background: #0B0B0D; border: 1px solid #2B2B2F; border-radius: 22px; animation: enter .14s ease-out; }
     main[hidden] { display: none; }
-    #signal { flex: 0 0 7px; height: 7px; border-radius: 50%; background: #8A8F98; }
-    [data-state="recording"] #signal { background: #8F99FF; }
-    [data-state="working"] #signal { background: #F7F8F8; }
-    [data-state="complete"] #signal { background: #4CB782; }
-    #meter { display: none; gap: 2px; align-items: center; height: 22px; }
-    [data-state="recording"] #meter { display: flex; }
-    #meter b { width: 2px; border-radius: 2px; background: #8F99FF; height: calc(3px + var(--peak) * var(--level, .4)); }
+    main[data-controls] { padding: 6px 8px 6px 6px; }
+    button { display: none; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #A3A3A3; transition: background-color .15s, color .15s, transform .16s cubic-bezier(.23, 1, .32, 1); }
+    [data-controls] button { display: grid; }
+    button:hover { background: rgb(255 255 255 / .1); color: #F5F5F5; }
+    button:active { transform: scale(.92); }
+    #finish, #finish:hover { background: #F5F5F5; color: #0B0B0D; }
+    svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    #bars { display: none; align-items: center; gap: 2.5px; height: 24px; padding: 0 4px; }
+    [data-state="recording"] #bars, [data-state="working"] #bars { display: flex; }
+    #bars b { width: 2.5px; border-radius: 2px; background: #F5F5F5; transform: scaleY(.4); }
+    [data-state="recording"] #bars { transform: scaleY(var(--level, .4)); transition: transform .08s linear; }
+    [data-state="recording"] #bars b { animation: bar 640ms ease-in-out infinite; }
+    [data-state="working"] #bars b { animation: glow 1.1s ease-in-out infinite; }
+    [data-state="working"] #bars b:nth-child(n + 11) { display: none; }
+    #clock { display: none; min-width: 30px; color: #A3A3A3; font: 12px ui-monospace, "DejaVu Sans Mono", monospace; font-variant-numeric: tabular-nums; }
+    [data-state="recording"] #clock { display: block; }
+    [data-state="recording"] #text { display: none; }
+    #done { display: none; color: #4CB782; }
+    [data-state="complete"] #done { display: block; }
     #text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-    @media (prefers-reduced-motion: reduce) { #meter b { height: calc(3px + var(--peak) * .45); } }
+    @keyframes enter { from { opacity: 0; } }
+    @keyframes bar { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+    @keyframes glow { 0%, 100% { opacity: .3; } 50% { opacity: .8; } }
+    @media (prefers-reduced-motion: reduce) { main, #bars b { animation: none !important; } [data-state="recording"] #bars b { transform: scaleY(.5); } #bars { transition: none !important; } }
   </style>
 </head>
 <body>
-  <main hidden aria-live="polite">
-    <span id="signal" aria-hidden="true"></span>
-    <span id="meter" aria-hidden="true"><b style="--peak: 7px"></b><b style="--peak: 13px"></b><b style="--peak: 18px"></b><b style="--peak: 12px"></b><b style="--peak: 8px"></b></span>
-    <span id="text"></span>
+  <main hidden>
+    <button id="cancel" type="button" aria-label="Cancel recording" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <svg id="done" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
+    <span id="bars" aria-hidden="true"></span>
+    <span id="clock" role="timer"></span>
+    <span id="text" role="status"></span>
+    <button id="finish" type="button" aria-label="Finish recording" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg></button>
   </main>
   <script>
     const pill = document.querySelector("main");
     const text = document.querySelector("#text");
-    window.setLevel = (level) => pill.style.setProperty("--level", .35 + level * .65);
-    window.setPill = (message, state) => {
+    const clock = document.querySelector("#clock");
+    let started = 0;
+    let timer;
+    document.querySelector("#bars").append(...Array.from({ length: 18 }, (_, index) => {
+      const bar = document.createElement("b");
+      bar.style.height = `${8 + index * 53 % 12}px`;
+      bar.style.animationDelay = `-${index * 67 % 480}ms`;
+      if (index * 131 % 420) bar.style.setProperty("animation-duration", `${640 + index * 131 % 420}ms`);
+      return bar;
+    }));
+    const tick = () => {
+      const seconds = Math.floor((Date.now() - started) / 1000);
+      clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    };
+    for (const id of ["cancel", "finish"]) {
+      document.getElementById(id).addEventListener("click", () => window.ipc?.postMessage(id));
+    }
+    window.setLevel = (level) => pill.style.setProperty("--level", .4 + level * .6);
+    window.setPill = (message, state, controls) => {
       text.textContent = message;
+      if (state === "recording" && pill.dataset.state !== "recording") {
+        started = Date.now();
+        window.setLevel(0);
+      }
+      clearInterval(timer);
+      if (state === "recording") {
+        tick();
+        timer = setInterval(tick, 250);
+      }
       pill.dataset.state = state;
+      pill.toggleAttribute("data-controls", controls);
       pill.hidden = false;
-      window.setLevel(0);
     };
     if (window.hanasuPill) window.setPill(...window.hanasuPill);
   </script>

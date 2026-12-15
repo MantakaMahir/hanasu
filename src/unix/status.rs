@@ -21,9 +21,14 @@ struct Pill {
 }
 
 impl StatusWindow {
-    pub fn new<T>(target: &EventLoopWindowTarget<T>, can_position: bool) -> Self {
+    /// `on_click` receives true for finish and false for cancel.
+    pub fn new<T>(
+        target: &EventLoopWindowTarget<T>,
+        can_position: bool,
+        on_click: impl Fn(bool) + 'static,
+    ) -> Self {
         let inner = if can_position {
-            Pill::new(target)
+            Pill::new(target, on_click)
         } else {
             None
         };
@@ -40,6 +45,7 @@ impl StatusWindow {
         recording: bool,
         completed: bool,
         working: bool,
+        controls: bool,
         at_top: bool,
     ) {
         if let Some(pill) = &mut self.inner {
@@ -52,9 +58,12 @@ impl StatusWindow {
             } else {
                 "idle"
             };
+            // Only the recording buttons take clicks; everything else lets them through.
+            let controls = recording && controls;
+            pill.set_clickable(controls);
             let text = serde_json::Value::from(text);
             let _ = pill.view.evaluate_script(&format!(
-                "window.hanasuPill = [{text}, '{state}']; window.setPill?.(...window.hanasuPill);"
+                "window.hanasuPill = [{text}, '{state}', {controls}]; window.setPill?.(...window.hanasuPill);"
             ));
             pill.recording = recording;
             pill.level = 0;
@@ -83,7 +92,10 @@ impl StatusWindow {
 }
 
 impl Pill {
-    fn new<T>(target: &EventLoopWindowTarget<T>) -> Option<Self> {
+    fn new<T>(
+        target: &EventLoopWindowTarget<T>,
+        on_click: impl Fn(bool) + 'static,
+    ) -> Option<Self> {
         let builder = WindowBuilder::new()
             .with_title("Hanasu recording indicator")
             .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
@@ -101,6 +113,11 @@ impl Pill {
             WebViewBuilder::new()
                 .with_transparent(true)
                 .with_devtools(false)
+                .with_ipc_handler(move |request| match request.body().as_str() {
+                    "finish" => on_click(true),
+                    "cancel" => on_click(false),
+                    _ => {}
+                })
                 .with_html(PILL),
             &window,
         )
@@ -111,6 +128,13 @@ impl Pill {
             recording: false,
             level: 0,
         })
+    }
+
+    fn set_clickable(&self, clickable: bool) {
+        use gtk::prelude::WidgetExt;
+        if let Some(window) = self.window.gtk_window().window() {
+            window.set_pass_through(!clickable);
+        }
     }
 
     fn show(&self, at_top: bool) {
