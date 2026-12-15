@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Cursor, Read, Write};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::Duration;
 use transcribe_cpp::{Feature, Model, RunOptions, Session};
 
@@ -128,7 +128,8 @@ fn fetch(
         .https_only(true)
         .user_agent(concat!("Hanasu/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
-        .timeout(None::<Duration>)
+        // Applies to each read, not the whole download, so a stalled connection ends.
+        .timeout(Duration::from_secs(30))
         .build()
         .map_err(|_| NETWORK_ERROR)?;
     let mut response = client
@@ -174,7 +175,14 @@ fn fetch(
 pub fn delete(model: &CatalogModel) -> Result<(), &'static str> {
     let error = "Couldn't delete the model file.";
     {
-        let mut cache = loaded();
+        // A cancelled dictation can still be running; don't freeze the window on it.
+        let mut cache = match LOADED.try_lock() {
+            Ok(cache) => cache,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                return Err("The on-device model is still working. Try again in a moment.");
+            }
+        };
         if cache.as_ref().is_some_and(|(id, _)| id == &model.id) {
             *cache = None;
         }
