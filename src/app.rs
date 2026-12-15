@@ -151,6 +151,7 @@ enum Event {
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
     ChatGptChecked(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptSignInPage(chatgpt::SignInPage),
     ChatGptSignedIn(Result<Option<String>, chatgpt::SetupError>),
     ChatGptLogout(Result<(), chatgpt::SetupError>),
     ModelProgress {
@@ -354,6 +355,8 @@ struct App {
     chatgpt_connection: ChatGptConnection,
     chatgpt_account: Option<String>,
     chatgpt_sign_in: Option<chatgpt::SignIn>,
+    /// The code to type into the sign-in page, when it needs one.
+    chatgpt_code: Option<String>,
     /// The on-device model being downloaded, and the flag that cancels it.
     model_download: Option<(&'static str, u64, Arc<AtomicBool>)>,
     waker: Waker,
@@ -438,6 +441,7 @@ impl App {
             chatgpt_connection: ChatGptConnection::Unchecked,
             chatgpt_account: None,
             chatgpt_sign_in: None,
+            chatgpt_code: None,
             model_download: None,
             waker,
             level,
@@ -591,6 +595,7 @@ impl App {
                     "custom_key_error": custom_key.err(),
                     "chatgpt": self.chatgpt_connection,
                     "chatgpt_account": self.chatgpt_account,
+                    "chatgpt_code": self.chatgpt_code,
                     "local_models": local::catalog().iter().map(|model| serde_json::json!({
                         "id": model.id,
                         "name": model.name,
@@ -764,10 +769,12 @@ impl App {
         if !matches!(self.chatgpt_connection, ChatGptConnection::SignInRequired) {
             return Err("Check your ChatGPT sign-in before starting it again.");
         }
+        let page_waker = self.waker.clone();
         let waker = self.waker.clone();
-        let sign_in = chatgpt::sign_in(move |result| waker.post(Event::ChatGptSignedIn(result)))?;
-        // Dropping the sign-in on failure stops listening for the browser.
-        self.dashboard.open_link(&sign_in.url)?;
+        let sign_in = chatgpt::sign_in(
+            move |page| page_waker.post(Event::ChatGptSignInPage(page)),
+            move |result| waker.post(Event::ChatGptSignedIn(result)),
+        )?;
         self.chatgpt_sign_in = Some(sign_in);
         self.set_chatgpt_connection(ChatGptConnection::SigningIn);
         Ok(())
@@ -783,6 +790,7 @@ impl App {
         if !matches!(state, ChatGptConnection::SignedIn) {
             self.chatgpt_account = None;
         }
+        self.chatgpt_code = None;
         self.chatgpt_connection = state;
         if matches!(self.phase, Phase::Idle) {
             self.refresh_ready_status();
@@ -1864,6 +1872,17 @@ impl App {
                     Err(error) => error.into(),
                 };
                 self.set_chatgpt_connection(connection);
+            }
+            Event::ChatGptSignInPage(page) => {
+                if self.chatgpt_sign_in.is_some() {
+                    if let Err(error) = self.dashboard.open_link(&page.url) {
+                        self.cancel_chatgpt_sign_in();
+                        self.notice(error, true);
+                    } else if page.code.is_some() {
+                        self.chatgpt_code = page.code;
+                        self.refresh_dashboard();
+                    }
+                }
             }
             Event::ChatGptSignedIn(result) => {
                 // A cancelled sign-in may still report after the browser finishes.

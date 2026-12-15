@@ -2,7 +2,8 @@
 //!
 //! Hanasu runs the browser sign-in itself: it opens the OpenAI login page, receives the
 //! authorization code on a loopback listener, and keeps the refresh token in the system
-//! credential store. Access tokens stay in memory.
+//! credential store. Access tokens stay in memory. When the loopback ports are taken, it
+//! falls back to a code that the user types into OpenAI's page.
 
 use crate::settings;
 use reqwest::blocking::Client;
@@ -26,10 +27,13 @@ const PORTS: [u16; 2] = [1455, 1457];
 const SCOPE: &str = "openid profile email offline_access";
 const STORED_SESSION: &str = "chatgpt-session";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
+const CODE_TIMEOUT: Duration = Duration::from_secs(900);
 const REFRESH_MARGIN: u64 = 300;
 const STORE_ERROR: &str =
     "Couldn't access your saved ChatGPT sign-in. Check that your system keyring is available.";
 const NETWORK_ERROR: &str = "Couldn't reach ChatGPT sign-in. Check your connection and try again.";
+const START_ERROR: &str = "Couldn't start ChatGPT sign-in. Try again.";
+const PORT_ERROR: &str = "Another app is using the ChatGPT sign-in ports, and OpenAI didn't provide a sign-in code. Close Codex or restart your computer, then try again.";
 const EXCHANGE_ERROR: &str = "ChatGPT didn't complete the sign-in. Try again.";
 
 pub struct Credentials {
@@ -265,9 +269,8 @@ fn client() -> Result<Client, &'static str> {
         .map_err(|_| NETWORK_ERROR)
 }
 
-/// A browser sign-in in progress. Dropping it stops waiting for the browser.
+/// A sign-in in progress. Dropping it stops waiting for the browser.
 pub struct SignIn {
-    pub url: String,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -277,36 +280,181 @@ impl Drop for SignIn {
     }
 }
 
-/// Starts listening for the browser and returns the page to open.
-/// `done` runs on a background thread unless the sign-in is dropped first.
+/// The page to open in the browser, and the code to type there if it needs one.
+pub struct SignInPage {
+    pub url: String,
+    pub code: Option<String>,
+}
+
+/// Starts a sign-in on a background thread. `open` receives the page for the browser,
+/// then `done` the outcome. Neither runs once the sign-in is dropped.
 pub fn sign_in(
+    open: impl FnOnce(SignInPage) + Send + 'static,
     done: impl FnOnce(Result<Option<String>, SetupError>) + Send + 'static,
 ) -> Result<SignIn, &'static str> {
-    let (listener, port) = PORTS
-        .iter()
-        .find_map(|&port| Some((TcpListener::bind(("127.0.0.1", port)).ok()?, port)))
-        .ok_or(
-            "Another app is using the ChatGPT sign-in port. Close Codex or other sign-in windows and try again.",
-        )?;
-    let start_error = "Couldn't start ChatGPT sign-in. Try again.";
-    listener.set_nonblocking(true).map_err(|_| start_error)?;
-    let verifier = random_token().ok_or(start_error)?;
-    let state = random_token().ok_or(start_error)?;
-    let redirect = format!("http://127.0.0.1:{port}/auth/callback");
-    let url = authorize_url(&redirect, &verifier, &state);
     let cancelled = Arc::new(AtomicBool::new(false));
     let stop = cancelled.clone();
     std::thread::Builder::new()
         .name("chatgpt-sign-in".into())
         .spawn(move || {
-            if let Some(result) = wait_for_browser(&listener, &redirect, &verifier, &state, &stop)
+            let open = |page| {
+                if !stop.load(Ordering::Relaxed) {
+                    open(page);
+                }
+            };
+            let result = match bind_port() {
+                Some((listener, port)) => browser_sign_in(&listener, port, open, &stop),
+                // Another app or Windows itself holds both ports.
+                None => code_sign_in(open, &stop),
+            };
+            if let Some(result) = result
                 && !stop.load(Ordering::Relaxed)
             {
                 done(result);
             }
         })
-        .map_err(|_| start_error)?;
-    Ok(SignIn { url, cancelled })
+        .map_err(|_| START_ERROR)?;
+    Ok(SignIn { cancelled })
+}
+
+fn bind_port() -> Option<(TcpListener, u16)> {
+    let bind = || {
+        PORTS
+            .iter()
+            .find_map(|&port| Some((TcpListener::bind(("127.0.0.1", port)).ok()?, port)))
+    };
+    bind().or_else(|| {
+        // An unfinished Codex sign-in keeps its port, and gives it up when asked.
+        PORTS.into_iter().for_each(release_port);
+        (0..5).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(200));
+            bind()
+        })
+    })
+}
+
+fn release_port(port: u16) {
+    let timeout = Duration::from_millis(500);
+    let Ok(mut stream) = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout) else {
+        return;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let _ = write!(
+        stream,
+        "GET /cancel HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    );
+    let _ = stream.read(&mut [0; 64]);
+}
+
+fn browser_sign_in(
+    listener: &TcpListener,
+    port: u16,
+    open: impl FnOnce(SignInPage),
+    cancelled: &AtomicBool,
+) -> Option<Result<Option<String>, SetupError>> {
+    let (Ok(()), Some(verifier), Some(state)) = (
+        listener.set_nonblocking(true),
+        random_token(),
+        random_token(),
+    ) else {
+        return Some(Err(START_ERROR.into()));
+    };
+    let redirect = format!("http://127.0.0.1:{port}/auth/callback");
+    open(SignInPage {
+        url: authorize_url(&redirect, &verifier, &state),
+        code: None,
+    });
+    wait_for_browser(listener, &redirect, &verifier, &state, cancelled)
+}
+
+#[derive(Deserialize)]
+struct DeviceCode {
+    device_auth_id: String,
+    #[serde(alias = "usercode")]
+    user_code: String,
+    /// Seconds between checks, sent as text.
+    #[serde(default)]
+    interval: String,
+}
+
+#[derive(Deserialize)]
+struct DeviceGrant {
+    authorization_code: Zeroizing<String>,
+    code_verifier: Zeroizing<String>,
+}
+
+/// Signs in with a short code typed into OpenAI's page, which needs no local port.
+fn code_sign_in(
+    open: impl FnOnce(SignInPage),
+    cancelled: &AtomicBool,
+) -> Option<Result<Option<String>, SetupError>> {
+    let client = match client() {
+        Ok(client) => client,
+        Err(error) => return Some(Err(error.into())),
+    };
+    let api = format!("{ISSUER}/api/accounts/deviceauth");
+    let Ok(response) = client
+        .post(format!("{api}/usercode"))
+        .json(&serde_json::json!({ "client_id": CLIENT_ID }))
+        .send()
+    else {
+        return Some(Err(NETWORK_ERROR.into()));
+    };
+    let device = response
+        .error_for_status()
+        .and_then(|response| response.json::<DeviceCode>());
+    let Ok(device) = device else {
+        return Some(Err(PORT_ERROR.into()));
+    };
+    open(SignInPage {
+        url: format!("{ISSUER}/codex/device"),
+        code: Some(device.user_code.clone()),
+    });
+    let interval = Duration::from_secs(device.interval.trim().parse().unwrap_or(5).clamp(1, 30));
+    let until = Instant::now() + CODE_TIMEOUT;
+    let mut check_at = Instant::now() + interval;
+    loop {
+        if cancelled.load(Ordering::Relaxed) {
+            return None;
+        }
+        if Instant::now() >= until {
+            return Some(Err(
+                "The sign-in code expired. Return to Hanasu to try again.".into(),
+            ));
+        }
+        if Instant::now() < check_at {
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        }
+        check_at = Instant::now() + interval;
+        let Ok(response) = client
+            .post(format!("{api}/token"))
+            .json(&serde_json::json!({
+                "device_auth_id": device.device_auth_id,
+                "user_code": device.user_code,
+            }))
+            .send()
+        else {
+            // The connection may come back before the code expires.
+            continue;
+        };
+        match response.status() {
+            // The code hasn't been entered yet.
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {}
+            status if status.is_success() => {
+                return Some(match response.json::<DeviceGrant>() {
+                    Ok(grant) => exchange(
+                        &grant.authorization_code,
+                        &format!("{ISSUER}/deviceauth/callback"),
+                        &grant.code_verifier,
+                    ),
+                    Err(_) => Err(EXCHANGE_ERROR.into()),
+                });
+            }
+            _ => return Some(Err(EXCHANGE_ERROR.into())),
+        }
+    }
 }
 
 fn authorize_url(redirect: &str, verifier: &str, state: &str) -> String {
@@ -594,5 +742,27 @@ mod tests {
         assert_eq!(claims.auth.chatgpt_account_id.as_deref(), Some("workspace-1"));
         assert_eq!(claims.profile.email.as_deref(), Some("person@example.com"));
         assert!(read_claims("not a token").is_none());
+    }
+
+    #[test]
+    fn device_code_reads_the_service_response() {
+        let device: DeviceCode = serde_json::from_str(
+            r#"{"device_auth_id":"d1","user_code":"AB12-CD34","interval":"5","expires_at":"x"}"#,
+        )
+        .unwrap();
+        assert_eq!(device.user_code, "AB12-CD34");
+        assert_eq!(device.interval, "5");
+    }
+
+    #[test]
+    fn busy_port_is_asked_to_release() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            request_line(&mut stream).unwrap()
+        });
+        release_port(port);
+        assert_eq!(server.join().unwrap(), "GET /cancel HTTP/1.1");
     }
 }

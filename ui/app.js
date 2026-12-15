@@ -537,6 +537,11 @@ function providerStatus() {
 }
 
 function renderChatgptSetup() {
+  document.querySelectorAll("[data-sign-in-code]").forEach((node) => {
+    node.textContent = state.chatgpt_code || "";
+    node.hidden = !state.chatgpt_code;
+  });
+  $("chatgpt-code-help").hidden = !state.chatgpt_code;
   const status = state.chatgpt.status;
   const chatgpt = state.settings.provider === "chatgpt";
   const setup = chatgpt && status !== "signed_in";
@@ -558,7 +563,9 @@ function renderChatgptSetup() {
 
   const step = chatgptSetup[status];
   const title = step.title;
-  const description = step.description || state.chatgpt.message;
+  const description = state.chatgpt_code
+    ? "Enter this code on the OpenAI page that opened in your browser. It works for 15 minutes. If the page says codes are turned off, turn on device code sign-in in ChatGPT under Settings → Security."
+    : step.description || state.chatgpt.message;
   if ($("setup-title").textContent !== title) $("setup-title").textContent = title;
   if ($("setup-description").textContent !== description) $("setup-description").textContent = description;
   primary.hidden = !step.action;

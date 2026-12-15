@@ -184,6 +184,8 @@ h3 { font-size: .875rem; line-height: 1.35; font-weight: 600; }
 .setup-symbol { width: 2rem; height: 2rem; display: grid; place-items: center; margin-bottom: 1rem; border-radius: .5rem; background: var(--accent-wash); color: var(--accent-text); }
 .setup-panel[data-state="missing"] .setup-symbol { background: var(--warning-wash); color: var(--warning); }
 .setup-copy h2 { font-size: 1.25rem; letter-spacing: -.02em; }
+.sign-in-code, .setup-copy .sign-in-code { width: fit-content; margin-top: .75rem; padding: .375rem .875rem; background: var(--field); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--foreground); font: 600 1.25rem/1.5 ui-monospace, "Cascadia Mono", monospace; letter-spacing: .08em; user-select: all; }
+.sign-in-code[hidden] { display: none; }
 .setup-copy p { margin-top: .375rem; color: var(--secondary); max-width: 62ch; }
 .setup-actions, .setup-help { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
 .setup-actions { margin-top: 1.25rem; }

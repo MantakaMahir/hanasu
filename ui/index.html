@@ -49,6 +49,7 @@
             <div class="setup-copy" role="status" aria-atomic="true">
               <h2 id="setup-title">Checking your ChatGPT sign-in…</h2>
               <p id="setup-description">Hanasu is checking for a saved ChatGPT sign-in.</p>
+              <p class="sign-in-code" data-sign-in-code hidden></p>
             </div>
             <div class="setup-actions">
               <button type="button" class="button primary" id="setup-action" hidden><span id="setup-action-icon" data-icon="arrow"></span><span id="setup-action-text"></span></button>
@@ -191,6 +192,7 @@
             </div>
             <div id="chatgpt-fields" class="provider-fields" hidden>
               <p class="helper detail">Sign in with a compatible ChatGPT account in your browser. No separate transcription API key is needed. Try a dictation to check that your account works.</p>
+              <div id="chatgpt-code-help" role="status" hidden><p class="helper detail">Enter this code on the OpenAI page that opened in your browser. It works for 15 minutes. If the page says codes are turned off, turn on device code sign-in in ChatGPT under Settings → Security.</p><p class="sign-in-code" data-sign-in-code></p></div>
               <p class="helper detail" id="chatgpt-account" hidden>Signed in as <strong id="chatgpt-account-name"></strong></p>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
