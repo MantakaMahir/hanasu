@@ -43,7 +43,7 @@ pub(super) fn init(waker: Waker) {
 
 /// Returns whether the hook now handles `hotkey`.
 pub(super) fn register(hotkey: HotKey) -> bool {
-    if !hotkey.mods.contains(Modifiers::SUPER) {
+    if !hotkey.mods.contains(Modifiers::META) {
         return false;
     }
     let name = hotkey.key.to_string();
@@ -134,7 +134,7 @@ fn pressed(key: u32) -> bool {
         return true;
     }
     let modifiers = held_modifiers();
-    if !modifiers.contains(Modifiers::SUPER) {
+    if !modifiers.contains(Modifiers::META) {
         return false;
     }
     let Some(waker) = WAKER.get() else {
@@ -191,7 +191,7 @@ fn held_modifiers() -> Modifiers {
     modifiers.set(Modifiers::CONTROL, down(VK_CONTROL));
     modifiers.set(Modifiers::ALT, down(VK_MENU));
     modifiers.set(Modifiers::SHIFT, down(VK_SHIFT));
-    modifiers.set(Modifiers::SUPER, down(VK_LWIN) || down(VK_RWIN));
+    modifiers.set(Modifiers::META, down(VK_LWIN) || down(VK_RWIN));
     modifiers
 }
 
@@ -239,7 +239,7 @@ mod tests {
             ("Super+F9", 0x78),
         ] {
             let hotkey: HotKey = shortcut.parse().unwrap();
-            assert!(hotkey.mods.contains(Modifiers::SUPER));
+            assert!(hotkey.mods.contains(Modifiers::META));
             assert_eq!(key_name(key), Some(hotkey.key.to_string()));
         }
     }
