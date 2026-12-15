@@ -254,8 +254,8 @@ h3 { font-size: .875rem; line-height: 1.35; font-weight: 600; }
 #provider-message[data-failed="true"], #cleanup-message[data-failed="true"] { color: var(--danger); font-weight: 500; }
 .field-row { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; }
 .field-row input, .field-row select { flex: 1; min-width: 0; }
-input:not([type="checkbox"]):not([type="range"]):not([type="radio"]), textarea, select { width: 100%; min-width: 0; min-height: 2rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: .3125rem .625rem; background: var(--field); caret-color: var(--accent-text); transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out); }
-input:not([type="checkbox"]):not([type="range"]):not([type="radio"]):focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+input:not([type="checkbox"], [type="range"], [type="radio"]), textarea, select { width: 100%; min-width: 0; min-height: 2rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: .3125rem .625rem; background: var(--field); caret-color: var(--accent-text); transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out); }
+input:not([type="checkbox"], [type="range"], [type="radio"]):focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
 .search-field > input[type="search"] { padding-inline-start: 2rem; }
 input[type="range"], .language-options input { accent-color: var(--accent); }
 select:disabled, input:disabled { opacity: .55; }
