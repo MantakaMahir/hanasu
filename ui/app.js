@@ -928,7 +928,7 @@ function updateRecordButton() {
 function updatePhase({ state: nextPhase, text, can_stop = true }) {
   phase = nextPhase;
   if (phase === "opening") $("dictation-preview").hidden = true;
-  $("dictation-help").hidden = phase !== "idle" || !text || /^(Copied|Pasted|Recording cancelled|Transcript saved)/.test(text);
+  $("dictation-help").hidden = phase !== "idle" || !text || /^(Copied|Pasted|Recording cancelled|Transcript saved|Added to your note)/.test(text);
   canStopRecording = can_stop;
   if (state) {
     renderProvider();
@@ -946,7 +946,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   if (phase === "idle") {
     saveSettings();
     saveQueued();
-    if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
+    if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved|Added to your note)/.test(text));
     recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
   $("history-status").hidden = phase === "idle" || !text;

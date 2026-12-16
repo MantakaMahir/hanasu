@@ -12,6 +12,8 @@ mod dashboard;
 #[cfg_attr(not(windows), path = "unix/delivery.rs")]
 mod delivery;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod file_dialogs;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod library;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod license;
@@ -22,6 +24,10 @@ mod mcp;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod meetings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod media;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod notes;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(not(windows), path = "unix/status.rs")]
@@ -30,6 +36,8 @@ mod status;
 mod transcription;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod updater;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod workspace;
 
 /// `hanasu-dictation mcp` serves meeting notes to AI assistants over stdio.
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

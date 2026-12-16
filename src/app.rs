@@ -26,6 +26,7 @@ use zeroize::Zeroizing;
 #[cfg_attr(windows, path = "app/windows.rs")]
 #[cfg_attr(not(windows), path = "app/unix.rs")]
 mod platform;
+mod workspace;
 
 mod meetings_ui;
 
@@ -185,6 +186,8 @@ enum Event {
         cancelled: bool,
     },
     Meeting(meetings_ui::Update),
+    /// Progress from file transcription.
+    Workspace(crate::media::Update),
 }
 
 struct Job {
@@ -396,6 +399,8 @@ struct App {
     overlay_until: Option<Instant>,
     meetings: meetings_ui::Meetings,
     desktop: Desktop,
+    /// Notes and the file transcription queue.
+    workspace: workspace::Workspace,
 }
 
 impl App {
@@ -441,6 +446,7 @@ impl App {
             .flatten()
             .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
         let meetings = meetings_ui::Meetings::load(&data_dir);
+        let workspace = workspace::Workspace::load(&data_dir);
         let mut app = Self {
             tray,
             status,
@@ -483,8 +489,10 @@ impl App {
             overlay_until: None,
             meetings,
             desktop,
+            workspace,
         };
         app.apply_tray_setting()?;
+        app.register_notes_shortcut();
         app.prune_saved_history();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
         let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));
@@ -1048,6 +1056,7 @@ impl App {
                 if active != self.capturing_shortcut {
                     self.capturing_shortcut = active;
                     self.desktop.capture_shortcut(active);
+                    self.notes_capture(active);
                     if active {
                         for key in self.registered.into_iter().flatten() {
                             self.desktop.unregister(key);
@@ -1070,6 +1079,7 @@ impl App {
                 let first_ready = !self.dashboard_ready;
                 self.dashboard_ready = true;
                 self.refresh_dashboard();
+                self.refresh_workspace();
                 self.refresh_microphones();
                 if first_ready && self.settings.check_updates_automatically {
                     self.check_update(false)?;
@@ -1409,21 +1419,7 @@ impl App {
             Command::OpenRecordings => self
                 .dashboard
                 .open_folder(&self.data_dir.join("recordings"))?,
-            Command::TranscribeFile => {
-                if !matches!(self.phase, Phase::Idle) {
-                    return Err("Wait for the current dictation to finish before opening a file.");
-                }
-                self.transcription_source()?;
-                if let Some(error) = self.library_error {
-                    return Err(error);
-                }
-                self.phase = Phase::ChoosingFile;
-                let choice = self.dashboard.pick_wav();
-                self.phase = Phase::Idle;
-                if let Some(path) = choice? {
-                    self.start_file(path, JobDestination::Import)?;
-                }
-            }
+            Command::TranscribeFile => self.pick_files()?,
             Command::Retranscribe { id } => {
                 let path = self.saved_recording(id)?;
                 self.start_file(path, JobDestination::Replace(id))?;
@@ -1527,6 +1523,7 @@ impl App {
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
             Command::Quit => unreachable!("quit is handled by the event loop"),
+            Command::Workspace(command) => self.workspace_command(command)?,
         }
         Ok(())
     }
@@ -2041,8 +2038,10 @@ impl App {
                 } else {
                     self.handle_transcript(result);
                 }
+                self.workspace.dictating = false;
             }
             Event::Meeting(update) => self.meeting_update(update),
+            Event::Workspace(update) => self.workspace_event(update),
         }
         true
     }
@@ -2055,21 +2054,25 @@ impl App {
                     if !self.paste_dictation && self.dashboard_ready {
                         self.dashboard.event("dictation_preview", &transcript.text);
                     }
-                    let mut text = transcript.text.clone();
-                    if self.settings.advanced.trailing_space {
-                        text.push(' ');
-                    }
-                    let target = if self.paste_dictation && self.settings.auto_paste {
-                        self.desktop.focused_target()
+                    if self.insert_into_note(&transcript.text) {
+                        self.complete("Added to your note.");
                     } else {
-                        None
-                    };
-                    self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
-                        text,
-                        target,
-                        self.settings.advanced.paste_shortcut,
-                    ));
-                    self.tick();
+                        let mut text = transcript.text.clone();
+                        if self.settings.advanced.trailing_space {
+                            text.push(' ');
+                        }
+                        let target = if self.paste_dictation && self.settings.auto_paste {
+                            self.desktop.focused_target()
+                        } else {
+                            None
+                        };
+                        self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
+                            text,
+                            target,
+                            self.settings.advanced.paste_shortcut,
+                        ));
+                        self.tick();
+                    }
                     if self.settings.save_history
                         && let Err(error) = self.store_transcript(transcript, destination)
                     {
@@ -2102,6 +2105,9 @@ impl App {
     }
 
     fn press(&mut self, id: u32) {
+        if self.notes_shortcut_pressed(id) {
+            return;
+        }
         if self
             .registered_cancel
             .is_some_and(|hotkey| hotkey.id() == id)

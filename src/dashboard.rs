@@ -188,6 +188,9 @@ pub enum Command {
         action: WindowAction,
     },
     Quit,
+    /// Notes and file transcription, in `workspace.rs`. Tried when no command above matches.
+    #[serde(untagged)]
+    Workspace(crate::workspace::Command),
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -288,7 +291,7 @@ impl Dashboard {
     }
 
     #[cfg(windows)]
-    fn hwnd(&self) -> HWND {
+    pub(crate) fn hwnd(&self) -> HWND {
         self.window.0
     }
 
@@ -393,87 +396,6 @@ impl Dashboard {
         (result as isize > 32).then_some(()).ok_or(())
     }
 
-    #[cfg(windows)]
-    pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
-        use std::os::windows::ffi::OsStringExt;
-        use windows_sys::Win32::UI::Controls::Dialogs::*;
-
-        let mut file = vec![0_u16; 32_768];
-        let filter = wide("WAV audio\0*.wav\0");
-        let title = wide("Choose a WAV recording");
-        let mut dialog = OPENFILENAMEW {
-            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
-            hwndOwner: self.hwnd(),
-            lpstrFilter: filter.as_ptr(),
-            lpstrFile: file.as_mut_ptr(),
-            nMaxFile: file.len() as u32,
-            lpstrTitle: title.as_ptr(),
-            Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
-            ..Default::default()
-        };
-        if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
-            return if unsafe { CommDlgExtendedError() } == 0 {
-                Ok(None)
-            } else {
-                Err("Couldn't open the audio file picker.")
-            };
-        }
-        let len = file
-            .iter()
-            .position(|&value| value == 0)
-            .unwrap_or(file.len());
-        Ok(Some(std::ffi::OsString::from_wide(&file[..len]).into()))
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
-        use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
-        use objc2_foundation::{NSArray, NSString};
-
-        let error = "Couldn't open the file picker.";
-        let panel = NSOpenPanel::openPanel(objc2::MainThreadMarker::new().ok_or(error)?);
-        panel.setPrompt(Some(&NSString::from_str("Transcribe")));
-        panel.setMessage(Some(&NSString::from_str("Choose a WAV recording")));
-        #[allow(deprecated)] // The replacement needs another framework for the same filter.
-        panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[NSString::from_str(
-            "wav",
-        )])));
-        if panel.runModal() != NSModalResponseOK {
-            return Ok(None);
-        }
-        panel
-            .URL()
-            .and_then(|url| url.path())
-            .map(|path| Some(path.to_string().into()))
-            .ok_or("Choose a local WAV file.")
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
-        use gtk::prelude::{FileChooserExt, NativeDialogExt};
-        use tao::platform::unix::WindowExtUnix;
-
-        let dialog = gtk::FileChooserNative::new(
-            Some("Choose a WAV recording"),
-            Some(self.window.gtk_window()),
-            gtk::FileChooserAction::Open,
-            Some("Transcribe"),
-            Some("Cancel"),
-        );
-        let filter = gtk::FileFilter::new();
-        filter.set_name(Some("WAV audio"));
-        filter.add_pattern("*.[wW][aA][vV]");
-        dialog.add_filter(filter);
-        if dialog.run() == gtk::ResponseType::Accept {
-            dialog
-                .filename()
-                .map(Some)
-                .ok_or("Choose a local WAV file.")
-        } else {
-            Ok(None)
-        }
-    }
-
     pub fn event(&self, kind: &str, data: impl serde::Serialize) {
         if let Ok(payload) =
             serde_json::to_string(&serde_json::json!({ "type": kind, "data": data }))
@@ -506,12 +428,24 @@ fn dashboard_view(
     context: &mut WebContext,
     on_command: impl Fn(Command) + 'static,
 ) -> WebViewBuilder<'_> {
+    let on_command = std::rc::Rc::new(on_command);
     WebViewBuilder::new_with_web_context(context)
         .with_background_color((15, 16, 17, 255))
         .with_devtools(false)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_navigation_handler(|url| url == ORIGIN || url == LOCAL_URL)
         .with_custom_protocol("hanasu".into(), |_, request| asset(request))
+        .with_drag_drop_handler({
+            let on_command = std::rc::Rc::clone(&on_command);
+            move |event| {
+                if let wry::DragDropEvent::Drop { paths, .. } = event {
+                    on_command(Command::Workspace(crate::workspace::Command::DropFiles(
+                        paths,
+                    )));
+                }
+                true
+            }
+        })
         .with_ipc_handler(move |request| {
             if request.uri() != ORIGIN || request.body().len() > 16_384 {
                 return;
@@ -589,6 +523,14 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/meetings.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../ui/meetings.css"),
+        ),
+        "/notes.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/notes.js"),
+        ),
+        "/files.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/files.js"),
         ),
         "/fonts/inter.woff2" => ("font/woff2", include_bytes!("../ui/fonts/inter.woff2")),
         "/fonts/inter-OFL.txt" => (
