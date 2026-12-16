@@ -4,6 +4,10 @@ use tao::event_loop::EventLoopWindowTarget;
 #[cfg(target_os = "linux")]
 use tao::platform::unix::{WindowBuilderExtUnix, WindowExtUnix};
 use tao::window::{Window, WindowBuilder};
+#[cfg(target_os = "linux")]
+use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+#[cfg(target_os = "linux")]
+use wry::WebViewExtUnix;
 use wry::{WebView, WebViewBuilder};
 
 const WIDTH: i32 = 352;
@@ -25,15 +29,11 @@ impl StatusWindow {
     /// `on_click` receives true for finish and false for cancel.
     pub fn new<T>(
         target: &EventLoopWindowTarget<T>,
-        can_position: bool,
         on_click: impl Fn(bool) + 'static,
     ) -> Self {
-        let inner = if can_position {
-            Pill::new(target, on_click)
-        } else {
-            None
-        };
-        Self { inner }
+        Self {
+            inner: Pill::new(target, on_click),
+        }
     }
 
     pub fn available(&self) -> bool {
@@ -97,6 +97,8 @@ impl Pill {
         target: &EventLoopWindowTarget<T>,
         on_click: impl Fn(bool) + 'static,
     ) -> Option<Self> {
+        #[cfg(target_os = "linux")]
+        let display = crate::delivery::x11_display()?;
         let builder = WindowBuilder::new()
             .with_title("Hanasu recording indicator")
             .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
@@ -110,7 +112,10 @@ impl Pill {
         #[cfg(target_os = "linux")]
         let builder = builder.with_skip_taskbar(true);
         let window = builder.build(target).ok()?;
+        #[cfg(target_os = "macos")]
         configure(&window);
+        #[cfg(target_os = "linux")]
+        configure(&window, &display);
         let view = build_view(
             WebViewBuilder::new()
                 .with_transparent(true)
@@ -124,6 +129,10 @@ impl Pill {
             &window,
         )
         .ok()?;
+        // Accelerated drawing follows the dashboard's Wayland display and crashes on this one.
+        #[cfg(target_os = "linux")]
+        WebViewExt::settings(&view.webview())?
+            .set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
         Some(Self {
             view,
             window,
@@ -140,9 +149,10 @@ impl Pill {
     #[cfg(target_os = "linux")]
     fn set_clickable(&self, clickable: bool) {
         use gtk::prelude::WidgetExt;
-        if let Some(window) = self.window.gtk_window().window() {
-            window.set_pass_through(!clickable);
-        }
+        let nowhere = gtk::cairo::Region::create();
+        self.window
+            .gtk_window()
+            .input_shape_combine_region((!clickable).then_some(&nowhere));
     }
 
     #[cfg(target_os = "macos")]
@@ -225,17 +235,17 @@ fn configure(window: &Window) {
 }
 
 #[cfg(target_os = "linux")]
-fn configure(window: &Window) {
+fn configure(window: &Window, display: &gtk::gdk::Display) {
     use gtk::prelude::{GtkWindowExt, WidgetExt};
     let gtk = window.gtk_window();
+    let screen = display.default_screen();
+    gtk.set_screen(&screen);
+    gtk.set_visual(screen.rgba_visual().as_ref());
+    // Without this, GTK makes a fixed-size window 200 pixels tall.
+    gtk.set_size_request(WIDTH, HEIGHT);
     gtk.set_accept_focus(false);
     gtk.set_focus_on_map(false);
     gtk.set_skip_pager_hint(true);
     gtk.set_type_hint(gtk::gdk::WindowTypeHint::Notification);
     gtk.stick();
-    gtk.connect_realize(|window| {
-        if let Some(window) = window.window() {
-            window.set_pass_through(true);
-        }
-    });
 }

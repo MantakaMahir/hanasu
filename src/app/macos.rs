@@ -61,10 +61,6 @@ pub(super) fn shortcut_limit() -> Option<&'static str> {
     None
 }
 
-pub(super) fn can_float() -> bool {
-    true
-}
-
 pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     let error = "Couldn't change the Mac startup setting.";
     let directory = dirs::home_dir().ok_or(error)?.join("Library/LaunchAgents");

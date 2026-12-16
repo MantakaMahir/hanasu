@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "macos")]
 pub(crate) use native::request_paste_access;
 #[cfg(target_os = "linux")]
-pub(crate) use native::x11_available;
+pub(crate) use native::{x11_available, x11_display};
 pub(crate) use native::{Target, focused_app, open_apps};
 
 pub enum Delivery {

@@ -186,7 +186,7 @@ fn start(
         notify.post(Event::Dashboard(command));
     })?;
     let notify = waker.clone();
-    let status = StatusWindow::new(target, os::can_float(), move |finish| {
+    let status = StatusWindow::new(target, move |finish| {
         notify.post(Event::Dashboard(if finish {
             Command::ToggleRecording
         } else {

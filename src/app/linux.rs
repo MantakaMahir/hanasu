@@ -19,7 +19,7 @@ pub(super) fn started() -> Session {
 
 /// Why global shortcuts don't work in this session, if they don't.
 pub(super) fn shortcut_limit() -> Option<&'static str> {
-    if !can_float() {
+    if !is_x11() {
         Some(
             "On Wayland, use Try dictation on Home and paste the result yourself. Use an X11 session for hold-to-talk and auto-paste.",
         )
@@ -32,8 +32,8 @@ pub(super) fn shortcut_limit() -> Option<&'static str> {
     }
 }
 
-/// Only X11 lets an app place the pill and paste for you.
-pub(super) fn can_float() -> bool {
+/// Only X11 lets an app listen for keys and paste for you.
+fn is_x11() -> bool {
     use gtk::prelude::ObjectExt;
     let display = gtk::gdk::Display::default();
     display.is_some_and(|display| display.type_().name() == "GdkX11Display")
