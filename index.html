@@ -7,11 +7,11 @@
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#08090A">
   <title>Hanasu | Open-source Wispr Flow alternative</title>
-  <meta name="description" content="Free voice typing for Windows and Ubuntu. Dictation worked in our ChatGPT Free test. Sign in with ChatGPT or use your own speech-to-text endpoint.">
+  <meta name="description" content="Free voice typing for Windows and Ubuntu. Dictation worked in our ChatGPT Free test. Run a speech model on your own computer, sign in with ChatGPT, or use your own endpoint.">
   <link rel="canonical" href="https://mantakamahir.github.io/hanasu/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Hanasu | Open-source Wispr Flow alternative">
-  <meta property="og:description" content="Free, open-source voice typing for Windows and Ubuntu. Use a compatible ChatGPT account or your own speech-to-text endpoint.">
+  <meta property="og:description" content="Free, open-source voice typing for Windows and Ubuntu. Run a speech model on your own computer, or use a compatible ChatGPT account or your own endpoint.">
   <meta property="og:url" content="https://mantakamahir.github.io/hanasu/">
   <meta property="og:image" content="https://mantakamahir.github.io/hanasu/assets/home-windows.png">
   <meta property="og:image:alt" content="Hanasu's Windows dashboard, showing the microphone control and dictation shortcut">
@@ -49,7 +49,7 @@
           <h1 id="hero-title">Desktop dictation for Windows and Linux</h1>
           <p class="hero__lead">Hold a shortcut, speak, and put your words in the app you’re using. Hanasu is a free, open-source alternative to Wispr Flow.</p>
           <div class="btn-row"><a class="btn btn--primary" href="#download">Download Hanasu</a><a class="btn btn--secondary" href="docs/">Read the docs</a></div>
-          <p class="hero-proof">MIT licensed. Use ChatGPT or your own endpoint.</p>
+          <p class="hero-proof">MIT licensed. Use ChatGPT, an offline model, or your own endpoint.</p>
         </div>
         <div class="hero__art hero-art" data-visual>
           <div class="app-frame hero-window">
@@ -91,6 +91,7 @@
           <h2 id="providers-title">Transcription providers</h2>
           <dl class="provider-list">
             <div><dt>ChatGPT account</dt><dd>Choose <strong>Sign in with ChatGPT</strong> in Hanasu to set up dictation. It worked in our test with ChatGPT Free, without a separate transcription API key. <a class="link" href="chatgpt-dictation/">See setup and limits</a>. This unofficial integration uses an undocumented endpoint.</dd></div>
+            <div><dt>On-device model</dt><dd>Download one of 78 open-source speech models in Setup and dictate offline, with no account. Your audio stays on your computer.</dd></div>
             <div><dt>OpenAI-compatible endpoint</dt><dd>Use a hosted or local speech-to-text server. Set its URL, model, and an API key if required.</dd></div>
           </dl>
           <a class="link" href="docs/#connect">Set up a provider</a>
@@ -110,19 +111,19 @@
             <div class="package-mark" aria-hidden="true"><img src="assets/windows.svg" width="36" height="36" alt=""><span>EXE</span></div>
             <h3>Windows</h3><p>Windows 10 or 11 · x64</p>
             <p class="package-note">Install from the Microsoft Store for a signed package, or download Setup or the portable EXE directly.</p>
-            <div class="btn-row"><a class="btn btn--primary" href="https://apps.microsoft.com/detail/9MXHQFZ6VMS3">Get it from Microsoft Store</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Windows-x64.exe">Download portable EXE</a></div>
+            <div class="btn-row"><a class="btn btn--primary" href="https://apps.microsoft.com/detail/9MXHQFZ6VMS3">Get it from Microsoft Store</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64.exe">Download portable EXE</a></div>
           </article>
           <article class="card download-card">
             <div class="package-mark" aria-hidden="true"><img src="assets/ubuntu.svg" width="36" height="36" alt=""><span>DEB</span></div>
             <h3>Ubuntu</h3><p>Ubuntu 24.04 · x64 and ARM64</p>
             <p class="package-note">Install the DEB with <code>apt</code>, then open Hanasu from your applications menu.</p>
-            <div class="btn-row"><a class="btn btn--primary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Linux-arm64.deb">Download ARM64 DEB</a></div>
+            <div class="btn-row"><a class="btn btn--primary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn btn--secondary" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-arm64.deb">Download ARM64 DEB</a></div>
           </article>
         </div>
-        <p class="download-release"><a class="link" href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.8">v0.4.8 preview release notes and checksums</a></p>
+        <p class="download-release"><a class="link" href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.5.0">v0.5.0 preview release notes and checksums</a></p>
         <details id="code-signing-policy">
           <summary>Code signing policy</summary>
-          <p>Hanasu’s Windows Setup and portable EXE are unsigned, so Windows SmartScreen may show a warning. You can verify either download against <a class="link" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/SHA256SUMS.txt">the SHA-256 checksums published for this release</a>.</p>
+          <p>Hanasu’s Windows Setup and portable EXE are unsigned, so Windows SmartScreen may show a warning. You can verify either download against <a class="link" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/SHA256SUMS.txt">the SHA-256 checksums published for this release</a>.</p>
           <p><a class="link" href="https://github.com/MantakaMahir">Mantaka Mahir</a> maintains the project, reviews changes, and approves releases. Windows packages are built from the <a class="link" href="https://github.com/MantakaMahir/hanasu">public source code</a> using GitHub Actions. See the <a class="link" href="docs/#privacy">Hanasu privacy policy</a> for how the app handles audio and transcripts.</p>
         </details>
         <footer class="site-footer"><div class="footer-row"><span><span lang="ja">話す</span> · Japanese for “to speak.”</span><nav aria-label="Footer"><a class="link" href="docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
