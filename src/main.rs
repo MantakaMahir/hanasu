@@ -26,13 +26,15 @@ mod library;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod license;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod live;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod local;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod mcp;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-mod meetings;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod meetings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod notes;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -44,6 +46,8 @@ mod stats;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(not(windows), path = "unix/status.rs")]
 mod status;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod sync;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod textmodel;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

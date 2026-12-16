@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "macos")]
 pub(crate) use native::request_paste_access;
+pub(crate) use native::{Grab, Target, focused_app, focused_title, open_apps};
 #[cfg(target_os = "linux")]
 pub(crate) use native::{x11_available, x11_display};
-pub(crate) use native::{Grab, Target, focused_app, focused_title, open_apps};
 
 pub enum Delivery {
     Pasted,

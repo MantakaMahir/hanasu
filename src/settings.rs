@@ -111,6 +111,8 @@ pub struct DictationOptions {
     pub output_device: Option<String>,
     pub feedback_volume: u8,
     pub mouse_button: Option<MouseButton>,
+    /// Shows the words heard so far while recording with an on-device model.
+    pub live_preview: bool,
 }
 
 impl Default for DictationOptions {
@@ -125,6 +127,7 @@ impl Default for DictationOptions {
             output_device: None,
             feedback_volume: 100,
             mouse_button: None,
+            live_preview: false,
         }
     }
 }
@@ -395,6 +398,7 @@ pub struct Settings {
     pub show_whats_new: bool,
     pub check_updates_automatically: bool,
     pub last_seen_version: Option<String>,
+    pub sync: crate::sync::SyncOptions,
     #[cfg(not(windows))]
     pub(crate) saved_keys: BTreeSet<String>,
 }
@@ -433,6 +437,7 @@ impl Default for Settings {
             show_whats_new: true,
             check_updates_automatically: true,
             last_seen_version: None,
+            sync: crate::sync::SyncOptions::default(),
             #[cfg(not(windows))]
             saved_keys: BTreeSet::new(),
         }

@@ -129,9 +129,10 @@ impl App {
         }
         let backend = match &job.cleanup {
             Some(cleanup) => cleanup.backend.clone(),
-            None if language.is_some() => {
-                self.settings.text_backend().ok_or(assist::NEED_BACKEND_TRANSLATE)?
-            }
+            None if language.is_some() => self
+                .settings
+                .text_backend()
+                .ok_or(assist::NEED_BACKEND_TRANSLATE)?,
             // Context and code rules only refine a cleanup that runs anyway.
             None => return Ok(job),
         };

@@ -18,7 +18,8 @@ pub const DESTINATION: &str = "on-device";
 pub const CHOOSE_MODEL: &str = "Choose an on-device model in Setup.";
 pub const DOWNLOAD_MODEL: &str = "Download the selected on-device model in Setup.";
 const FOLDER_ERROR: &str = "Hanasu couldn't create the folder for downloaded models.";
-const NETWORK_ERROR: &str = "Couldn't download the model. Check your internet connection and try again.";
+const NETWORK_ERROR: &str =
+    "Couldn't download the model. Check your internet connection and try again.";
 const VERIFY_ERROR: &str = "The downloaded model didn't match its published checksum. Try again.";
 const CANCELLED: &str = "Model download cancelled.";
 const CATALOG: &str = include_str!("../assets/models.json");
@@ -218,7 +219,9 @@ pub fn delete_file(model: &CatalogModel) -> Result<(), &'static str> {
 static LOADED: Mutex<Option<(String, Session)>> = Mutex::new(None);
 
 fn loaded() -> std::sync::MutexGuard<'static, Option<(String, Session)>> {
-    LOADED.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    LOADED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Loads `model` while the user is still speaking, so the transcript comes sooner.
@@ -227,10 +230,7 @@ pub fn preload(model: &CatalogModel) {
     let _ = load(&mut loaded(), model);
 }
 
-fn load(
-    cache: &mut Option<(String, Session)>,
-    model: &CatalogModel,
-) -> Result<(), &'static str> {
+fn load(cache: &mut Option<(String, Session)>, model: &CatalogModel) -> Result<(), &'static str> {
     if cache.as_ref().is_some_and(|(id, _)| id == &model.id) {
         return Ok(());
     }
@@ -240,7 +240,9 @@ fn load(
         .ok_or(DOWNLOAD_MODEL)?;
     let session = Model::load(&path)
         .and_then(|loaded| loaded.session())
-        .map_err(|_| "Couldn't load the on-device model. Delete it in Setup and download it again.")?;
+        .map_err(
+            |_| "Couldn't load the on-device model. Delete it in Setup and download it again.",
+        )?;
     *cache = Some((model.id.clone(), session));
     Ok(())
 }
@@ -272,6 +274,43 @@ pub fn transcribe(
         .map_err(|_| "The on-device model couldn't transcribe this recording.")?;
     let text = transcript.text.trim();
     Ok((!text.is_empty()).then(|| text.to_owned()))
+}
+
+/// Transcribes the audio so far for the live preview. `cancel` stops it early,
+/// so the final transcript never waits long for a preview.
+pub fn preview(
+    model: &CatalogModel,
+    wav: &[u8],
+    vocabulary: &[String],
+    languages: &[String],
+    cancel: &transcribe_cpp::CancelToken,
+) -> Option<String> {
+    let pcm = decode(wav).ok()?;
+    let mut cache = loaded();
+    if cancel.is_cancelled() {
+        return None;
+    }
+    load(&mut cache, model).ok()?;
+    let (_, session) = cache.as_mut()?;
+    // A preview that can't be stopped could hold up the final transcript.
+    if !session.model().supports(Feature::Cancellation) {
+        return None;
+    }
+    let mut options = RunOptions::default();
+    if session.model().supports(Feature::Vocabulary) {
+        options.vocabulary = vocabulary.to_vec();
+    }
+    if let [language] = languages
+        && model.languages.len() > 1
+        && model.languages.iter().any(|code| code == language)
+    {
+        options.language = Some(language.clone());
+    }
+    session.set_cancel_token(cancel);
+    let transcript = session.run(&pcm, &options);
+    session.clear_cancel_token();
+    let text = transcript.ok()?.text.trim().to_owned();
+    (!text.is_empty() && !cancel.is_cancelled()).then_some(text)
 }
 
 /// Hanasu's WAV clips are 16 kHz mono; the engine wants f32 samples in [-1, 1].
@@ -337,7 +376,10 @@ mod tests {
             let model = find(id).unwrap();
             let already_installed = installed(model);
             let mut received = 0;
-            download(model, &AtomicBool::new(false), &mut |bytes| received = bytes).unwrap();
+            download(model, &AtomicBool::new(false), &mut |bytes| {
+                received = bytes
+            })
+            .unwrap();
             assert!(installed(model));
             assert!(already_installed || received == model.size);
 
@@ -345,7 +387,10 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .to_lowercase();
-            assert!(text.contains("what your country can do for you"), "{id}: {text}");
+            assert!(
+                text.contains("what your country can do for you"),
+                "{id}: {text}"
+            );
 
             if !already_installed {
                 delete(model).unwrap();

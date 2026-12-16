@@ -400,7 +400,11 @@ mod tests {
             speaker: YOU.into(),
             text: "Colors".into(),
         }]);
-        let context = context_across(&[budget, other], "What did they say about the budget?", PART_CHARS);
+        let context = context_across(
+            &[budget, other],
+            "What did they say about the budget?",
+            PART_CHARS,
+        );
         assert!(context.starts_with("## Finance ("));
         assert!(context.contains("[0:05] Others: The budget grows"));
         assert!(context.contains("[0:00] You: Hello") && context.contains("[0:09] You: Great"));
@@ -416,6 +420,11 @@ mod tests {
         };
         let transcript = "[0:01] You: We agreed on the plan.\n".repeat(2_000);
         summarize(&transcript, ON_DEVICE_PART_CHARS, &ask).unwrap();
-        assert!(sizes.borrow().iter().all(|size| *size <= ON_DEVICE_PART_CHARS));
+        assert!(
+            sizes
+                .borrow()
+                .iter()
+                .all(|size| *size <= ON_DEVICE_PART_CHARS)
+        );
     }
 }

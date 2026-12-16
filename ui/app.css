@@ -440,3 +440,9 @@ dialog p { margin-top: .5rem; color: var(--secondary); }
   .switch-row input { appearance: auto; }
   .switch-row input::before { display: none; }
 }
+
+/* Sync, the team folder, and live preview */
+#sync-status[data-failed="true"], #team-status[data-failed="true"] { color: var(--danger); font-weight: 500; }
+.row .tag[data-ready="false"] { flex: none; }
+#dictation-preview[data-live] .entry-text { color: var(--secondary); }
+#team-words, #team-snippets { margin-top: 1.5rem; }

@@ -1,4 +1,4 @@
-//! The system dialogs for choosing media files and for saving exports.
+//! The system dialogs for choosing media files and folders and for saving exports.
 
 use crate::dashboard::Dashboard;
 use crate::media::EXTENSIONS;
@@ -220,6 +220,96 @@ impl Dashboard {
         dialog.add_filter(filter);
         if dialog.run() == gtk::ResponseType::Accept {
             Ok(dialog.filename())
+        } else {
+            Ok(None)
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn pick_folder(&self, title: &str) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+        };
+        use windows_sys::Win32::UI::Shell::{
+            BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
+            SHGetPathFromIDListW,
+        };
+
+        let title = crate::settings::wide(title);
+        let info = BROWSEINFOW {
+            hwndOwner: self.hwnd(),
+            lpszTitle: title.as_ptr(),
+            ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
+            ..Default::default()
+        };
+        // The folder dialog needs COM on this thread; this is a no-op when it's on already.
+        let com = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) } >= 0;
+        let list = unsafe { SHBrowseForFolderW(&info) };
+        let mut path = vec![0_u16; 1024];
+        let found =
+            !list.is_null() && unsafe { SHGetPathFromIDListW(list, path.as_mut_ptr()) } != 0;
+        unsafe {
+            if !list.is_null() {
+                CoTaskMemFree(list.cast());
+            }
+            if com {
+                CoUninitialize();
+            }
+        }
+        if list.is_null() {
+            return Ok(None);
+        }
+        if !found {
+            return Err("Choose a folder on this computer or on a network share.");
+        }
+        let len = path
+            .iter()
+            .position(|&value| value == 0)
+            .unwrap_or(path.len());
+        Ok(Some(std::ffi::OsString::from_wide(&path[..len]).into()))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn pick_folder(&self, title: &str) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+        use objc2_foundation::NSString;
+
+        let error = "Couldn't open the folder picker.";
+        let panel = NSOpenPanel::openPanel(objc2::MainThreadMarker::new().ok_or(error)?);
+        panel.setCanChooseDirectories(true);
+        panel.setCanChooseFiles(false);
+        panel.setCanCreateDirectories(true);
+        panel.setPrompt(Some(&NSString::from_str("Choose")));
+        panel.setMessage(Some(&NSString::from_str(title)));
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        panel
+            .URL()
+            .and_then(|url| url.path())
+            .map(|path| Some(path.to_string().into()))
+            .ok_or("Choose a folder on this Mac.")
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn pick_folder(&self, title: &str) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use gtk::prelude::{FileChooserExt, NativeDialogExt};
+        use tao::platform::unix::WindowExtUnix;
+
+        let dialog = gtk::FileChooserNative::new(
+            Some(title),
+            Some(self.window().gtk_window()),
+            gtk::FileChooserAction::SelectFolder,
+            Some("Choose"),
+            Some("Cancel"),
+        );
+        dialog.set_create_folders(true);
+        if dialog.run() == gtk::ResponseType::Accept {
+            dialog
+                .filename()
+                .map(Some)
+                .ok_or("Choose a folder on this computer.")
         } else {
             Ok(None)
         }

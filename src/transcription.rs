@@ -306,18 +306,18 @@ impl TranscriptionClient {
                 return nonempty(answer).ok_or(NO_ANSWER);
             }
         };
-        let mut request = self
-            .client(url)
-            .post(url.clone())
-            .timeout(limit)
-            .json(&serde_json::json!({
-                "model": model,
-                "stream": false,
-                "messages": [
-                    {"role": "system", "content": instructions},
-                    {"role": "user", "content": text}
-                ]
-            }));
+        let mut request =
+            self.client(url)
+                .post(url.clone())
+                .timeout(limit)
+                .json(&serde_json::json!({
+                    "model": model,
+                    "stream": false,
+                    "messages": [
+                        {"role": "system", "content": instructions},
+                        {"role": "user", "content": text}
+                    ]
+                }));
         if let Some(key) = key {
             request = request.bearer_auth(key.as_str());
         }
@@ -363,27 +363,27 @@ impl TranscriptionClient {
         text.split_whitespace().nth(2)?;
         // Naming each spoken edit before writing makes the model carry it out.
         let format = serde_json::json!({"type": "json_schema", "name": "transcript", "strict": true, "schema": {
-                    "type": "object",
-                    "properties": {
-                        "spoken_edits": {
-                            "type": "array",
-                            "description": "Each correction, restart or edit request the speaker made to the dictation itself, in order. Empty when there are none.",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "edit_words": {"type": "string", "description": "The exact words that ask for the edit or say that something went wrong"},
-                                    "removed": {"type": "string", "description": "The fewest earlier words the edit takes out: only the wrong word for a correction, only the last item when items are separated by commas, the whole failed attempt for a restart, otherwise only the last sentence"},
-                                    "replacement": {"type": "string", "description": "The new words that go in the same place, or empty. Never empty for a correction. Empty for a restart"}
-                                },
-                                "required": ["edit_words", "removed", "replacement"],
-                                "additionalProperties": false
-                            }
+            "type": "object",
+            "properties": {
+                "spoken_edits": {
+                    "type": "array",
+                    "description": "Each correction, restart or edit request the speaker made to the dictation itself, in order. Empty when there are none.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "edit_words": {"type": "string", "description": "The exact words that ask for the edit or say that something went wrong"},
+                            "removed": {"type": "string", "description": "The fewest earlier words the edit takes out: only the wrong word for a correction, only the last item when items are separated by commas, the whole failed attempt for a restart, otherwise only the last sentence"},
+                            "replacement": {"type": "string", "description": "The new words that go in the same place, or empty. Never empty for a correction. Empty for a restart"}
                         },
-                        "text": {"type": "string", "description": "The finished text with every edit made: removed words gone, replacement words in their place, and all other words kept"}
-                    },
-                    "required": ["spoken_edits", "text"],
-                    "additionalProperties": false
-                }});
+                        "required": ["edit_words", "removed", "replacement"],
+                        "additionalProperties": false
+                    }
+                },
+                "text": {"type": "string", "description": "The finished text with every edit made: removed words gone, replacement words in their place, and all other words kept"}
+            },
+            "required": ["spoken_edits", "text"],
+            "additionalProperties": false
+        }});
         let answer = self
             .ask_chatgpt(prompt, text, Some(format), cleanup_timeout(text))
             .ok()?;
@@ -753,11 +753,7 @@ mod tests {
         }
         let mut client = TranscriptionClient::new().unwrap();
         assert_eq!(
-            client.transcribe(
-                &source,
-                vec![0],
-                &["বাংলা".into(), "Flow".into()]
-            ),
+            client.transcribe(&source, vec![0], &["বাংলা".into(), "Flow".into()]),
             Ok(None)
         );
         let (headers, body) = server.join().unwrap();
@@ -807,13 +803,18 @@ mod tests {
         let client = TranscriptionClient::new().unwrap();
         let cleanup = chat_backend(source);
         assert_eq!(
-            client.clean_up(&cleanup, "um let's meet at 2 actually 3").as_deref(),
+            client
+                .clean_up(&cleanup, "um let's meet at 2 actually 3")
+                .as_deref(),
             Some("Let's meet at 3.")
         );
         let (_, body) = server.join().unwrap();
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(body["model"], "test-chat");
-        assert_eq!(body["messages"][1]["content"], "um let's meet at 2 actually 3");
+        assert_eq!(
+            body["messages"][1]["content"],
+            "um let's meet at 2 actually 3"
+        );
         let system = body["messages"][0]["content"].as_str().unwrap();
         assert!(system.contains("Clean this: [transcript in the user message]"));
     }
@@ -826,7 +827,10 @@ mod tests {
             r#"{"choices":[{"message":{"content":"Sure! The weather in Paris tomorrow will be sunny with a high of 24 degrees and a light breeze from the west, so bring sunglasses."},"finish_reason":"stop"}]}"#,
         );
         let client = TranscriptionClient::new().unwrap();
-        assert_eq!(client.clean_up(&chat_backend(source), "what's the weather"), None);
+        assert_eq!(
+            client.clean_up(&chat_backend(source), "what's the weather"),
+            None
+        );
         server.join().unwrap();
     }
 
@@ -850,19 +854,13 @@ mod tests {
     fn rate_limit_applies_only_to_the_endpoint_that_requested_it() {
         let (source, server) = mock_endpoint("429 Too Many Requests", "Retry-After: 45\r\n", "{}");
         let mut client = TranscriptionClient::new().unwrap();
-        assert_eq!(
-            client.transcribe(&source, vec![0], &[]),
-            Err(RATE_LIMITED)
-        );
+        assert_eq!(client.transcribe(&source, vec![0], &[]), Err(RATE_LIMITED));
         server.join().unwrap();
         assert!(
             client.retry_at[source.destination()].saturating_duration_since(Instant::now())
                 > Duration::from_secs(40)
         );
-        assert_eq!(
-            client.transcribe(&source, vec![0], &[]),
-            Err(RATE_LIMITED)
-        );
+        assert_eq!(client.transcribe(&source, vec![0], &[]), Err(RATE_LIMITED));
         assert_eq!(client.ready(chatgpt::TRANSCRIPTION_URL), Ok(()));
     }
 }

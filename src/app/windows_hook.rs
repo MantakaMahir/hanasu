@@ -98,11 +98,7 @@ fn update() -> bool {
                 while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {}
                 UnhookWindowsHookEx(hook);
             });
-        let Some(thread) = spawned
-            .ok()
-            .and_then(|_| started.recv().ok())
-            .flatten()
-        else {
+        let Some(thread) = spawned.ok().and_then(|_| started.recv().ok()).flatten() else {
             return false;
         };
         HELD_KEY.store(0, Ordering::Relaxed);

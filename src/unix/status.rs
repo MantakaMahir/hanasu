@@ -28,10 +28,7 @@ struct Pill {
 
 impl StatusWindow {
     /// `on_click` receives true for finish and false for cancel.
-    pub fn new<T>(
-        target: &EventLoopWindowTarget<T>,
-        on_click: impl Fn(bool) + 'static,
-    ) -> Self {
+    pub fn new<T>(target: &EventLoopWindowTarget<T>, on_click: impl Fn(bool) + 'static) -> Self {
         Self {
             inner: Pill::new(target, on_click),
         }
@@ -72,6 +69,18 @@ impl StatusWindow {
             pill.recording = recording;
             pill.level = 0.0;
             pill.show(at_top);
+        }
+    }
+
+    /// Shows the words heard so far in place of the level bars while recording.
+    pub fn live(&mut self, text: &str) {
+        if let Some(pill) = &self.inner
+            && pill.recording
+        {
+            let text = serde_json::Value::from(text);
+            let _ = pill
+                .view
+                .evaluate_script(&format!("window.setLive?.({text})"));
         }
     }
 

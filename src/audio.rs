@@ -456,6 +456,19 @@ impl Recording {
         None
     }
 
+    /// Returns a function that encodes the last part of the recording so far, for the
+    /// live preview, on whichever thread calls it. Recording continues meanwhile.
+    pub fn snapshot(&self) -> impl FnOnce() -> Option<Vec<u8>> + Send + 'static {
+        const LONGEST: usize = 30 * WAV_RATE as usize;
+        let pcm = self.pcm[self.pcm.len().saturating_sub(LONGEST)..].to_vec();
+        move || {
+            if pcm.len() < (WAV_RATE / 2) as usize {
+                return None;
+            }
+            clip::wav(&pcm).ok()
+        }
+    }
+
     pub fn finish(mut self) -> Result<Option<Clip>, &'static str> {
         drop(self.stream.take());
         if let Some(&kind) = self.failure.get() {

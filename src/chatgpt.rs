@@ -452,11 +452,7 @@ fn code_sign_in(
                     Ok(DeviceGrant {
                         authorization_code: Some(code),
                         code_verifier: Some(verifier),
-                    }) => exchange(
-                        &code,
-                        &format!("{ISSUER}/deviceauth/callback"),
-                        &verifier,
-                    ),
+                    }) => exchange(&code, &format!("{ISSUER}/deviceauth/callback"), &verifier),
                     _ => Err(EXCHANGE_ERROR.into()),
                 });
             }
@@ -544,9 +540,7 @@ fn wait_for_browser(
 
 fn request_line(stream: &mut TcpStream) -> Option<String> {
     stream.set_nonblocking(false).ok()?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut request = Zeroizing::new(Vec::new());
     let mut chunk = Zeroizing::new([0u8; 1024]);
     while !request.windows(2).any(|window| window == b"\r\n") && request.len() < 8192 {
@@ -747,7 +741,10 @@ mod tests {
         );
         let claims = read_claims(&format!("header.{payload}.signature")).unwrap();
         assert_eq!(claims.exp, 1234);
-        assert_eq!(claims.auth.chatgpt_account_id.as_deref(), Some("workspace-1"));
+        assert_eq!(
+            claims.auth.chatgpt_account_id.as_deref(),
+            Some("workspace-1")
+        );
         assert_eq!(claims.profile.email.as_deref(), Some("person@example.com"));
         assert!(read_claims("not a token").is_none());
     }

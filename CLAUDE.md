@@ -103,6 +103,15 @@ On-device text models live in `textmodel.rs`: Qwen3 GGUF files from `assets/text
 - `stats.rs`: per-day totals and words per app. Days follow the time zone the dashboard reports. App names are recorded only while history is on.
 - `transfer.rs`: export of the dictionary, rules, and snippets as JSON, and import of JSON, CSV, or text word lists.
 - `notes.rs`: notes in `notes.json` under the data directory. The dashboard sends note text in parts (`notes::Draft`) to stay under the 16 KB message limit.
+- `sync.json`: what this computer knows about synced and team items (see below).
+
+### Sync and the team folder
+
+`sync.rs` holds the file format and merge logic; `src/app/syncing.rs` connects it to `App`. Each computer writes `<device>.hanasu-sync` (team folders: `.hanasu-team`) into the chosen folder and reads every other file there. A file is a map of per-item records (`word:…`, `snippet:…`, `prompt:…`, `app_style:…`, `pref:…`, `history:…`) with a millisecond timestamp, the writing device, and an optional value; a missing value is a deletion. Merging keeps the newer record per item, so it's safe to repeat and to read damaged or conflicted copies. The local view lives in `sync.json` in the data directory. A `sync` thread runs each round and asks for one every 30 seconds; `App` diffs a snapshot of the library and settings against the ledger, and only applies a merge if nothing changed locally meanwhile. Optional encryption uses Argon2id and XChaCha20-Poly1305; the passphrase is in the credential store (`hanasu-sync-passphrase`). API keys, sign-ins, and the license are never in a snapshot.
+
+### Live preview
+
+With `DictationOptions::live_preview` and an on-device model, `live.rs` transcribes `Recording::snapshot()` on a background thread while recording, one run at a time with a pause between runs, and posts `Event::LiveText`. Previews use a `CancelToken`, which is cancelled before the final transcript, and are skipped for models without `Feature::Cancellation`. The Windows pill widens to show the text; the Linux and Mac pill (`ui/pill.html`) shows it in place of the level bars.
 
 ### Updater
 
