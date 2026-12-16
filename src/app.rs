@@ -361,6 +361,7 @@ struct App {
     model_download: Option<(&'static str, u64, Arc<AtomicBool>)>,
     waker: Waker,
     level: Arc<AtomicU32>,
+    loudness: audio::Loudness,
     registered: [Option<HotKey>; 2],
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
@@ -445,6 +446,7 @@ impl App {
             model_download: None,
             waker,
             level,
+            loudness: audio::Loudness::new(),
             registered: [registered, cleanup_hotkey],
             capturing_shortcut: false,
             registered_cancel: None,
@@ -2294,8 +2296,8 @@ impl App {
     fn tick(&mut self) {
         let now = Instant::now();
         self.advance_playback(now);
-        self.status
-            .meter(audio::loudness(self.level.load(Ordering::Relaxed)));
+        let level = self.loudness.next(self.level.load(Ordering::Relaxed));
+        self.status.meter(level);
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
