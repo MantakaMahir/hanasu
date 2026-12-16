@@ -395,6 +395,10 @@ function renderStyles() {
     ? "Polish works only when ChatGPT is your provider or a cleanup endpoint is connected."
     : `Polish sends the transcript text to ${ownCleanup ? "your cleanup model" : "ChatGPT"}, which carries out spoken corrections such as “scratch that” and removes filler words.`;
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
+  $("strength-fields").hidden = state.style !== "clean" || settings.cleanup_prompt != null;
+  $("cleanup-strength").value = settings.cleanup_strength;
+  $("cleanup-strength").disabled = phase !== "idle";
+  renderTextModels();
   renderAppStyles();
   renderAssist();
 }
@@ -476,7 +480,7 @@ function renderAppStyles() {
     ? "This needs global shortcuts, which aren’t available in this desktop session."
     : !unlocked ? "Use one style in your chat app and another in your email. Hanasu picks it from the app you dictate into."
       : state.can_clean_up ? "These styles apply when you use the main shortcut. For a website, add a rule for words in its window title, such as Gmail."
-        : "Connect a cleanup endpoint above to use these styles. Until then, Hanasu keeps the original transcript.";
+        : "Set up a cleanup model above to use these styles. Until then, Hanasu keeps the original transcript.";
   $("app-style-locked").hidden = unlocked || !supported;
   $("app-style-add").hidden = !unlocked || !supported;
   const picker = $("app-style-style");
@@ -657,12 +661,12 @@ function selectedLocalModel() {
   return state.local_models.find((model) => model.id === state.settings.local_model);
 }
 
-function modelRow(model, chosen) {
+function modelRow(model, chosen, group = "local-model") {
   const row = el("div", "row model-row");
   const label = el("label", "model-choice");
   const radio = el("input");
   radio.type = "radio";
-  radio.name = "local-model";
+  radio.name = group;
   radio.value = model.id;
   radio.checked = model.id === chosen;
   radio.disabled = !model.installed;
@@ -671,7 +675,7 @@ function modelRow(model, chosen) {
   title.append(el("strong", "", model.name));
   if (model.recommended) title.append(el("span", "tag model-tag", "Recommended"));
   if (model.installed) title.append(el("span", "tag", "Downloaded"));
-  const languages = model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
+  const languages = !model.languages.length ? "Many languages" : model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
   text.append(title, el("span", "helper model-meta", `${formatSize(model.size)} · ${languages} · ${model.parameters} parameters · ${model.license}`));
   if (model.description) text.append(el("span", "helper model-description", model.description));
   label.append(radio, text);
@@ -716,6 +720,29 @@ function renderLocalModels() {
   $("local-models-more").replaceChildren(...others.map((model) => modelRow(model, chosen)));
   $("local-more-label").textContent = `${others.length} more models`;
   $("local-more").hidden = others.length === 0;
+}
+
+function findModel(id) {
+  return state.local_models.find((model) => model.id === id) || state.text_models.find((model) => model.id === id);
+}
+
+function renderTextModels() {
+  const available = state.text_models.length > 0;
+  const onDevice = available && state.settings.cleanup_engine === "on_device";
+  $("cleanup-engine").options[0].disabled = !available;
+  if (document.activeElement !== $("cleanup-engine")) $("cleanup-engine").value = onDevice ? "on_device" : "endpoint";
+  $("cleanup-engine").disabled = phase !== "idle";
+  $("text-model-fields").hidden = !onDevice;
+  $("cleanup-form").hidden = onDevice;
+  const model = state.text_models.find((item) => item.id === state.settings.text_model);
+  $("cleanup-engine-hint").textContent = !available
+    ? "Models on this computer need an ARM processor with half-precision math (ARMv8.2 or newer). Use an endpoint instead. If cleanup fails, Hanasu keeps the original transcript."
+    : !onDevice ? "Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript."
+    : !model ? "Download a model below, then choose it. The recommended model suits this computer’s memory."
+      : !model.installed ? `Download ${model.name} again to use it, or choose another model.`
+        : `Cleanup runs with ${model.name} on this computer. If it fails or takes too long, Hanasu keeps the original transcript.`;
+  if (!onDevice || !changed("text-models", state.text_models, state.model_download?.id, state.settings.text_model)) return;
+  $("text-models").replaceChildren(...state.text_models.map((item) => modelRow(item, state.settings.text_model, "text-model")));
 }
 
 function providerStatus() {
@@ -1149,8 +1176,8 @@ function handleAction(button) {
     case "download_model": send("download_model", { id: button.dataset.model }); break;
     case "cancel_model_download": send("cancel_model_download"); break;
     case "delete_model": {
-      const model = state.local_models.find((item) => item.id === button.dataset.model);
-      if (model) askConfirmation(`Delete ${model.name}?`, `This frees ${formatSize(model.size)}. Other apps that use the same Hugging Face model cache, such as Handy, lose their copy too.`, "Delete model", () => send("delete_model", { id: model.id }));
+      const model = findModel(button.dataset.model);
+      if (model) askConfirmation(`Delete ${model.name}?`, `This frees ${formatSize(model.size)}. Other apps that use the same Hugging Face model cache${state.local_models.includes(model) ? ", such as Handy," : ""} lose their copy too.`, "Delete model", () => send("delete_model", { id: model.id }));
       break;
     }
     case "copy": send("copy", { id: Number(id) }); break;
@@ -1454,6 +1481,11 @@ $("selected-prompt").addEventListener("change", () => {
   const [style, id] = $("selected-prompt").value.split(":");
   send("select_prompt", { style, custom_id: id ? Number(id) : null });
 });
+$("cleanup-engine").addEventListener("change", () => send("save_cleanup_engine", { engine: $("cleanup-engine").value }));
+$("cleanup-strength").addEventListener("change", () => send("save_cleanup_strength", { strength: $("cleanup-strength").value }));
+$("text-models").addEventListener("change", (event) => {
+  if (event.target.name === "text-model") send("select_text_model", { id: event.target.value });
+});
 $("app-style-app").addEventListener("change", renderOpenApps);
 $("app-style-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -1505,7 +1537,7 @@ window.hanasuReceive = ({ type, data }) => {
       wavePeak = Math.max(wavePeak, data);
       break;
     case "model_progress": {
-      const model = state?.local_models.find((item) => item.id === data.id);
+      const model = state && findModel(data.id);
       if (state?.model_download) state.model_download.received = data.received;
       const progress = $(`model-progress-${data.id}`);
       if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;

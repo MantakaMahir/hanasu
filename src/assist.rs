@@ -2,6 +2,7 @@
 //! code, and translation. Every one of them sends an instruction and some text to the
 //! cleanup backend through `rewrite()`, so another backend only has to be added there.
 
+use crate::cleanup;
 use crate::settings::{LANGUAGES, Settings};
 use crate::transcription::{TextBackend, TranscriptionClient};
 use serde::{Deserialize, Serialize};
@@ -333,7 +334,9 @@ pub fn clean(
         return None;
     }
     let instructions = dictation_instructions(assist.style.as_deref(), &assist.extras);
-    rewrite(client, &assist.backend, &instructions, text).ok()
+    let answer = rewrite(client, &assist.backend, &instructions, text).ok()?;
+    // A translation can be much longer or shorter than what was said.
+    (assist.extras.language.is_some() || cleanup::plausible(text, &answer)).then_some(answer)
 }
 
 /// Whether an app from `delivery::focused_app()` is a code editor or terminal.

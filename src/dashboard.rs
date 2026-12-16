@@ -1,8 +1,9 @@
 use crate::assist::AssistOptions;
+use crate::cleanup::Strength;
 use crate::library::{Snippet, Style};
 #[cfg(windows)]
 use crate::settings::wide;
-use crate::settings::{AdvancedOptions, DictationOptions, Theme};
+use crate::settings::{AdvancedOptions, CleanupEngine, DictationOptions, Theme};
 #[cfg(windows)]
 use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
@@ -121,6 +122,15 @@ pub enum Command {
     SelectPrompt {
         style: Style,
         custom_id: Option<u32>,
+    },
+    SaveCleanupEngine {
+        engine: CleanupEngine,
+    },
+    SelectTextModel {
+        id: String,
+    },
+    SaveCleanupStrength {
+        strength: Strength,
     },
     /// Asks for the apps that have a window open, to choose one for an app style.
     ListApps,

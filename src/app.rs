@@ -1,6 +1,7 @@
 use crate::assist::{self, JobAssist};
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::chatgpt;
+use crate::cleanup;
 use crate::clip;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
 use crate::delivery::{self, Delivery, PendingDelivery};
@@ -9,11 +10,12 @@ use crate::license;
 use crate::local;
 use crate::recovery::{self, Unfinished};
 use crate::settings::{
-    self, AppStyle, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings,
-    ShortcutBehavior,
+    self, AppStyle, CleanupEndpoint, CleanupEngine, CleanupPrompt, CustomEndpoint, Provider,
+    Settings, ShortcutBehavior,
 };
 use crate::status::StatusWindow;
-use crate::transcription::{PostProcess, Source, TranscriptionClient};
+use crate::textmodel;
+use crate::transcription::{PostProcess, Source, TextBackend, TranscriptionClient};
 use crate::updater::{self, Download, Package, Update};
 use crate::{transfer, words};
 use global_hotkey::hotkey::HotKey;
@@ -322,6 +324,12 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                     if let Source::Local(model) = source {
                         std::thread::spawn(move || local::preload(model));
                     }
+                    if let Some(TextBackend::OnDevice(model)) =
+                        cleanup.as_ref().map(|cleanup| &cleanup.backend)
+                    {
+                        let model = *model;
+                        std::thread::spawn(move || textmodel::preload(model));
+                    }
                     if !wait_for_recording(&mut recording, &stop, &waker)? {
                         drop(recording);
                         cancelled = true;
@@ -398,6 +406,36 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
         })();
         waker.post(Event::Finished { result, cancelled });
     }
+}
+
+/// The on-device text models for Styles, with the one that suits this computer marked.
+/// Empty when this processor can't run them, which hides the option.
+fn text_models_state() -> Vec<serde_json::Value> {
+    if !textmodel::supported() {
+        return Vec::new();
+    }
+    let recommended = textmodel::recommended_here();
+    textmodel::catalog()
+        .iter()
+        .map(|model| {
+            serde_json::json!({
+                "id": model.id,
+                "name": model.name,
+                "description": model.description,
+                "license": model.license,
+                "parameters": model.parameters,
+                "languages": model.languages,
+                "recommended": model.id == recommended,
+                "size": model.size,
+                "installed": local::installed(model),
+            })
+        })
+        .collect()
+}
+
+/// A downloadable speech or text model. The two catalogs share the download code.
+fn find_model(id: &str) -> Option<&'static local::CatalogModel> {
+    local::find(id).or_else(|| textmodel::find(id))
 }
 
 fn wait_for_recording(
@@ -824,6 +862,7 @@ impl App {
                         "size": model.size,
                         "installed": local::installed(model),
                     })).collect::<Vec<_>>(),
+                    "text_models": text_models_state(),
                     "model_download": self.model_download.as_ref().map(|(id, received, _)| serde_json::json!({"id": id, "received": received})),
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "Mac" } else { "Linux" },
@@ -1511,6 +1550,33 @@ impl App {
                 })?;
                 self.refresh_dashboard();
                 self.notice("Post-processing prompt selected.", false);
+            }
+            Command::SaveCleanupEngine { engine } => {
+                self.update_settings(Settings {
+                    cleanup_engine: engine,
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
+            }
+            Command::SelectTextModel { id } => {
+                let model = textmodel::find(&id).ok_or("Choose one of the listed models.")?;
+                if !local::installed(model) {
+                    return Err(textmodel::DOWNLOAD_MODEL);
+                }
+                self.update_settings(Settings {
+                    cleanup_engine: CleanupEngine::OnDevice,
+                    text_model: Some(id),
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
+                self.notice(&format!("Cleanup will use {} on this computer.", model.name), false);
+            }
+            Command::SaveCleanupStrength { strength } => {
+                self.update_settings(Settings {
+                    cleanup_strength: strength,
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
             }
             Command::ListApps => self
                 .dashboard
@@ -2254,7 +2320,10 @@ impl App {
         if self.model_download.is_some() {
             return Err("Wait for the current model download to finish.");
         }
-        let model = local::find(id).ok_or("Choose one of the listed models.")?;
+        let model = find_model(id).ok_or("Choose one of the listed models.")?;
+        if textmodel::find(id).is_some() && !textmodel::supported() {
+            return Err(textmodel::UNSUPPORTED);
+        }
         let cancelled = Arc::new(AtomicBool::new(false));
         self.model_download = Some((model.id.as_str(), 0, cancelled.clone()));
         let waker = self.waker.clone();
@@ -2288,7 +2357,8 @@ impl App {
         if !matches!(self.phase, Phase::Idle) {
             return Err("Wait for the current dictation before deleting a model.");
         }
-        let model = local::find(id).ok_or("Choose one of the listed models.")?;
+        let text = textmodel::find(id);
+        let model = find_model(id).ok_or("Choose one of the listed models.")?;
         if self
             .model_download
             .as_ref()
@@ -2296,7 +2366,11 @@ impl App {
         {
             return Err("Cancel the download before deleting this model.");
         }
-        local::delete(model)?;
+        if text.is_some() {
+            textmodel::delete(model)?;
+        } else {
+            local::delete(model)?;
+        }
         self.refresh_ready_status();
         self.refresh_dashboard();
         Ok(())
@@ -2479,7 +2553,13 @@ impl App {
                 self.model_download = None;
                 match result {
                     Ok(()) => {
-                        let name = local::find(id).map_or("The model", |model| model.name.as_str());
+                        let name = find_model(id).map_or("The model", |model| model.name.as_str());
+                        if textmodel::find(id).is_some() && self.settings.text_model.is_none() {
+                            let _ = self.update_settings(Settings {
+                                text_model: Some(id.into()),
+                                ..self.settings.clone()
+                            });
+                        }
                         self.notice(&format!("{name} is ready to use on this computer."), false);
                     }
                     Err(error) => self.notice(error, error != "Model download cancelled."),
@@ -2831,16 +2911,23 @@ impl App {
             .settings
             .prompt(prompt)
             .filter(|_| style == Style::Custom)
-            .map(|prompt| prompt.instructions.as_str())
-            .or_else(|| style.instructions());
+            .map(|prompt| prompt.instructions.clone())
+            .or_else(|| cleanup::style_instructions(style, self.settings.cleanup_strength));
         let cleanup = instructions.and_then(|instructions| {
             Some(PostProcess {
                 backend: self.settings.text_backend()?,
-                instructions: instructions.into(),
+                instructions,
             })
         });
         if cleanup_shortcut && cleanup.is_none() {
-            return Err("Configure a cleanup endpoint and choose a prompt in Styles first.");
+            return Err(match self.settings.cleanup_engine {
+                CleanupEngine::Endpoint => {
+                    "Configure a cleanup endpoint and choose a prompt in Styles first."
+                }
+                CleanupEngine::OnDevice => {
+                    "Download an on-device text model and choose a prompt in Styles first."
+                }
+            });
         }
         Ok(Job {
             source,

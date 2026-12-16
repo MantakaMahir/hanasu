@@ -11,6 +11,8 @@ mod audio;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod chatgpt;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod cleanup;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod clip;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod dashboard;
@@ -38,6 +40,8 @@ mod stats;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(not(windows), path = "unix/status.rs")]
 mod status;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod textmodel;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transcription;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

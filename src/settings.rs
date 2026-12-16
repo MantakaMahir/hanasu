@@ -1,6 +1,9 @@
 use crate::assist::AssistOptions;
+use crate::cleanup::Strength;
 use crate::library::Style;
 use crate::license::{self, License};
+use crate::local;
+use crate::textmodel;
 use crate::transcription::TextBackend;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use reqwest::Url;
@@ -264,6 +267,18 @@ pub enum Provider {
     Local,
 }
 
+/// Where cleanup runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CleanupEngine {
+    /// The OpenAI-compatible chat endpoint in `cleanup_endpoint`, or the one derived
+    /// from the transcription endpoint.
+    #[default]
+    Endpoint,
+    /// The text model in `text_model`, running on this computer.
+    OnDevice,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct CustomEndpoint {
     pub url: String,
@@ -359,6 +374,10 @@ pub struct Settings {
     /// None uses all of them.
     pub active_language: Option<String>,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
+    pub cleanup_engine: CleanupEngine,
+    /// Catalog id of the on-device text model, from `textmodel::catalog()`.
+    pub text_model: Option<String>,
+    pub cleanup_strength: Strength,
     pub cleanup_shortcut: String,
     /// Opens Notes from anywhere. Empty when unset.
     pub notes_shortcut: String,
@@ -398,6 +417,9 @@ impl Default for Settings {
             dictation: DictationOptions::default(),
             active_language: None,
             cleanup_endpoint: None,
+            cleanup_engine: CleanupEngine::default(),
+            text_model: None,
+            cleanup_strength: Strength::default(),
             cleanup_shortcut: String::new(),
             notes_shortcut: String::new(),
             cleanup_prompt: None,
@@ -497,6 +519,11 @@ impl Settings {
 
     /// What runs cleanup and every other text feature, as chosen in Styles.
     pub fn text_backend(&self) -> Option<TextBackend> {
+        if self.cleanup_engine == CleanupEngine::OnDevice {
+            let model = self.text_model.as_deref().and_then(textmodel::find)?;
+            let ready = local::installed(model) && textmodel::supported();
+            return ready.then_some(TextBackend::OnDevice(model));
+        }
         if let Some(endpoint) = &self.cleanup_endpoint {
             let url = endpoint.url().ok()?;
             let key = self.endpoint_key(url.as_str()).ok()?;
@@ -521,6 +548,9 @@ impl Settings {
     }
 
     pub fn can_clean_up(&self) -> bool {
+        if self.cleanup_engine == CleanupEngine::OnDevice {
+            return self.text_model.is_some();
+        }
         self.cleanup_endpoint.is_some()
             || self.provider == Provider::ChatGpt
             || (self.provider == Provider::Custom
@@ -1094,6 +1124,25 @@ mod tests {
                 .unwrap()
                 .contains(r#""mouse_button":"middle""#)
         );
+    }
+
+    #[test]
+    fn cleanup_engine_defaults_to_the_endpoint_and_on_device_needs_a_model() {
+        let load = |json| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| false)
+                .unwrap()
+        };
+        let old = load(r#"{"cleanup_endpoint":{"base_url":"https://example.com/v1","model":"m"}}"#);
+        assert!(old.cleanup_engine == CleanupEngine::Endpoint);
+        assert!(old.cleanup_strength == Strength::Standard);
+        assert!(old.can_clean_up());
+        let on_device = load(r#"{"cleanup_engine":"on_device","cleanup_strength":"light"}"#);
+        assert!(!on_device.can_clean_up());
+        assert!(on_device.cleanup_strength == Strength::Light);
+        let ready = load(r#"{"cleanup_engine":"on_device","text_model":"qwen3-0.6b"}"#);
+        assert!(ready.can_clean_up());
     }
 
     #[test]

@@ -11,3 +11,10 @@ MACOSX_DEPLOYMENT_TARGET = "13.0"
 # redistributable installed. CMAKE_MSVC_RUNTIME_LIBRARY above must match this.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# The on-device text engine's matrix code (gemm) contains ARMv8.2 half-precision
+# instructions that only assemble with this feature. textmodel::supported() checks the
+# processor before loading a model, so older boards such as the Raspberry Pi 4 still
+# run everything else.
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+fp16"]
