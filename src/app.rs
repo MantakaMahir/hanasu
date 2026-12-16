@@ -504,7 +504,6 @@ impl App {
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
         app.prune_saved_history();
-        app.seed_stats();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
         let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));
         if app.settings.provider == Provider::ChatGpt
@@ -1585,10 +1584,13 @@ impl App {
                     return Err("Hanasu couldn't read your time zone.");
                 }
                 if self.library_error.is_none()
-                    && self.library.stats.utc_offset_minutes != offset_minutes
+                    && (self.library.stats.utc_offset_minutes != offset_minutes
+                        || !self.library.stats.seeded)
                 {
                     let mut updated = self.library.clone();
                     updated.stats.utc_offset_minutes = offset_minutes;
+                    // Count earlier history once, on the user's own calendar.
+                    updated.stats.seed(&updated.history);
                     self.persist_library(updated)?;
                     self.refresh_dashboard();
                 }
@@ -1694,17 +1696,6 @@ impl App {
         }
     }
 
-    fn seed_stats(&mut self) {
-        if self.library_error.is_some() || self.library.stats.seeded {
-            return;
-        }
-        let mut updated = self.library.clone();
-        updated.stats.seed(&updated.history);
-        if let Err(error) = self.persist_library(updated) {
-            self.log(error);
-        }
-    }
-
     /// Counts a finished dictation in Stats. App names and word use are kept only
     /// while history is on.
     fn count_dictation(&mut self, text: &str, audio_ms: u64) {
@@ -1714,6 +1705,7 @@ impl App {
         }
         let keep_details = self.settings.save_history;
         let mut updated = self.library.clone();
+        updated.stats.seed(&updated.history);
         updated.stats.record(
             text.split_whitespace().count(),
             audio_ms,
