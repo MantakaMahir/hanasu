@@ -6,7 +6,7 @@
 
 use super::{App, Event, Feedback, Job, Phase, ShortcutPress};
 use crate::assist::{self, AssistOptions, Context, Extras, JobAssist, Mode};
-use crate::delivery::{self, Grab, PendingDelivery};
+use crate::delivery::{self, Grab, PendingDelivery, Target};
 use crate::settings::Settings;
 use crate::transcription::{TextBackend, TranscriptionClient};
 use global_hotkey::hotkey::HotKey;
@@ -24,6 +24,8 @@ pub(super) struct Flow {
     selection: Option<Option<String>>,
     /// Reading the selection in the focused app.
     grab: Option<Grab>,
+    /// The window the edit started in, where the result is pasted.
+    target: Option<Target>,
     /// Hands the selection to a dictation's cleanup.
     context_sender: Option<Sender<String>>,
 }
@@ -171,7 +173,10 @@ impl App {
             return;
         }
         match self.desktop.focused_target() {
-            Some(target) => self.flow.grab = Some(Grab::new(target)),
+            Some(target) => {
+                self.flow.target = Some(target);
+                self.flow.grab = Some(Grab::new(target));
+            }
             None => self.selection_read(None),
         }
     }
@@ -314,11 +319,9 @@ impl App {
             Some(selection) => assist::keep_edges(&selection, &text),
             None => text,
         };
-        let target = if self.settings.auto_paste {
-            self.desktop.focused_target()
-        } else {
-            None
-        };
+        // Only the window the edit started in gets the text. If another window has focus by
+        // now, the text waits on the clipboard.
+        let target = self.flow.target.filter(|_| self.settings.auto_paste);
         self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
             text,
             target,
