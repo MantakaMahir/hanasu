@@ -147,7 +147,7 @@ Edit by voice, the assistant, and meeting summaries send text to the cleanup mod
 
 ## Hanasu vs. Wispr Flow
 
-**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation or cross-device features.
+**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation or centrally managed accounts.
 
 | What matters | Hanasu | Wispr Flow |
 | --- | --- | --- |
@@ -159,10 +159,10 @@ Edit by voice, the assistant, and meeting summaries send text to the cleanup mod
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
 | **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
-| **Dictionary and snippets** | Dictionary hints, replacement rules learned from your corrections, and snippets that expand locally, inside sentences, or with formatting. Import and export as JSON or CSV. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
-| **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
-| **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
-| **Meetings and team administration** | Private meeting notes recorded on your computer, with no bot joining the call. No team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
+| **Dictionary and snippets** | Dictionary hints, replacement rules learned from your corrections, and snippets that expand locally, inside sentences, or with formatting. Import and export as JSON or CSV, sync them between your computers, or share them with a team, all through a folder you choose. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
+| **Formatting and cleanup** | **Choose your own cleanup model and prompts**, including a model that runs offline. Edit selected text by voice, ask an assistant, translate as you speak, and set a style for each app. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
+| **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Transcribe audio and video files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
+| **Meetings and team administration** | Private meeting notes recorded on your computer, with no bot joining the call, plus summaries from the model you choose. A shared team dictionary, but no admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
 
 Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://hanasu.gotiq.co/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://hanasu.gotiq.co/compare/) covering Handy, OpenWhispr, and Voquill.
 
