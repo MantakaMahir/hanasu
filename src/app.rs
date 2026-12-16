@@ -27,6 +27,8 @@ use zeroize::Zeroizing;
 #[cfg_attr(not(windows), path = "app/unix.rs")]
 mod platform;
 
+mod meetings_ui;
+
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
 
@@ -182,6 +184,7 @@ enum Event {
         result: Feedback,
         cancelled: bool,
     },
+    Meeting(meetings_ui::Update),
 }
 
 struct Job {
@@ -391,6 +394,7 @@ struct App {
     paste_dictation: bool,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
+    meetings: meetings_ui::Meetings,
     desktop: Desktop,
 }
 
@@ -436,6 +440,7 @@ impl App {
             .ok()
             .flatten()
             .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
+        let meetings = meetings_ui::Meetings::load(&data_dir);
         let mut app = Self {
             tray,
             status,
@@ -476,6 +481,7 @@ impl App {
             paste_dictation: false,
             released_at: None,
             overlay_until: None,
+            meetings,
             desktop,
         };
         app.apply_tray_setting()?;
@@ -1516,6 +1522,7 @@ impl App {
                 })?;
                 self.notice("Snippet deleted.", false);
             }
+            Command::Meeting { request } => self.meeting_request(request)?,
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
@@ -1749,8 +1756,13 @@ impl App {
     }
 
     fn update_tray(&mut self, text: &str, recording: bool) {
+        // A meeting keeps the tray red until it stops, whatever dictation shows.
+        let meeting = self.meetings.is_recording() && !recording;
         if let Some(tray) = &mut self.tray {
-            tray.set_status(text, recording);
+            tray.set_status(
+                if meeting { "Recording a meeting" } else { text },
+                recording || meeting,
+            );
         }
     }
 
@@ -2030,6 +2042,7 @@ impl App {
                     self.handle_transcript(result);
                 }
             }
+            Event::Meeting(update) => self.meeting_update(update),
         }
         true
     }

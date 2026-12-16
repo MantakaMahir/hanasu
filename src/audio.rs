@@ -183,7 +183,7 @@ pub struct Devices {
     pub outputs: Vec<OutputDevice>,
 }
 
-fn audio_host() -> cpal::Host {
+pub(crate) fn audio_host() -> cpal::Host {
     #[cfg(target_os = "linux")]
     if let Ok(host) = cpal::host_from_id(cpal::HostId::PulseAudio)
         && host.default_input_device().is_some()
@@ -231,7 +231,7 @@ pub fn devices() -> Result<Devices, &'static str> {
     })
 }
 
-fn find_device(id: &str) -> Option<cpal::Device> {
+pub(crate) fn find_device(id: &str) -> Option<cpal::Device> {
     let id: cpal::DeviceId = id.parse().ok()?;
     cpal::host_from_id(id.host()).ok()?.device_by_id(&id)
 }
@@ -445,7 +445,7 @@ fn note_capture_notification(failure: &OnceLock<ErrorKind>, kind: ErrorKind) {
     }
 }
 
-fn microphone_error(kind: ErrorKind) -> &'static str {
+pub(crate) fn microphone_error(kind: ErrorKind) -> &'static str {
     match kind {
         ErrorKind::DeviceNotAvailable => {
             "The microphone is no longer available. Reconnect it or choose another in Settings → Sound."
@@ -543,7 +543,7 @@ impl Playback {
         Self::start(samples, WAV_RATE, device, 0)
     }
 
-    fn start(
+    pub(crate) fn start(
         samples: Vec<f32>,
         rate: u32,
         output: Option<&str>,
