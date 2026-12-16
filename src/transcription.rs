@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 use zeroize::Zeroizing;
 
 const MAX_RESPONSE_BYTES: u64 = 256 * 1024;
-const RATE_LIMITED: &str =
+pub(crate) const RATE_LIMITED: &str =
     "The transcription service is rate-limiting requests. Try again shortly.";
 const INVALID_TRANSCRIPT: &str = "The transcription service returned an invalid transcript.";
 
@@ -70,6 +70,7 @@ pub struct TranscriptionClient {
     https: Client,
     local_http: Client,
     retry_at: HashMap<String, Instant>,
+    request_timeout: Option<Duration>,
 }
 
 impl TranscriptionClient {
@@ -94,7 +95,14 @@ impl TranscriptionClient {
             https,
             local_http,
             retry_at: HashMap::new(),
+            request_timeout: None,
         })
+    }
+
+    /// Gives each upload longer than a dictation needs, for the larger chunks of a file.
+    pub fn with_request_timeout(mut self, timeout: Duration) -> Self {
+        self.request_timeout = Some(timeout);
+        self
     }
 
     pub fn ready(&mut self, url: &str) -> Result<(), &'static str> {
@@ -167,6 +175,9 @@ impl TranscriptionClient {
             form = form.text("prompt", prompt);
         }
         let mut request = self.client(&url).post(url).multipart(form);
+        if let Some(timeout) = self.request_timeout {
+            request = request.timeout(timeout);
+        }
         if let Some(key) = key {
             request = request.bearer_auth(key);
         }
@@ -234,12 +245,16 @@ impl TranscriptionClient {
         for keyword in keywords {
             form = form.text("keywords[]", keyword.clone());
         }
-        Ok(self
+        let request = self
             .https
             .post(chatgpt::TRANSCRIPTION_URL)
             .bearer_auth(credentials.token.as_str())
             .header("ChatGPT-Account-Id", &credentials.workspace_id)
-            .multipart(form))
+            .multipart(form);
+        Ok(match self.request_timeout {
+            Some(timeout) => request.timeout(timeout),
+            None => request,
+        })
     }
 
     /// Cleans up a transcript with the configured backend. `None` keeps the original:

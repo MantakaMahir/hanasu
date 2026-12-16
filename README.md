@@ -111,7 +111,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 ## Styles, history, and updates
 
 - **Styles:** Connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. Choose **Improve Transcriptions** or write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
-- **History:** Search, copy, and star transcripts. Transcribe a local WAV file. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
+- **History:** Search, copy, and star transcripts. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
 - **About:** See the installed version, change the theme, and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 
 ## Features
@@ -120,6 +120,8 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 - **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
+- **Audio and video files:** Transcribe MP3, M4A, WAV, FLAC, OGG, and Opus files, or the sound from MP4, MOV, MKV, and WebM videos. Choose them on History or drop them on the window; several files wait in a queue. Long recordings (hours) are sent in short parts split at pauses, with progress and a Cancel button. Each transcript has a timestamp per part and goes to Notes or History. Export it as text, Markdown, or SRT subtitles.
+- **Notes:** Write and dictate notes that stay on your computer. Use the microphone button, or your dictation shortcut while a note is open. Markdown shortcuts (Ctrl+B, Ctrl+I, lists, checklists), search, pinning, and export. Notes save as you type. You can set a shortcut in Settings to open Notes from any app; it's off by default.
 - **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
 - **Offline cleanup:** In **Styles**, choose **A model on this computer** and download one of four Qwen3 text models (0.6 GB to 5 GB, Apache 2.0). Hanasu recommends one for your computer's memory. The **Clean** prompt removes fillers, applies self-corrections ("at 2, actually 3" becomes "at 3"), fixes punctuation, and turns spoken lists into lists, at a **Light**, **Standard**, or **Thorough** strength. Your own prompts work with it too. If the model fails, takes too long, or returns something far off in length, Hanasu keeps the original transcript.
@@ -132,7 +134,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | --- | --- | --- |
 | **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
 | **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
-| **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). Linux is not supported. |
+| **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. A Mac test build is available. | [macOS, Windows, Linux (x86_64 only), iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). |
 | **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
