@@ -19,6 +19,7 @@ mod os;
 
 pub use os::message_box;
 pub use os::set_autostart;
+pub use os::{set_system_shortcut, system_shortcut};
 
 const APP_ID: &str = "com.mantakamahir.hanasu";
 
@@ -181,6 +182,16 @@ fn start(
     waker: Waker,
     data_dir: std::path::PathBuf,
 ) -> Result<App, &'static str> {
+    #[cfg(target_os = "linux")]
+    if let Some(application) = gtk::gio::Application::default() {
+        use gtk::prelude::ActionMapExt;
+        let toggle = gtk::gio::SimpleAction::new(os::TOGGLE, None);
+        let notify = waker.clone();
+        toggle.connect_activate(move |_, _| {
+            notify.post(Event::Dashboard(Command::ToggleRecording));
+        });
+        application.add_action(&toggle);
+    }
     let notify = waker.clone();
     let dashboard = Dashboard::new(target, &data_dir, move |command| {
         notify.post(Event::Dashboard(command));

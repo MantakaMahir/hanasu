@@ -634,6 +634,7 @@ impl App {
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
                     "shortcut_limit": self.desktop.shortcut_limit(),
+                    "system_shortcut": platform::system_shortcut(),
                     "can_show_tray": self.tray.is_some(),
                     "can_float": self.status.available(),
                     "version": VERSION,
@@ -1234,6 +1235,20 @@ impl App {
                 self.dashboard
                     .event("cleanup_saved", serde_json::json!({"error": result.err()}));
             }
+            Command::SetSystemShortcut { shortcut } => {
+                let result = platform::set_system_shortcut(shortcut.trim());
+                self.refresh_ready_status();
+                self.refresh_dashboard();
+                result?;
+                self.notice(
+                    if shortcut.trim().is_empty() {
+                        "Shortcut removed."
+                    } else {
+                        "Shortcut saved. It works in any app."
+                    },
+                    false,
+                );
+            }
             Command::RemoveCleanupKey => {
                 if !matches!(self.phase, Phase::Idle) {
                     return Err("Wait for the current dictation before changing the API key.");
@@ -1516,6 +1531,8 @@ impl App {
                 })?;
                 self.notice("Snippet deleted.", false);
             }
+            // The system still sends its shortcut while a new one is being chosen.
+            Command::ToggleRecording if self.capturing_shortcut => (),
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
@@ -1725,6 +1742,12 @@ impl App {
 
     fn refresh_ready_status(&mut self) {
         if self.registered[0].is_none() {
+            if let Some(shortcut) = platform::system_shortcut().filter(|keys| !keys.is_empty()) {
+                let ready = format!("Ready · Press {shortcut}");
+                let status = self.provider_issue().unwrap_or(&ready);
+                self.update_tray(status, false);
+                return;
+            }
             self.update_tray(
                 self.desktop
                     .shortcut_limit()

@@ -61,6 +61,15 @@ pub(super) fn shortcut_limit() -> Option<&'static str> {
     None
 }
 
+/// macOS listens for the main shortcut itself, so the system never holds one for Hanasu.
+pub fn system_shortcut() -> Option<String> {
+    None
+}
+
+pub fn set_system_shortcut(_: &str) -> Result<(), &'static str> {
+    Err("Choose the shortcut in Settings.")
+}
+
 pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     let error = "Couldn't change the Mac startup setting.";
     let directory = dirs::home_dir().ok_or(error)?.join("Library/LaunchAgents");
