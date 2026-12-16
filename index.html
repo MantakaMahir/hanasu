@@ -76,7 +76,7 @@
               <tr><th scope="row">Can audio stay on your computer?</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">No. It always transcribes in the cloud.</td><td data-label="OpenWhispr">Yes</td><td data-label="Handy">Yes, always</td></tr>
               <tr><th scope="row">Dictate with your ChatGPT account, no API key</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Not listed</td><td data-label="Handy">Not listed</td></tr>
               <tr><th scope="row">Use your own speech server</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Yes, with your own API keys</td><td data-label="Handy">No, it runs models on your device</td></tr>
-              <tr><th scope="row">Windows installer</th><td data-label="Hanasu">7 MB</td><td data-label="Wispr Flow">Not checked</td><td data-label="OpenWhispr">267 MB</td><td data-label="Handy">16 MB</td></tr>
+              <tr><th scope="row">Windows installer</th><td data-label="Hanasu">9 MB</td><td data-label="Wispr Flow">Not checked</td><td data-label="OpenWhispr">267 MB</td><td data-label="Handy">16 MB</td></tr>
               <tr><th scope="row">Source code</th><td data-label="Hanasu">Open, MIT License</td><td data-label="Wispr Flow">Closed</td><td data-label="OpenWhispr">Open, MIT License</td><td data-label="Handy">Open, MIT License</td></tr>
               <tr><th scope="row">Phone app</th><td data-label="Hanasu">No</td><td data-label="Wispr Flow">iPhone and Android</td><td data-label="OpenWhispr">Yes</td><td data-label="Handy">No</td></tr>
             </tbody>
@@ -102,9 +102,9 @@
         <h2 id="tour-title">Teach it your words.<br><em>Find them later.</em></h2>
         <div class="tour-grid">
           <div id="tour-tabs">
-            <div class="tab" data-shot="history" data-alt="Hanasu’s History page with a search field and dictations grouped by day."><h3>History you can search</h3><p>Search, star, and copy past dictations, or transcribe a WAV file. Turn it off if you’d rather keep nothing.</p></div>
+            <div class="tab" data-shot="history" data-alt="Hanasu’s History page with a search field and dictations grouped by day."><h3>History you can search</h3><p>Search, star, and copy past dictations, or turn an audio or video file into text. Turn it off if you’d rather keep nothing.</p></div>
             <div class="tab" data-shot="dictionary" data-alt="Hanasu’s Dictionary page with a field to add a word and three saved words."><h3>Names spelled right</h3><p>Add words that get misheard. Hanasu sends them as hints to ChatGPT, your endpoint, and on-device models that accept them.</p></div>
-            <div class="tab" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Cleaner sentences</h3><p>Connect a chat model to tidy transcripts with a prompt you control. If cleanup fails, you keep the original.</p></div>
+            <div class="tab" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Cleaner sentences</h3><p>Tidy transcripts with a model on your computer, your ChatGPT sign-in, or your own endpoint. If cleanup fails, you keep the original.</p></div>
             <div class="tab" data-shot="settings" data-alt="Hanasu’s Settings page with shortcut, language and microphone options."><h3>Set up your way</h3><p>Choose your shortcut, languages, and microphone. Every change saves by itself.</p></div>
           </div>
           <div class="frame"><img id="tour-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="lazy" decoding="async"></div>
@@ -114,11 +114,11 @@
 
     <section id="next" class="next" aria-labelledby="next-title">
       <div class="wrap">
-        <p class="soon">Coming in version 0.6</p>
+        <p class="soon">New in version 0.6</p>
         <h2 id="next-title">Meetings, <em>without the bot</em></h2>
         <p class="lead">Record a call on your computer, then search it, summarize it, and ask it questions. The recording stays with you. Audio goes only to the speech model you chose, and summaries use your own cleanup model.</p>
         <div class="frame"><img src="assets/app-meetings.webp" width="2400" height="1560" alt="Hanasu’s Meetings page showing a sample design review with its summary, decisions, and a box to ask questions." loading="lazy" decoding="async"></div>
-        <h3 class="also">Also in 0.6</h3>
+        <h3 class="also">Also new</h3>
         <ul class="next-list">
           <li><h4>Edit by voice</h4><p>Select text in any app and say what to change, such as “make this shorter.”</p></li>
           <li><h4>Hands-free dictation</h4><p>Double-tap the shortcut and keep talking, for up to 30 minutes.</p></li>
@@ -129,7 +129,7 @@
           <li><h4>Learns your words</h4><p>Correct a transcript once, and Hanasu offers to fix that word next time.</p></li>
           <li><h4>Sync through your own folder</h4><p>Share your dictionary and snippets between computers or with your team, using Dropbox, OneDrive, or a network folder.</p></li>
         </ul>
-        <p class="fine">These features are finished in the <a href="https://github.com/MantakaMahir/hanasu">source code</a> and are being tested. The downloads below are version 0.5.0, which doesn’t include them yet.</p>
+        <p class="fine">Ask everyone on a call before you record it. On Linux, editing text by voice needs X11. The Microsoft Store version updates separately and may take a few days to catch up.</p>
       </div>
     </section>
 
@@ -164,7 +164,7 @@
         <h2 id="qa-title">Before you <em>install</em></h2>
         <div>
           <details><summary>Do I have to pay to use Hanasu at work?</summary><p>No. The free app can be used at work. Hanasu for Business is for companies that want a commercial license on record, an invoice, and someone to email. <a href="pricing/#business">See the Business plan</a></p></details>
-          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app. Meeting notes and sync are <a href="#next">coming to Hanasu in version 0.6</a>. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
+          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app. Hanasu now has <a href="#next">meeting notes and sync</a> too. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
           <details><summary>Can I dictate into ChatGPT, Claude, or my code editor?</summary><p>Yes. Click into the prompt field and use the shortcut. For a standalone terminal, paste the transcript yourself and check it before you run anything.</p></details>
           <details><summary>Which languages does it support?</summary><p>That depends on what does the transcription. Some on-device models are English only, and others cover many languages. Each model lists its languages before you download it. ChatGPT detects the language you speak.</p></details>
           <details><summary>Why might Windows show a warning?</summary><p>The Setup and portable downloads aren’t signed yet, so SmartScreen may ask you to confirm. The Microsoft Store version is signed. You can also check any download against its published SHA-256 checksum.</p></details>
@@ -181,18 +181,18 @@
           <article class="dl-card">
             <h3>Windows</h3><p>Windows 10 or 11 · x64</p>
             <p class="package-note">Install from the Microsoft Store for a signed package, or download Setup or the portable EXE directly.</p>
-            <div class="btn-row"><a class="btn" href="https://apps.microsoft.com/detail/9MXHQFZ6VMS3">Get it from Microsoft Store</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64.exe">Download portable EXE</a></div>
+            <div class="btn-row"><a class="btn" href="https://apps.microsoft.com/detail/9MXHQFZ6VMS3">Get it from Microsoft Store</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64.exe">Download portable EXE</a></div>
           </article>
           <article class="dl-card">
             <h3>Ubuntu</h3><p>Ubuntu 24.04 · x64 and ARM64</p>
             <p class="package-note">Install the DEB with <code>apt</code>, then open Hanasu from your applications menu.</p>
-            <div class="btn-row"><a class="btn" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-arm64.deb">Download ARM64 DEB</a></div>
+            <div class="btn-row"><a class="btn" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-arm64.deb">Download ARM64 DEB</a></div>
           </article>
         </div>
-        <p class="download-release"><a href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.5.0">v0.5.0 preview release notes and checksums</a></p>
+        <p class="download-release"><a href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.6.0">v0.6.0 preview release notes and checksums</a></p>
         <details id="code-signing-policy">
           <summary>Code signing policy</summary>
-          <p>Hanasu’s Windows Setup and portable EXE are unsigned, so Windows SmartScreen may show a warning. You can verify either download against <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/SHA256SUMS.txt">the SHA-256 checksums published for this release</a>.</p>
+          <p>Hanasu’s Windows Setup and portable EXE are unsigned, so Windows SmartScreen may show a warning. You can verify either download against <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/SHA256SUMS.txt">the SHA-256 checksums published for this release</a>.</p>
           <p><a href="https://github.com/MantakaMahir">Mantaka Mahir</a> maintains the project, reviews changes, and approves releases. Windows packages are built from the <a href="https://github.com/MantakaMahir/hanasu">public source code</a> using GitHub Actions. See the <a href="docs/#privacy">Hanasu privacy policy</a> for how the app handles audio and transcripts.</p>
         </details>
       </div>
