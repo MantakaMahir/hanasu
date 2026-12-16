@@ -74,7 +74,9 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 `cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
-Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
+Cleanup ("Styles") runs the transcript text through a `TextBackend` (`transcription.rs`), chosen by `Settings::cleanup_engine`: an OpenAI-compatible chat endpoint, or an on-device text model. `App::text_backend()` builds it from the settings, and `TranscriptionClient::run_text(backend, instructions, text, limit)` runs any instruction over text with it, so other text features should use that pair. `cleanup.rs` holds the built-in Clean instruction at three strengths and `plausible()`: if cleanup fails, times out, or returns something empty or far off in length, the original transcript is kept.
+
+On-device text models live in `textmodel.rs`: Qwen3 GGUF files from `assets/text-models.json` (pinned revision and SHA-256), downloaded with the same code and cache as the speech models. They run with candle (pure Rust, no CMake), on the CPU, or with Metal on a Mac, falling back to the CPU if Metal fails. The tokenizer is read from the GGUF file (`textmodel/bpe.rs`). The loaded model stays in memory between dictations and is unloaded on delete. `cargo test --locked --release downloads_and_cleans_up -- --ignored` downloads the smallest model and cleans up a sentence; CI runs it on every platform, in release mode because candle is far too slow unoptimized.
 
 ### Hanasu Pro
 
