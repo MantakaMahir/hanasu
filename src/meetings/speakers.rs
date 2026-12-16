@@ -209,8 +209,9 @@ mod tests {
         assert!(!turns.is_empty(), "no speech found");
         let spoken: u64 = turns.iter().map(|turn| turn.end_ms - turn.start_ms).sum();
         assert!(spoken > 5_000, "{turns:?}");
+        // Another test may hold the shared model cache; leaving the file behind is harmless.
         if !already {
-            local::delete(model()).unwrap();
+            let _ = local::delete(model());
         }
     }
 }
