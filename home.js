@@ -1,124 +1,93 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 // A fixed, speech-like level, so every visit draws the same voice.
 const level = (n) => Math.abs(Math.sin(n * 1.7) * .6 + Math.sin(n * .63 + 1) * .4);
 const bars = (count) => Array.from({ length: count }, () => document.createElement("i"));
 
-// Hero: Hanasu transcribes when you let go, so the bars turn into words on release.
+// Hero: sound travels into the pill and leaves it as writing.
 {
-  const sentences = [
-    "Can you move the design review to Thursday afternoon?",
-    "Add a test for expired sessions, then refactor the login form.",
-    "Thanks for the quick reply. The signed contract is attached.",
-  ];
-  const line = $("voice-line");
-  const hold = $("voice-hold");
-  const clock = $("pill-clock");
-  const pillBars = bars(18);
-  $("pill-bars").append(...pillBars);
-  for (const id of ["voice-pill", "voice-hold", "voice-note"]) $(id).hidden = false;
-
-  let next = 0;
-  let timer;
-  let lineBars = [];
-
-  const draw = (text) => {
-    line.setAttribute("aria-label", text);
-    line.replaceChildren(...text.split(" ").map((word, index) => {
-      const box = document.createElement("span");
-      box.className = "word";
-      box.ariaHidden = "true";
-      box.style.setProperty("--i", index);
-      const letters = document.createElement("span");
-      letters.className = "text";
-      letters.textContent = word;
-      const voice = document.createElement("span");
-      voice.className = "bars";
-      voice.append(...bars(Math.max(2, word.length)));
-      box.append(letters, voice);
-      return box;
-    }));
-    lineBars = [...line.querySelectorAll(".bars i")];
-  };
-
-  const start = () => {
-    clearInterval(timer);
-    draw(sentences[next++ % sentences.length]);
-    line.dataset.state = "speaking";
-    let step = 0;
-    timer = setInterval(() => {
-      const at = step++;
-      if (lineBars[at]) lineBars[at].style.height = `${.12 + level(at) * .95}em`;
-      pillBars.forEach((bar, index) => { bar.style.height = `${2.5 + 21 * level(at - 18 + index) * (at - 18 + index >= 0)}px`; });
-      clock.textContent = `0:0${Math.min(9, Math.floor(at * .045))}`;
-    }, 45);
-  };
-  const finish = () => {
-    if (line.dataset.state !== "speaking") return;
-    clearInterval(timer);
-    line.dataset.state = "written";
-    pillBars.forEach((bar) => { bar.style.height = "2.5px"; });
-  };
-
-  let held = false;
-  const press = () => { held = true; hold.dataset.held = ""; hold.textContent = "Release to write"; start(); };
-  const release = () => {
-    if (!held) return;
-    held = false;
-    delete hold.dataset.held;
-    hold.textContent = "Hold to talk";
-    finish();
-    $("voice-live").textContent = line.getAttribute("aria-label");
-  };
-  hold.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    hold.setPointerCapture(event.pointerId);
-    press();
+  const path = $("voice-path");
+  const textPath = document.querySelector("#tape-text textPath");
+  const pill = $("pill");
+  const gap = 15;
+  const length = path.getTotalLength();
+  const lines = Array.from({ length: Math.floor(length / gap) }, () => {
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    $("voice-bars").append(line);
+    return line;
   });
-  hold.addEventListener("pointerup", release);
-  hold.addEventListener("pointercancel", release);
-  hold.addEventListener("blur", release);
-  hold.addEventListener("contextmenu", (event) => event.preventDefault());
-  const key = (event) => event.code === "Space" || event.key === "Enter";
-  hold.addEventListener("keydown", (event) => {
-    if (!key(event)) return;
-    event.preventDefault();
-    if (!event.repeat) press();
-  });
-  hold.addEventListener("keyup", (event) => {
-    if (!key(event)) return;
-    event.preventDefault();
-    release();
-  });
-  // Screen readers and voice control send a click without a pointer.
-  hold.addEventListener("click", (event) => { if (event.detail === 0) { press(); release(); } });
+  const pillBars = bars(13);
+  pill.append(...pillBars);
 
-  // Play once on load, then leave it to the visitor.
-  if (reduced.matches) {
-    draw(sentences[next++]);
-  } else {
-    start();
-    setTimeout(() => { if (!held) finish(); }, 2500);
-  }
+  const sentence = `${textPath.textContent} Thanks for the quick reply, the signed contract is attached. Add a test for expired sessions, then refactor the login form. `;
+  let period = 1;
+  const measure = () => {
+    textPath.textContent = sentence;
+    period = $("tape-text").getComputedTextLength();
+    textPath.textContent = sentence.repeat(Math.ceil(900 / period) + 1);
+  };
+
+  const draw = (distance) => {
+    const shift = distance % gap;
+    const first = Math.floor(distance / gap);
+    lines.forEach((line, index) => {
+      const at = index * gap + shift;
+      const point = path.getPointAtLength(at);
+      const before = path.getPointAtLength(Math.max(0, at - 1));
+      const ahead = path.getPointAtLength(Math.min(length, at + 1));
+      const angle = Math.atan2(ahead.y - before.y, ahead.x - before.x) * 180 / Math.PI;
+      const half = 2 + 17 * level(index - first);
+      line.setAttribute("y1", -half);
+      line.setAttribute("y2", half);
+      line.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle})`);
+      line.setAttribute("opacity", Math.min(1, .25 + at / length));
+    });
+    pillBars.forEach((bar, index) => { bar.style.height = `${6 + 34 * level(distance / 22 + index)}px`; });
+    textPath.setAttribute("startOffset", distance % period - period);
+  };
+
+  let distance = 400;
+  let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let visible = true;
+  let frame = 0;
+  let last = 0;
+  const tick = (now) => {
+    distance += Math.min(50, now - last) * .06;
+    last = now;
+    draw(distance);
+    frame = requestAnimationFrame(tick);
+  };
+  const update = () => {
+    cancelAnimationFrame(frame);
+    pill.setAttribute("aria-label", playing ? "Pause animation" : "Play animation");
+    if (playing && visible) {
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  };
+  pill.hidden = false;
+  pill.addEventListener("click", () => { playing = !playing; update(); });
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; update(); }).observe($("ribbon"));
+  measure();
+  draw(distance);
+  document.fonts.ready.then(() => { measure(); draw(distance); });
 }
 
-// How it works: the recorded voice.
-for (const trace of document.querySelectorAll(".hm-trace")) {
-  trace.append(...bars(30).map((bar, index) => {
-    bar.style.height = `${6 + 74 * level(index) * Math.sin((index + 1) / 31 * Math.PI)}px`;
+for (const box of document.querySelectorAll(".bars")) {
+  box.append(...bars(18).map((bar, index) => {
+    bar.style.height = `${6 + 46 * level(index)}px`;
     return bar;
   }));
 }
 
 // App tour: each description becomes a button that shows its screen.
 {
-  const shot = $("tools-shot");
-  const buttons = [...document.querySelectorAll("#tools-tabs .hm-tool")].map((item, index) => {
+  const shot = $("tour-shot");
+  const buttons = [...document.querySelectorAll("#tour-tabs .tab")].map((item, index) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "hm-tool";
+    button.className = "tab";
     button.ariaPressed = String(index === 0);
     const name = document.createElement("strong");
     name.textContent = item.querySelector("h3").textContent;
