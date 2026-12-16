@@ -243,6 +243,7 @@ fn fetch_releases(client: &Client, url: &str) -> Result<Vec<Release>, &'static s
         .map_err(|_| "The update server returned invalid release information.")
 }
 
+#[cfg_attr(target_os = "macos", expect(dead_code))]
 pub struct Download {
     directory: tempfile::TempDir,
     package: Package,
