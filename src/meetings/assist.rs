@@ -26,7 +26,7 @@ pub fn part_size(backend: &TextBackend) -> usize {
 }
 pub const NEEDS_BACKEND: &str = "To write summaries and answer questions, set up a cleanup model in Styles. Transcripts, search, and export work without it.";
 
-const FORMAT: &str = "Write in the language of the meeting, in Markdown, with three parts: a short overview paragraph, a heading \"Decisions\" with a bulleted list, and a heading \"Next steps\" with a bulleted list that names who does what when the transcript says so. Under a heading with nothing to report, write \"None noted.\" Don't add facts that aren't in the transcript.";
+const FORMAT: &str = "Write in the language used for most of the meeting, in Markdown, with three parts: a short overview paragraph, a heading \"Decisions\" with a bulleted list, and a heading \"Next steps\" with a bulleted list that names who does what when the transcript says so. Under a heading with nothing to report, write \"None noted.\" Don't add facts that aren't in the transcript.";
 
 /// Sends one part of a meeting to the cleanup backend chosen in Styles.
 pub fn complete(
