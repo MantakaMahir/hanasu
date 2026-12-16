@@ -393,9 +393,9 @@ impl StatusWindow {
                 let seconds = time.as_secs();
                 self.second = seconds;
                 // The last ten seconds count down, because recording stops on its own.
-                let left = MAX_RECORDING.as_secs().saturating_sub(seconds);
-                let (shown, color) = if left <= 10 {
-                    (left, colors.ending)
+                let remaining = MAX_RECORDING.as_secs().saturating_sub(seconds);
+                let (shown, color) = if remaining <= 10 {
+                    (remaining, colors.ending)
                 } else {
                     (seconds, colors.muted)
                 };
