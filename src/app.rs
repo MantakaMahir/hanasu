@@ -10,7 +10,7 @@ use crate::settings::{
     ShortcutBehavior,
 };
 use crate::status::StatusWindow;
-use crate::transcription::{PostProcess, Source, TranscriptionClient};
+use crate::transcription::{CleanupModel, PostProcess, Source, TranscriptionClient};
 use crate::updater::{self, Download, Package, Update};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -2251,23 +2251,27 @@ impl App {
             .map(|prompt| prompt.instructions.as_str())
             .or_else(|| style.instructions());
         let cleanup = instructions.and_then(|instructions| {
-            let (url, model, key) = if let Some(endpoint) = &self.settings.cleanup_endpoint {
+            let model = if let Some(endpoint) = &self.settings.cleanup_endpoint {
                 let url = endpoint.url().ok()?;
                 let key = self.settings.endpoint_key(url.as_str()).ok()?;
-                (url, endpoint.model.clone(), key)
+                CleanupModel::Endpoint {
+                    url,
+                    model: endpoint.model.clone(),
+                    key,
+                }
             } else if let Source::Custom { endpoint, key } = &source {
-                (
-                    endpoint.cleanup_url()?,
-                    endpoint.cleanup_model.clone()?,
-                    key.clone(),
-                )
+                CleanupModel::Endpoint {
+                    url: endpoint.cleanup_url()?,
+                    model: endpoint.cleanup_model.clone()?,
+                    key: key.clone(),
+                }
+            } else if matches!(source, Source::ChatGpt) {
+                CleanupModel::ChatGpt
             } else {
                 return None;
             };
             Some(PostProcess {
-                url,
                 model,
-                key,
                 instructions: instructions.into(),
             })
         });
