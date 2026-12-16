@@ -18,6 +18,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 pub const DOWNLOAD_MODEL: &str = "Download the selected on-device text model in Styles.";
+pub const UNSUPPORTED: &str =
+    "On-device text models need an ARM processor with half-precision math (ARMv8.2 or newer).";
 const LOAD_ERROR: &str =
     "Couldn't load the on-device text model. Delete it in Styles and download it again.";
 const RUN_ERROR: &str = "The on-device text model couldn't process this text.";
@@ -52,6 +54,21 @@ pub fn recommended(memory: Option<u64>) -> &'static str {
         Some(memory) if memory >= 16 * GB => "qwen3-4b",
         Some(memory) if memory >= 8 * GB => "qwen3-1.7b",
         _ => "qwen3-0.6b",
+    }
+}
+
+/// Whether this processor can run the text models. On Linux ARM64 the engine is built
+/// for ARMv8.2 half-precision math, which older boards such as the Raspberry Pi 4 lack.
+pub fn supported() -> bool {
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        let capabilities = unsafe { libc::getauxval(libc::AT_HWCAP) };
+        let needed = libc::HWCAP_FPHP | libc::HWCAP_ASIMDHP;
+        capabilities & needed == needed
+    }
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
+    {
+        true
     }
 }
 
@@ -151,6 +168,9 @@ fn load(
         return Ok(());
     }
     *cache = None;
+    if !supported() {
+        return Err(UNSUPPORTED);
+    }
     let path = local::model_path(model)
         .filter(|_| local::installed(model))
         .ok_or(DOWNLOAD_MODEL)?;

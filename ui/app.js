@@ -608,14 +608,17 @@ function findModel(id) {
 }
 
 function renderTextModels() {
-  const onDevice = state.settings.cleanup_engine === "on_device";
-  if (document.activeElement !== $("cleanup-engine")) $("cleanup-engine").value = state.settings.cleanup_engine;
+  const available = state.text_models.length > 0;
+  const onDevice = available && state.settings.cleanup_engine === "on_device";
+  $("cleanup-engine").options[0].disabled = !available;
+  if (document.activeElement !== $("cleanup-engine")) $("cleanup-engine").value = onDevice ? "on_device" : "endpoint";
   $("cleanup-engine").disabled = phase !== "idle";
   $("text-model-fields").hidden = !onDevice;
   $("cleanup-form").hidden = onDevice;
   const model = state.text_models.find((item) => item.id === state.settings.text_model);
-  $("cleanup-engine-hint").textContent = !onDevice
-    ? "Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript."
+  $("cleanup-engine-hint").textContent = !available
+    ? "Models on this computer need an ARM processor with half-precision math (ARMv8.2 or newer). Use an endpoint instead. If cleanup fails, Hanasu keeps the original transcript."
+    : !onDevice ? "Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript."
     : !model ? "Download a model below, then choose it. The recommended model suits this computer’s memory."
       : !model.installed ? `Download ${model.name} again to use it, or choose another model.`
         : `Cleanup runs with ${model.name} on this computer. If it fails or takes too long, Hanasu keeps the original transcript.`;

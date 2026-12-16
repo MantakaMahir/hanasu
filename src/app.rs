@@ -294,7 +294,11 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
 }
 
 /// The on-device text models for Styles, with the one that suits this computer marked.
+/// Empty when this processor can't run them, which hides the option.
 fn text_models_state() -> Vec<serde_json::Value> {
+    if !textmodel::supported() {
+        return Vec::new();
+    }
     let recommended = textmodel::recommended_here();
     textmodel::catalog()
         .iter()
@@ -1852,7 +1856,8 @@ impl App {
     pub(crate) fn text_backend(&self) -> Option<TextBackend> {
         if self.settings.cleanup_engine == CleanupEngine::OnDevice {
             let model = self.settings.text_model.as_deref().and_then(textmodel::find)?;
-            return local::installed(model).then_some(TextBackend::OnDevice(model));
+            let ready = local::installed(model) && textmodel::supported();
+            return ready.then_some(TextBackend::OnDevice(model));
         }
         let (url, model, key) = if let Some(endpoint) = &self.settings.cleanup_endpoint {
             let url = endpoint.url().ok()?;
@@ -1878,6 +1883,9 @@ impl App {
             return Err("Wait for the current model download to finish.");
         }
         let model = find_model(id).ok_or("Choose one of the listed models.")?;
+        if textmodel::find(id).is_some() && !textmodel::supported() {
+            return Err(textmodel::UNSUPPORTED);
+        }
         let cancelled = Arc::new(AtomicBool::new(false));
         self.model_download = Some((model.id.as_str(), 0, cancelled.clone()));
         let waker = self.waker.clone();
