@@ -491,6 +491,7 @@ impl App {
                 .store_transcript(
                     Transcript {
                         text: body,
+                        html: None,
                         audio_ms: transcript.audio_ms,
                         style: Style::Verbatim,
                         wav: None,

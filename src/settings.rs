@@ -338,6 +338,9 @@ pub struct Settings {
     /// Catalog id of the on-device model, from `local::catalog()`.
     pub local_model: Option<String>,
     pub dictation: DictationOptions,
+    /// One of `dictation.languages` to use alone, picked from Home or the tray.
+    /// None uses all of them.
+    pub active_language: Option<String>,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
     pub cleanup_shortcut: String,
     /// Opens Notes from anywhere. Empty when unset.
@@ -374,6 +377,7 @@ impl Default for Settings {
             custom_endpoint: None,
             local_model: None,
             dictation: DictationOptions::default(),
+            active_language: None,
             cleanup_endpoint: None,
             cleanup_shortcut: String::new(),
             notes_shortcut: String::new(),
@@ -418,6 +422,7 @@ impl StoredSettings {
         }
         settings.advanced.validate()?;
         settings.dictation.validate()?;
+        settings.normalize_active_language();
         #[cfg(any(windows, test))]
         if settings.custom_endpoint.is_none() && has_legacy_key() {
             // Carry forward the previous endpoint only for existing users.
@@ -520,6 +525,26 @@ impl Settings {
             return Err("You can set a style for up to 50 apps.");
         }
         Ok(())
+    }
+
+    /// Forgets the quick language choice when it is no longer a preferred language.
+    pub fn normalize_active_language(&mut self) {
+        if self.dictation.languages.len() < 2
+            || self
+                .active_language
+                .as_ref()
+                .is_some_and(|code| !self.dictation.languages.contains(code))
+        {
+            self.active_language = None;
+        }
+    }
+
+    /// The languages a dictation is sent with.
+    pub fn job_languages(&self) -> Vec<String> {
+        match &self.active_language {
+            Some(code) if self.dictation.languages.contains(code) => vec![code.clone()],
+            _ => self.dictation.languages.clone(),
+        }
     }
 
     pub fn delete_prompt(&mut self, id: u32) {
@@ -918,6 +943,20 @@ pub fn wide(text: &str) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_language_choice_narrows_dictation_to_one_preferred_language() {
+        let mut settings = Settings::default();
+        settings.dictation.languages = vec!["bn".into(), "en".into()];
+        assert_eq!(settings.job_languages(), ["bn", "en"]);
+        settings.active_language = Some("en".into());
+        settings.normalize_active_language();
+        assert_eq!(settings.job_languages(), ["en"]);
+        settings.dictation.languages = vec!["bn".into(), "ar".into()];
+        settings.normalize_active_language();
+        assert_eq!(settings.active_language, None);
+        assert_eq!(settings.job_languages(), ["bn", "ar"]);
+    }
 
     #[test]
     fn theme_defaults_to_dark_and_ignores_the_old_light_default() {
