@@ -345,6 +345,8 @@ pub struct Settings {
     pub dictation: DictationOptions,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
     pub cleanup_shortcut: String,
+    /// Opens Notes from anywhere. Empty when unset.
+    pub notes_shortcut: String,
     pub cleanup_prompt: Option<u32>,
     pub cleanup_prompts: Vec<CleanupPrompt>,
     pub clean_regular_dictation: bool,
@@ -381,6 +383,7 @@ impl Default for Settings {
             dictation: DictationOptions::default(),
             cleanup_endpoint: None,
             cleanup_shortcut: String::new(),
+            notes_shortcut: String::new(),
             cleanup_prompt: None,
             cleanup_prompts: Vec::new(),
             clean_regular_dictation: true,
@@ -735,6 +738,10 @@ impl Settings {
 
     pub fn cleanup_hotkey(&self) -> Result<Option<HotKey>, &'static str> {
         optional_shortcut(&self.cleanup_shortcut, false)
+    }
+
+    pub fn notes_hotkey(&self) -> Result<Option<HotKey>, &'static str> {
+        optional_shortcut(&self.notes_shortcut, false)
     }
 
     /// Shortcuts for edit by voice, the assistant, and quick edits, in that order.
