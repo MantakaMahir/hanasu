@@ -5,7 +5,7 @@
   font-display: swap;
 }
 
-/* Dark is the default theme; light is chosen in About or followed from the system. */
+/* Dark is the default theme; light is chosen in Settings or followed from the system. */
 :root {
   color-scheme: dark;
   --canvas: #08090A;

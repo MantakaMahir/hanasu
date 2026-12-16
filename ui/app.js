@@ -433,8 +433,11 @@ function renderStyles() {
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
   const options = $("style-options");
-  if (changed("styles", settings.cleanup_prompts)) {
+  // Someone who chose an earlier style keeps it, and sees it, until they pick another.
+  const earlier = state.style !== "custom" && !styleText[state.style] ? state.style : null;
+  if (changed("styles", settings.cleanup_prompts, earlier)) {
     options.replaceChildren(...Object.entries(styleText).map(([key, text]) => styleRow(key, promptNames[key], text)),
+      ...(earlier ? [styleRow(earlier, promptNames[earlier], "An earlier style. It goes away when you choose another.")] : []),
       ...settings.cleanup_prompts.map(({ id, label }) => styleRow(`custom:${id}`, label, "Your prompt.")));
   }
   const chosen = settings.cleanup_prompt != null ? `custom:${settings.cleanup_prompt}` : state.style;
@@ -1081,7 +1084,10 @@ function showEntry(entry) {
   $("entry-meta").textContent = rowMeta(entry);
   $("entry-text").value = entry.text;
   // The app drops messages over 16 KB, so a very long dictation stays read-only.
-  $("entry-text").readOnly = new TextEncoder().encode(JSON.stringify(entry.text)).length > 14000;
+  const size = new TextEncoder().encode(JSON.stringify(entry.text)).length;
+  $("entry-text").readOnly = size > 14000;
+  // A character takes up to three bytes.
+  $("entry-text").maxLength = entry.text.length + Math.max(0, Math.floor((16000 - size) / 3));
   if (!$("entry-dialog").open) $("entry-dialog").showModal();
   fitEntryText();
 }

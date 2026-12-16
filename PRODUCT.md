@@ -12,7 +12,7 @@ Rust owns microphone capture, transcription, global shortcuts, storage, and past
 
 ## Users and purpose
 
-People who dictate short bursts into desktop apps, including speakers who alternate between Bangla and English. Hold a shortcut, speak, and release on Windows and Linux X11. Paste into the app in focus when the transcript is ready, with clipboard fallback. On Wayland, record from Home and paste the transcript yourself.
+People who dictate short bursts into desktop apps, including speakers who alternate between Bangla and English. Hold a shortcut, speak, and release on Windows and Linux X11. Paste into the app in focus when the transcript is ready, with clipboard fallback. On Wayland, start and stop with a GNOME shortcut or from Home, then paste the transcript yourself.
 
 ## Capabilities and constraints
 
