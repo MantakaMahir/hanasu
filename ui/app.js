@@ -736,12 +736,12 @@ function renderProvider() {
   const status = providerStatus();
   const account = state.chatgpt_account;
   $("profile-name").textContent = account?.name || { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
-  $("profile-email").textContent = account?.email || "";
-  $("profile-email").hidden = !account?.email;
+  $("profile-email").textContent = account?.email || status.label;
   $("connection-status").textContent = status.label;
   const profile = $("profile-button");
-  profile.dataset.connected = String(Boolean(status.ready));
-  profile.title = `Profile and settings. ${status.label}`;
+  const waiting = settings.provider === "chatgpt" && ["unchecked", "checking", "signing_in", "signing_out"].includes(state.chatgpt.status);
+  document.querySelector(".sidebar-footer").dataset.connection = status.ready ? "ready" : waiting ? "waiting" : "action";
+  profile.title = [$("profile-name").textContent, account?.email, status.label, "Profile and settings"].filter(Boolean).join(" · ");
   if (profile.getAttribute("aria-label") !== profile.title) profile.setAttribute("aria-label", profile.title);
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Not finished" : status.label;

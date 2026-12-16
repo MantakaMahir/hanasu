@@ -28,14 +28,11 @@
       </nav>
       <footer class="sidebar-footer">
         <button type="button" class="profile-button" id="profile-button" popovertarget="profile-menu" aria-label="Profile and settings" title="Profile and settings">
-          <span data-icon="user"></span><span class="connection-light"></span>
+          <span class="profile-avatar"><span data-icon="user"></span><span class="connection-light"></span></span>
+          <span class="profile-identity"><strong id="profile-name">Transcription</strong><span id="profile-email">Loading…</span></span>
         </button>
         <div class="profile-menu" id="profile-menu" popover>
-          <div class="profile-details">
-            <strong id="profile-name">Transcription</strong>
-            <span id="profile-email" hidden></span>
-            <span id="connection-status">Loading…</span>
-          </div>
+          <p class="profile-status"><span class="connection-light"></span><span id="connection-status">Loading…</span></p>
           <nav class="profile-links" aria-label="Profile and settings">
             <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
             <button class="nav-link" data-view="about"><span data-icon="info"></span><span>About</span></button>
