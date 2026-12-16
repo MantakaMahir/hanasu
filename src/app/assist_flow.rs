@@ -174,7 +174,7 @@ impl App {
         }
         match self.desktop.focused_target() {
             Some(target) => {
-                self.flow.target = Some(target);
+                self.flow.target = self.desktop.focused_target();
                 self.flow.grab = Some(Grab::new(target));
             }
             None => self.selection_read(None),
@@ -321,7 +321,7 @@ impl App {
         };
         // Only the window the edit started in gets the text. If another window has focus by
         // now, the text waits on the clipboard.
-        let target = self.flow.target.filter(|_| self.settings.auto_paste);
+        let target = self.flow.target.take().filter(|_| self.settings.auto_paste);
         self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
             text,
             target,
