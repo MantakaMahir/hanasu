@@ -6,7 +6,7 @@ The app is free, including at work, with no subscription. Provider costs, compat
 
 [Website](https://hanasu.gotiq.co/) · [Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
-![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
+![Animated demo: hold Ctrl+Shift+F9, speak, and let go. The words appear in a message, then in a code editor. Speech models can also run offline on your own computer.](docs/demo.gif)
 
 ## Download Hanasu
 
@@ -115,6 +115,8 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 - **About:** See the installed version, change the theme, and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 
 ## Features
+
+![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
 - **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
