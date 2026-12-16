@@ -85,6 +85,15 @@ pub enum ShortcutBehavior {
     Toggle,
 }
 
+/// An extra mouse button that works like the dictation shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    Middle,
+    Back,
+    Forward,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DictationOptions {
@@ -96,6 +105,7 @@ pub struct DictationOptions {
     pub audio_feedback: bool,
     pub output_device: Option<String>,
     pub feedback_volume: u8,
+    pub mouse_button: Option<MouseButton>,
 }
 
 impl Default for DictationOptions {
@@ -109,6 +119,7 @@ impl Default for DictationOptions {
             audio_feedback: false,
             output_device: None,
             feedback_volume: 100,
+            mouse_button: None,
         }
     }
 }
@@ -971,6 +982,35 @@ mod tests {
         assert!(load(r#"{"theme":"light"}"#) == Theme::Dark);
         assert!(load(r#"{"color_theme":"light"}"#) == Theme::Light);
         assert!(load(r#"{"color_theme":"system"}"#) == Theme::System);
+    }
+
+    #[test]
+    fn mouse_button_is_off_by_default_and_saved_by_name() {
+        let load = |json| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| false)
+                .unwrap()
+                .dictation
+                .mouse_button
+        };
+        assert_eq!(load("{}"), None);
+        assert_eq!(load(r#"{"dictation":{"behavior":"toggle"}}"#), None);
+        assert_eq!(
+            load(r#"{"dictation":{"mouse_button":"back"}}"#),
+            Some(MouseButton::Back)
+        );
+        assert!(
+            serde_json::from_str::<StoredSettings>(r#"{"dictation":{"mouse_button":"left"}}"#)
+                .is_err()
+        );
+        let mut settings = Settings::default();
+        settings.dictation.mouse_button = Some(MouseButton::Middle);
+        assert!(
+            serde_json::to_string(&settings)
+                .unwrap()
+                .contains(r#""mouse_button":"middle""#)
+        );
     }
 
     #[test]

@@ -17,6 +17,10 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 mod os;
 
+#[cfg(target_os = "linux")]
+#[path = "linux_mouse.rs"]
+mod mouse;
+
 pub use os::message_box;
 pub use os::set_autostart;
 
@@ -34,6 +38,8 @@ impl Waker {
 pub(super) struct Desktop {
     hotkeys: Option<GlobalHotKeyManager>,
     shortcut_limit: Option<&'static str>,
+    #[cfg(target_os = "linux")]
+    mouse: Option<mouse::Grab>,
 }
 
 impl Desktop {
@@ -42,6 +48,8 @@ impl Desktop {
             return Self {
                 hotkeys: None,
                 shortcut_limit: Some(limit),
+                #[cfg(target_os = "linux")]
+                mouse: None,
             };
         }
         let hotkeys = GlobalHotKeyManager::new().ok();
@@ -50,6 +58,8 @@ impl Desktop {
                 "Hanasu couldn't start the global shortcut handler. You can still record from Home.",
             ),
             hotkeys,
+            #[cfg(target_os = "linux")]
+            mouse: None,
         }
     }
 
@@ -68,6 +78,37 @@ impl Desktop {
     }
 
     pub(super) fn capture_shortcut(&self, _: bool) {}
+
+    /// X11 lets Hanasu take a mouse button's clicks; Wayland and macOS don't here.
+    pub(super) fn can_use_mouse_button(&self) -> bool {
+        cfg!(target_os = "linux") && self.hotkeys.is_some()
+    }
+
+    pub(super) fn set_mouse_button(
+        &mut self,
+        button: Option<crate::settings::MouseButton>,
+        waker: &Waker,
+    ) -> Result<(), &'static str> {
+        #[cfg(target_os = "linux")]
+        {
+            drop(self.mouse.take());
+            if let Some(button) = button {
+                if !self.can_use_mouse_button() {
+                    return Err("A mouse button can start dictation only in an X11 session.");
+                }
+                self.mouse = Some(mouse::Grab::start(button, waker.clone())?);
+            }
+            Ok(())
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let _ = waker;
+            match button {
+                None => Ok(()),
+                Some(_) => Err("A mouse button can't start dictation on a Mac yet."),
+            }
+        }
+    }
 
     pub(super) fn shortcut_limit(&self) -> Option<&'static str> {
         self.shortcut_limit

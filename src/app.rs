@@ -1,10 +1,12 @@
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::chatgpt;
+use crate::clip;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
 use crate::delivery::{self, Delivery, PendingDelivery};
 use crate::library::{self, Library, Replacement, Snippet, Style};
 use crate::license;
 use crate::local;
+use crate::recovery::{self, Unfinished};
 use crate::settings::{
     self, AppStyle, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings,
     ShortcutBehavior,
@@ -47,6 +49,37 @@ const LICENSE_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICE
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 const PRO_URL: &str = "https://hanasu.gotiq.co/pricing/#pro";
 const TAP_TIME: Duration = Duration::from_millis(250);
+/// A second press this soon after a quick tap makes a double tap, which locks recording on.
+const DOUBLE_TAP: Duration = Duration::from_millis(400);
+/// The id that a chosen mouse button reports in place of a keyboard shortcut.
+const MOUSE_SHORTCUT: u32 = 0xFFFF_FF01;
+
+/// Whether a press at `now` completes a double tap: a quick first tap, then a quick press.
+fn is_double_tap(first_press: Instant, released: Option<Instant>, now: Instant) -> bool {
+    released.is_some_and(|released| {
+        released.saturating_duration_since(first_press) < TAP_TIME
+            && now.saturating_duration_since(released) <= DOUBLE_TAP
+    })
+}
+
+#[cfg(test)]
+mod double_tap_tests {
+    use super::*;
+
+    #[test]
+    fn only_two_quick_taps_make_a_double_tap() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(is_double_tap(start, Some(at(120)), at(300)));
+        assert!(is_double_tap(start, Some(at(240)), at(640)));
+        // The first press was held, not tapped.
+        assert!(!is_double_tap(start, Some(at(600)), at(700)));
+        // The second press came too late.
+        assert!(!is_double_tap(start, Some(at(120)), at(900)));
+        // The shortcut hasn't been released yet.
+        assert!(!is_double_tap(start, None, at(100)));
+    }
+}
 
 fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
     let mut parts = version.split(['.', '-']);
@@ -134,6 +167,14 @@ mod update_tests {
     }
 }
 
+/// What happens to the audio of an unfinished dictation once its result arrives.
+enum AudioFate {
+    Discard,
+    Keep,
+    /// Decided by whether pasting or copying the text works.
+    AfterDelivery,
+}
+
 struct Transcript {
     text: String,
     /// Formatted text from a rich snippet, pasted where apps accept it.
@@ -182,7 +223,17 @@ enum Event {
     UpdateDownloaded(Result<Download, &'static str>),
     #[cfg(target_os = "linux")]
     UpdateInstalled(Result<(), &'static str>),
-    Started,
+    Started {
+        /// The chosen microphone was missing, so the system default is recording.
+        fell_back: bool,
+    },
+    /// The microphone has sent only silence since recording started.
+    SilentInput,
+    /// A long recording is being transcribed in pieces; `piece` counts from 1.
+    Progress {
+        piece: usize,
+        pieces: usize,
+    },
     Processing,
     Finished {
         result: Feedback,
@@ -209,8 +260,12 @@ enum Input {
         device: Option<String>,
         channel: Option<u16>,
         stop: Receiver<Stop>,
+        /// Where the audio is written while recording, so it survives a crash.
+        spool: Option<PathBuf>,
     },
     File(PathBuf),
+    /// The audio file of an unfinished dictation.
+    Unfinished(PathBuf),
 }
 
 enum Stop {
@@ -236,11 +291,13 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
         let result = (|| {
             let client = client.as_mut().map_err(|&mut error| error)?;
             client.ready(source.destination())?;
-            let clip = match input {
+            let microphone = matches!(input, Input::Microphone { .. });
+            let recorded = match input {
                 Input::Microphone {
                     device,
                     channel,
                     stop,
+                    spool,
                 } => {
                     match stop.try_recv() {
                         Ok(Stop::Transcribe) => return Ok(None),
@@ -250,12 +307,15 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                         }
                         Err(mpsc::TryRecvError::Empty) => {}
                     }
-                    let recording = Recording::start(device.as_deref(), channel, &level)?;
-                    waker.post(Event::Started);
+                    let mut recording =
+                        Recording::start(device.as_deref(), channel, &level, spool.as_deref())?;
+                    waker.post(Event::Started {
+                        fell_back: recording.fell_back(),
+                    });
                     if let Source::Local(model) = source {
                         std::thread::spawn(move || local::preload(model));
                     }
-                    if !wait_for_recording(&recording, &stop)? {
+                    if !wait_for_recording(&mut recording, &stop, &waker)? {
                         drop(recording);
                         cancelled = true;
                         return Ok(None);
@@ -264,16 +324,36 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                     recording.finish()?
                 }
                 Input::File(path) => Some(audio::load_clip(&path)?),
+                Input::Unfinished(path) => Some(recovery::load(&path)?),
             };
-            let Some(clip) = clip else { return Ok(None) };
-            let Clip { wav, audio_ms } = clip;
-            let saved_audio = keep_audio.then(|| wav.clone());
-            let text = if languages.is_empty() {
-                client.transcribe(&source, wav, &dictionary)?
-            } else {
-                client.transcribe_with_languages(&source, wav, &dictionary, &languages)?
+            let Some(Clip { mut pcm, audio_ms }) = recorded else {
+                return Ok(None);
             };
-            Ok(text.map(|text| {
+            if microphone && clip::is_silent(&pcm) {
+                return Err(audio::SILENT);
+            }
+            let saved_audio = keep_audio.then(|| clip::wav(&pcm)).transpose()?;
+            let gain = clip::speech_gain(&pcm);
+            clip::apply_gain(&mut pcm, gain);
+            let pieces = clip::pieces(&pcm);
+            let mut texts = Vec::with_capacity(pieces.len());
+            for (index, piece) in pieces.iter().enumerate() {
+                if pieces.len() > 1 {
+                    waker.post(Event::Progress {
+                        piece: index + 1,
+                        pieces: pieces.len(),
+                    });
+                }
+                let wav = clip::wav(&pcm[piece.clone()])?;
+                let text = if languages.is_empty() {
+                    client.transcribe(&source, wav, &dictionary)?
+                } else {
+                    client.transcribe_with_languages(&source, wav, &dictionary, &languages)?
+                };
+                texts.extend(text);
+            }
+            drop(pcm);
+            Ok(clip::join(texts).map(|text| {
                 let expanded = library::apply_snippets(text, &snippets);
                 if expanded.matched {
                     return Transcript {
@@ -308,16 +388,26 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
     }
 }
 
-fn wait_for_recording(recording: &Recording, stop: &Receiver<Stop>) -> Result<bool, &'static str> {
+fn wait_for_recording(
+    recording: &mut Recording,
+    stop: &Receiver<Stop>,
+    waker: &Waker,
+) -> Result<bool, &'static str> {
     let until = Instant::now() + MAX_RECORDING;
+    let mut warned = false;
     loop {
         let remaining = until.saturating_duration_since(Instant::now());
         match stop.recv_timeout(remaining.min(Duration::from_millis(100))) {
             Ok(Stop::Transcribe) => return Ok(true),
             Ok(Stop::Discard) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(false),
             Err(mpsc::RecvTimeoutError::Timeout) => {
+                recording.collect()?;
                 if let Some(error) = recording.failure() {
                     return Err(error);
+                }
+                if !warned && recording.silent_for(audio::SILENCE_WARNING) {
+                    warned = true;
+                    waker.post(Event::SilentInput);
                 }
                 if remaining.is_zero() {
                     return Ok(true);
@@ -343,6 +433,10 @@ struct ShortcutPress {
     id: u32,
     at: Instant,
     behavior: ShortcutBehavior,
+    /// When the shortcut was released after a quick tap.
+    released: Option<Instant>,
+    /// A double tap keeps recording on until the shortcut is pressed again.
+    hands_free: bool,
 }
 
 enum JobDestination {
@@ -416,6 +510,12 @@ struct App {
     dictation_app: Option<String>,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
+    /// A quick tap of a held shortcut stops recording at this release, unless a second
+    /// tap follows within `DOUBLE_TAP`.
+    tap_stop: Option<Instant>,
+    /// The unfinished dictation whose audio the current job writes or reads.
+    spool: Option<u64>,
+    unfinished: Vec<Unfinished>,
     desktop: Desktop,
     /// Notes and the file transcription queue.
     workspace: workspace::Workspace,
@@ -463,6 +563,7 @@ impl App {
             .ok()
             .flatten()
             .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
+        let unfinished = recovery::list(&data_dir);
         let workspace = workspace::Workspace::load(&data_dir);
         let mut app = Self {
             tray,
@@ -505,9 +606,18 @@ impl App {
             dictation_app: None,
             released_at: None,
             overlay_until: None,
+            tap_stop: None,
+            spool: None,
+            unfinished,
             desktop,
             workspace,
         };
+        if let Err(error) = app
+            .desktop
+            .set_mouse_button(app.settings.dictation.mouse_button, &app.waker)
+        {
+            app.log(error);
+        }
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
         app.register_notes_shortcut();
@@ -583,6 +693,21 @@ impl App {
                 new_keys.push(key);
             }
         }
+        let mouse_changed = settings.dictation.mouse_button != self.settings.dictation.mouse_button;
+        if mouse_changed
+            && let Err(error) = self
+                .desktop
+                .set_mouse_button(settings.dictation.mouse_button, &self.waker)
+        {
+            new_keys
+                .into_iter()
+                .for_each(|key| self.desktop.unregister(key));
+            // Linux releases the old button before taking the new one.
+            let _ = self
+                .desktop
+                .set_mouse_button(self.settings.dictation.mouse_button, &self.waker);
+            return Err(error);
+        }
         let startup_changed =
             settings.advanced.launch_at_login != self.settings.advanced.launch_at_login;
         let result = (|| {
@@ -601,6 +726,11 @@ impl App {
             new_keys
                 .into_iter()
                 .for_each(|key| self.desktop.unregister(key));
+            if mouse_changed {
+                let _ = self
+                    .desktop
+                    .set_mouse_button(self.settings.dictation.mouse_button, &self.waker);
+            }
             return Err(error);
         }
         for key in self
@@ -687,6 +817,8 @@ impl App {
                     "data_dir": self.data_dir.to_string_lossy(),
                     "log_dir": self.data_dir.join("logs").to_string_lossy(),
                     "history": self.library.history_rows(""),
+                    "unfinished": self.unfinished,
+                    "can_use_mouse_button": self.desktop.can_use_mouse_button(),
                     "metrics": &stats.metrics,
                     "stats": &stats,
                     "dictionary": self.library.dictionary,
@@ -1447,7 +1579,31 @@ impl App {
             Command::TranscribeFile => self.pick_files()?,
             Command::Retranscribe { id } => {
                 let path = self.saved_recording(id)?;
-                self.start_file(path, JobDestination::Replace(id))?;
+                self.start_file(Input::File(path), JobDestination::Replace(id))?;
+            }
+            Command::TranscribeUnfinished { id } => {
+                if !self.unfinished.iter().any(|clip| clip.id == id) {
+                    return Err("That unfinished dictation is no longer available.");
+                }
+                if let Some(error) = self.library_error {
+                    return Err(error);
+                }
+                let path = recovery::path(&self.data_dir, id);
+                self.start_file(Input::Unfinished(path), JobDestination::Import)?;
+                self.spool = Some(id);
+                self.refresh_unfinished();
+                self.refresh_dashboard();
+            }
+            Command::DeleteUnfinished { id } => {
+                if self.spool == Some(id) {
+                    return Err("Wait for this dictation to finish transcribing.");
+                }
+                if !recovery::remove(&self.data_dir, id) {
+                    return Err("Couldn't delete the unfinished recording. Try again.");
+                }
+                self.refresh_unfinished();
+                self.refresh_dashboard();
+                self.notice("Unfinished dictation deleted.", false);
             }
             Command::PlayRecording { id } => {
                 if self
@@ -2270,9 +2426,36 @@ impl App {
                 self.refresh_ready_status();
                 self.refresh_dashboard();
             }
-            Event::Started => {
+            Event::Started { fell_back } => {
                 if matches!(self.phase, Phase::Listening { .. }) {
                     self.show_recording_status();
+                    if fell_back {
+                        self.notice(
+                            "The selected microphone isn't connected, so Hanasu is recording with the system default.",
+                            false,
+                        );
+                    }
+                }
+            }
+            Event::SilentInput => {
+                if matches!(self.phase, Phase::Listening { .. }) {
+                    self.notice(
+                        "Hanasu hears only silence. Check that your microphone isn't muted and that the right one is selected in Settings → Sound.",
+                        true,
+                    );
+                    self.update_tray(
+                        "No sound from the microphone. Check that it isn't muted.",
+                        true,
+                    );
+                }
+            }
+            Event::Progress { piece, pieces } => {
+                if matches!(self.phase, Phase::Transcribing) {
+                    self.show_status(
+                        &format!("Transcribing part {piece} of {pieces}…"),
+                        false,
+                        None,
+                    );
                 }
             }
             Event::Processing => {
@@ -2283,10 +2466,16 @@ impl App {
             }
             Event::Finished { result, cancelled } => {
                 self.end_recording_audio(false);
-                if cancelled || matches!(self.phase, Phase::Cancelling) {
+                let fate = if cancelled || matches!(self.phase, Phase::Cancelling) {
                     self.complete("Recording cancelled.");
+                    AudioFate::Discard
                 } else {
-                    self.handle_transcript(result);
+                    self.handle_transcript(result)
+                };
+                match fate {
+                    AudioFate::Discard => self.settle_spool(false),
+                    AudioFate::Keep => self.settle_spool(true),
+                    AudioFate::AfterDelivery => {}
                 }
                 self.workspace.dictating = false;
             }
@@ -2295,7 +2484,7 @@ impl App {
         true
     }
 
-    fn handle_transcript(&mut self, result: Feedback) {
+    fn handle_transcript(&mut self, result: Feedback) -> AudioFate {
         let destination = std::mem::replace(&mut self.destination, JobDestination::Dictation);
         match result {
             Ok(Some(transcript)) => {
@@ -2303,7 +2492,8 @@ impl App {
                     if !self.paste_dictation && self.dashboard_ready {
                         self.dashboard.event("dictation_preview", &transcript.text);
                     }
-                    if self.insert_into_note(&transcript.text) {
+                    let in_note = self.insert_into_note(&transcript.text);
+                    if in_note {
                         self.complete("Added to your note.");
                     } else {
                         let mut text = transcript.text.clone();
@@ -2330,15 +2520,27 @@ impl App {
                         self.tick();
                     }
                     self.count_dictation(&transcript.text, transcript.audio_ms);
-                    if self.settings.save_history
-                        && let Err(error) = self.store_transcript(transcript, destination)
-                    {
-                        self.notice(error, true);
+                    // Text sent to a note is in the editor; otherwise the audio waits
+                    // until the text is in History or has been pasted or copied.
+                    let unsaved = if in_note {
+                        AudioFate::Discard
+                    } else {
+                        AudioFate::AfterDelivery
+                    };
+                    if !self.settings.save_history {
+                        return unsaved;
                     }
+                    if let Err(error) = self.store_transcript(transcript, destination) {
+                        self.notice(error, true);
+                        return unsaved;
+                    }
+                    AudioFate::Discard
                 } else if let Err(error) = self.store_transcript(transcript, destination) {
                     self.complete(error);
+                    AudioFate::Keep
                 } else {
                     self.complete("Transcript saved to History.");
+                    AudioFate::Discard
                 }
             }
             Ok(None) => {
@@ -2350,6 +2552,7 @@ impl App {
                     "phase",
                     serde_json::json!({"state": "idle", "text": "No text was detected."}),
                 );
+                AudioFate::Discard
             }
             Err(error) => {
                 if self.settings.provider == Provider::ChatGpt && error == chatgpt::SIGN_IN {
@@ -2357,8 +2560,36 @@ impl App {
                 }
                 self.log(error);
                 self.complete(error);
+                if error == audio::SILENT {
+                    AudioFate::Discard
+                } else {
+                    AudioFate::Keep
+                }
             }
         }
+    }
+
+    /// Deletes or keeps the audio of the dictation that just finished.
+    fn settle_spool(&mut self, keep: bool) {
+        let Some(id) = self.spool.take() else {
+            return;
+        };
+        if !keep && !recovery::remove(&self.data_dir, id) {
+            self.log("Couldn't delete the audio of a finished dictation.");
+        }
+        self.refresh_unfinished();
+        if keep && self.unfinished.iter().any(|clip| clip.id == id) {
+            self.notice(
+                "Hanasu kept the recording. Transcribe it again from History.",
+                false,
+            );
+        }
+        self.refresh_dashboard();
+    }
+
+    fn refresh_unfinished(&mut self) {
+        self.unfinished = recovery::list(&self.data_dir);
+        self.unfinished.retain(|clip| Some(clip.id) != self.spool);
     }
 
     fn press(&mut self, id: u32) {
@@ -2372,11 +2603,11 @@ impl App {
             self.cancel_recording();
             return;
         }
-        let Some(key) = self
-            .registered
-            .iter()
-            .position(|hotkey| hotkey.is_some_and(|hotkey| hotkey.id() == id))
-        else {
+        let Some(key) = (id == MOUSE_SHORTCUT).then_some(0).or_else(|| {
+            self.registered
+                .iter()
+                .position(|hotkey| hotkey.is_some_and(|hotkey| hotkey.id() == id))
+        }) else {
             return;
         };
         if self.key_down.is_some() {
@@ -2384,12 +2615,14 @@ impl App {
         }
         self.key_down = Some(id);
         let now = Instant::now();
-        match &self.phase {
+        match &mut self.phase {
             Phase::Idle => {
                 let press = ShortcutPress {
                     id,
                     at: now,
                     behavior: self.settings.dictation.behavior,
+                    released: None,
+                    hands_free: false,
                 };
                 if let Err(error) = self.start(Some(press), key == 1) {
                     self.complete(error);
@@ -2398,8 +2631,16 @@ impl App {
             Phase::Listening {
                 shortcut: Some(press),
                 ..
-            } if press.id == id && press.behavior != ShortcutBehavior::Hold => {
-                self.stop_recording(now)
+            } if press.id == id => {
+                if !press.hands_free && is_double_tap(press.at, press.released, now) {
+                    press.hands_free = true;
+                    self.tap_stop = None;
+                    if self.microphone_open {
+                        self.show_recording_status();
+                    }
+                } else if press.hands_free || press.behavior != ShortcutBehavior::Hold {
+                    self.stop_recording(now)
+                }
             }
             _ => {}
         }
@@ -2413,12 +2654,22 @@ impl App {
         if let Phase::Listening {
             shortcut: Some(press),
             ..
-        } = &self.phase
+        } = &mut self.phase
             && press.id == id
         {
-            if press.behavior == ShortcutBehavior::Hold
-                || (press.behavior == ShortcutBehavior::Auto
-                    && at.saturating_duration_since(press.at) >= TAP_TIME)
+            let tapped = at.saturating_duration_since(press.at) < TAP_TIME;
+            if tapped && press.released.is_none() {
+                press.released = Some(at);
+            }
+            if press.hands_free {
+                if self.microphone_open {
+                    self.show_recording_status();
+                }
+            } else if press.behavior == ShortcutBehavior::Hold && tapped {
+                // Wait to see whether this tap is the first of a double tap.
+                self.tap_stop = Some(at);
+            } else if press.behavior == ShortcutBehavior::Hold
+                || (press.behavior == ShortcutBehavior::Auto && !tapped)
             {
                 self.stop_recording(at);
             } else if self.microphone_open {
@@ -2552,7 +2803,7 @@ impl App {
 
     fn start_file(
         &mut self,
-        path: PathBuf,
+        input: Input,
         destination: JobDestination,
     ) -> Result<(), &'static str> {
         if !matches!(self.phase, Phase::Idle) {
@@ -2560,7 +2811,7 @@ impl App {
         }
         let keep_audio =
             self.settings.save_recordings && matches!(destination, JobDestination::Import);
-        let job = self.job(Input::File(path), None, false, keep_audio)?;
+        let job = self.job(input, None, false, keep_audio)?;
         self.stop_playback();
         self.worker
             .send(job)
@@ -2577,10 +2828,12 @@ impl App {
         cleanup_shortcut: bool,
     ) -> Result<(), &'static str> {
         let (stop, receiver) = mpsc::channel();
+        let spool = recovery::new_id(&self.data_dir);
         let input = Input::Microphone {
             device: self.settings.microphone.clone(),
             channel: self.settings.dictation.channel,
             stop: receiver,
+            spool: Some(recovery::path(&self.data_dir, spool)),
         };
         let app = shortcut.as_ref().and_then(|_| delivery::focused_app());
         let job = self.job(
@@ -2605,6 +2858,8 @@ impl App {
             self.end_recording_audio(false);
             return Err("The dictation worker stopped. Restart Hanasu.");
         }
+        self.spool = Some(spool);
+        self.tap_stop = None;
         if self.output_mute.is_none() {
             self.play_cue(true);
         }
@@ -2659,9 +2914,13 @@ impl App {
             return;
         };
         self.microphone_open = true;
-        let text = match shortcut.as_ref().map(|press| press.behavior) {
-            Some(ShortcutBehavior::Hold) => "Recording… Release to transcribe",
-            Some(ShortcutBehavior::Toggle | ShortcutBehavior::Auto) => {
+        let text = match shortcut
+            .as_ref()
+            .map(|press| (press.behavior, press.hands_free))
+        {
+            Some((_, true)) => "Hands-free recording… Press the shortcut to finish",
+            Some((ShortcutBehavior::Hold, _)) => "Recording… Release to transcribe",
+            Some((ShortcutBehavior::Toggle | ShortcutBehavior::Auto, _)) => {
                 "Recording… Press the shortcut to finish"
             }
             None => "Recording… Select Stop recording to finish",
@@ -2674,9 +2933,16 @@ impl App {
         self.advance_playback(now);
         let level = self.loudness.next(self.level.load(Ordering::Relaxed));
         self.status.meter(level);
+        if let Some(released) = self.tap_stop
+            && now.saturating_duration_since(released) > DOUBLE_TAP
+        {
+            self.tap_stop = None;
+            self.stop_recording(released);
+        }
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
+            self.settle_spool(matches!(delivery, Delivery::Failed(_)));
             match delivery {
                 Delivery::Pasted => {
                     let status = self.released_at.map(|at| {
@@ -2704,6 +2970,7 @@ impl App {
 
     fn finish(&mut self) {
         self.phase = Phase::Idle;
+        self.tap_stop = None;
         self.paste_dictation = false;
         self.overlay_until = None;
     }

@@ -36,9 +36,9 @@ const icons = {
 
 const promptNames = { verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
 const shortcutText = {
-  hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut."],
-  toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop."],
-  auto: ["Hold or tap", " to record.", "Hold for push-to-talk, or tap once to start and again to stop."],
+  hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut. Double-tap it to keep recording hands-free until you press it again."],
+  toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop. Double-tap to keep recording hands-free until you press it again."],
+  auto: ["Hold or tap", " to record.", "Hold for push-to-talk, or tap once to start and again to stop. Double-tap to keep recording hands-free."],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -240,6 +240,27 @@ function updatePlaybackControls(controls, { playing, elapsed_ms }) {
   }
   const progress = controls.querySelector("input");
   if (document.activeElement !== progress || !playing) progress.value = elapsed_ms;
+}
+
+function clockText(ms) {
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+}
+
+function renderUnfinished() {
+  const clips = state.unfinished || [];
+  $("unfinished").hidden = !clips.length;
+  if (!changed("unfinished", clips, phase)) return;
+  $("unfinished-list").replaceChildren(...clips.map((clip) => {
+    const row = el("article", "row");
+    const summary = el("div", "row-text");
+    summary.append(el("span", "row-open", `Recording from ${dateText(clip)}`), el("p", "helper", `${clockText(clip.audio_ms)} of audio, not transcribed yet`));
+    const actions = el("div", "row-actions");
+    const transcribe = iconButton("refresh", "Transcribe this recording", "transcribe_unfinished", { id: clip.id });
+    transcribe.disabled = phase !== "idle";
+    actions.append(transcribe, iconButton("trash", "Delete this recording", "delete_unfinished", { id: clip.id }));
+    row.append(icon("mic", "row-leading"), summary, actions);
+    return row;
+  }));
 }
 
 function renderHistory(rows, query) {
@@ -455,8 +476,11 @@ function showPrompt(prompt, editing = false) {
   $("prompt-hint").hidden = !editing;
 }
 
-function populateDevices(select, items, selected) {
-  select.replaceChildren(new Option("System default", ""), ...items.map(({ name, id }) => new Option(name, id)));
+function populateDevices(select, items, selected, defaultId) {
+  select.replaceChildren(
+    new Option("System default", ""),
+    ...items.map(({ name, id }) => new Option(id === defaultId ? `${name} (system default)` : name, id)),
+  );
   if (selected && ![...select.options].some((option) => option.value === selected)) {
     select.add(new Option("Previously selected device (unavailable)", selected));
   }
@@ -498,7 +522,8 @@ function renderSettings() {
   const settings = state.settings;
   const { dictation, advanced } = settings;
   const { microphones, outputs } = state.audio_devices;
-  populateDevices($("microphone"), microphones, editing ? $("microphone").value : settings.microphone || "");
+  populateDevices($("microphone"), microphones, editing ? $("microphone").value : settings.microphone || "", state.audio_devices.default_microphone);
+  $("mouse-button-row").hidden = !state.can_use_mouse_button;
   populateDevices($("output-device"), outputs, editing ? $("output-device").value : dictation.output_device || "");
   renderChannels(editing ? $("input-channel").value : String(dictation.channel || ""));
   $("shortcut").placeholder = state.default_shortcut;
@@ -528,6 +553,7 @@ function renderSettings() {
   if (!editing) {
     if (document.activeElement !== $("shortcut")) $("shortcut").value = shownShortcut(settings.shortcut);
     $("shortcut-behavior").value = dictation.behavior;
+    $("mouse-button").value = dictation.mouse_button || "";
     if (document.activeElement !== $("cancel-shortcut")) $("cancel-shortcut").value = shownShortcut(dictation.cancel_shortcut);
     options.querySelectorAll("input").forEach((input) => { input.checked = dictation.languages.includes(input.value); });
     $("audio-feedback").checked = dictation.audio_feedback;
@@ -913,6 +939,7 @@ function renderState(next) {
   const query = $("history-search").value;
   if (query.trim()) send("search_history", { query });
   else renderHistory(state.history, "");
+  renderUnfinished();
   renderDictionary();
   renderSnippets();
   renderStyles();
@@ -952,6 +979,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   if (state) {
     renderProvider();
     renderStyles();
+    renderUnfinished();
     syncSettingsControls();
     if (state.updates?.supported) $("app-update-action").disabled = updateActionDisabled();
   }
@@ -1014,7 +1042,11 @@ function handleAction(button) {
       break;
     case "favorite_entry":
     case "play_recording":
-    case "retranscribe": send(action, { id: Number(id) }); break;
+    case "retranscribe":
+    case "transcribe_unfinished": send(action, { id: Number(id) }); break;
+    case "delete_unfinished":
+      askConfirmation("Delete this recording?", "Its audio will be removed from this device without being transcribed.", "Delete recording", () => send(action, { id: Number(id) }));
+      break;
     case "delete_entry":
       askConfirmation("Delete this dictation?", "Its transcript and any saved recording will be removed from this device.", "Delete dictation", () => send(action, { id: Number(id) }));
       break;
@@ -1259,6 +1291,7 @@ function saveSettings() {
       audio_feedback: $("audio-feedback").checked,
       output_device: $("output-device").value || null,
       feedback_volume: Number($("feedback-volume").value),
+      mouse_button: $("mouse-button").value || null,
     },
     advanced: {
       launch_at_login: $("launch-at-login").checked,

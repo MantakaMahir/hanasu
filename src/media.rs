@@ -200,7 +200,7 @@ fn finite(sample: f32) -> f32 {
 }
 
 /// Resamples a stream to 16 kHz in fixed blocks, so memory stays flat for any length.
-struct Resample {
+pub(crate) struct Resample {
     rate: u32,
     fft: Option<Fft<f32>>,
     pending: Vec<f32>,
@@ -214,7 +214,7 @@ struct Resample {
 impl Resample {
     const ERROR: &'static str = "Couldn't resample the file's audio.";
 
-    fn new(rate: u32) -> Result<Self, &'static str> {
+    pub(crate) fn new(rate: u32) -> Result<Self, &'static str> {
         if !(1000..=768_000).contains(&rate) {
             return Err(UNSUPPORTED_CODEC);
         }
@@ -235,7 +235,7 @@ impl Resample {
         })
     }
 
-    fn push(&mut self, input: &[f32], out: &mut Vec<f32>) -> Result<(), &'static str> {
+    pub(crate) fn push(&mut self, input: &[f32], out: &mut Vec<f32>) -> Result<(), &'static str> {
         self.consumed += input.len() as u64;
         let Some(fft) = &mut self.fft else {
             out.extend_from_slice(input);
@@ -261,7 +261,7 @@ impl Resample {
     }
 
     /// Flushes the resampler and trims the output to the exact resampled length.
-    fn finish(&mut self, out: &mut Vec<f32>) -> Result<(), &'static str> {
+    pub(crate) fn finish(&mut self, out: &mut Vec<f32>) -> Result<(), &'static str> {
         let Some(fft) = &mut self.fft else {
             return Ok(());
         };
