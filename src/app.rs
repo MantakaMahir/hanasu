@@ -3,7 +3,7 @@ use crate::chatgpt;
 use crate::clip;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
 use crate::delivery::{self, Delivery, PendingDelivery};
-use crate::library::{self, Library, Snippet, Style};
+use crate::library::{self, Library, Replacement, Snippet, Style};
 use crate::license;
 use crate::local;
 use crate::recovery::{self, Unfinished};
@@ -14,6 +14,7 @@ use crate::settings::{
 use crate::status::StatusWindow;
 use crate::transcription::{PostProcess, Source, TranscriptionClient};
 use crate::updater::{self, Download, Package, Update};
+use crate::{transfer, words};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use std::path::PathBuf;
@@ -21,7 +22,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{
+    CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use zeroize::Zeroizing;
 
@@ -174,6 +177,8 @@ enum AudioFate {
 
 struct Transcript {
     text: String,
+    /// Formatted text from a rich snippet, pasted where apps accept it.
+    html: Option<String>,
     audio_ms: u64,
     style: Style,
     wav: Option<Vec<u8>>,
@@ -245,6 +250,7 @@ struct Job {
     languages: Vec<String>,
     dictionary: Vec<String>,
     snippets: Vec<Snippet>,
+    replacements: Vec<Replacement>,
     input: Input,
     keep_audio: bool,
 }
@@ -276,6 +282,7 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
         languages,
         dictionary,
         snippets,
+        replacements,
         input,
         keep_audio,
     }) = jobs.recv()
@@ -348,17 +355,30 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
             drop(pcm);
             Ok(clip::join(texts).map(|text| {
                 let expanded = library::apply_snippets(text, &snippets);
+                if expanded.matched {
+                    return Transcript {
+                        style: Style::Verbatim,
+                        text: expanded.text,
+                        html: expanded.html,
+                        audio_ms,
+                        wav: saved_audio,
+                    };
+                }
                 let cleaned = cleanup
                     .as_ref()
-                    .filter(|_| !expanded.matched)
                     .and_then(|cleanup| client.clean_up(cleanup, &expanded.text));
+                let style = if cleaned.is_some() {
+                    style
+                } else {
+                    Style::Verbatim
+                };
+                // Rules and inline snippets run last, so cleanup can't undo them.
+                let rules =
+                    words::expand(&cleaned.unwrap_or(expanded.text), &snippets, &replacements);
                 Transcript {
-                    style: if cleaned.is_some() {
-                        style
-                    } else {
-                        Style::Verbatim
-                    },
-                    text: cleaned.unwrap_or(expanded.text),
+                    style,
+                    text: rules.text,
+                    html: rules.html,
                     audio_ms,
                     wav: saved_audio,
                 }
@@ -486,6 +506,8 @@ struct App {
     #[cfg(target_os = "linux")]
     restart_after_update: bool,
     paste_dictation: bool,
+    /// The app in focus when the current dictation started, for stats.
+    dictation_app: Option<String>,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
     /// A quick tap of a held shortcut stops recording at this release, unless a second
@@ -581,6 +603,7 @@ impl App {
             #[cfg(target_os = "linux")]
             restart_after_update: false,
             paste_dictation: false,
+            dictation_app: None,
             released_at: None,
             overlay_until: None,
             tap_stop: None,
@@ -596,6 +619,7 @@ impl App {
             app.log(error);
         }
         app.apply_tray_setting()?;
+        app.refresh_tray_languages();
         app.register_notes_shortcut();
         app.prune_saved_history();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
@@ -641,10 +665,11 @@ impl App {
         Ok(app)
     }
 
-    fn update_settings(&mut self, settings: Settings) -> Result<(), &'static str> {
+    fn update_settings(&mut self, mut settings: Settings) -> Result<(), &'static str> {
         if !matches!(self.phase, Phase::Idle) {
             return Err("Wait for the current dictation before saving settings.");
         }
+        settings.normalize_active_language();
         let requested = settings.hotkeys()?;
         let previous = self.settings.hotkeys().ok();
         let mut desired = self.registered;
@@ -722,6 +747,7 @@ impl App {
         self.registered = desired;
         self.settings = settings;
         self.refresh_ready_status();
+        self.refresh_tray_languages();
         Ok(())
     }
 
@@ -729,6 +755,7 @@ impl App {
         #[cfg(target_os = "macos")]
         self.dashboard.set_theme(self.settings.theme);
         if self.dashboard_ready {
+            let stats = self.library.stats.summary();
             let custom_key = self
                 .settings
                 .custom_endpoint
@@ -792,8 +819,12 @@ impl App {
                     "history": self.library.history_rows(""),
                     "unfinished": self.unfinished,
                     "can_use_mouse_button": self.desktop.can_use_mouse_button(),
-                    "metrics": self.library.metrics(),
+                    "metrics": &stats.metrics,
+                    "stats": &stats,
                     "dictionary": self.library.dictionary,
+                    "starred": self.library.starred,
+                    "word_uses": self.library.word_uses,
+                    "replacements": self.library.replacements,
                     "snippets": self.library.snippets,
                     "audio_devices": self.audio_devices,
                     "languages": settings::LANGUAGES,
@@ -1595,12 +1626,9 @@ impl App {
                 self.notice("History cleared.", false);
             }
             Command::AddWord { word } => {
-                let word = word.trim();
-                if word.is_empty() || word.contains('\0') || word.chars().count() > 100 {
-                    return Err("Enter a word or phrase of up to 100 characters.");
-                }
+                let word = library::validate_word(&word)?;
                 self.edit_library(|library| {
-                    if library.dictionary.len() >= 50 {
+                    if library.dictionary.len() >= library::MAX_WORDS {
                         return Err("The dictionary can hold up to 50 hints.");
                     }
                     if library
@@ -1618,23 +1646,15 @@ impl App {
             Command::RemoveWord { word } => {
                 self.edit_library(|library| {
                     library.dictionary.retain(|entry| entry != &word);
+                    library.starred.retain(|entry| entry != &word);
+                    library.word_uses.remove(&word);
                     Ok(())
                 })?;
                 self.notice("Dictionary hint removed.", false);
             }
             Command::SaveSnippet { previous, snippet } => {
-                let trigger = snippet.trigger.trim().to_owned();
-                let normalized = library::normalized_trigger(&trigger);
-                if normalized.is_empty() || trigger.contains('\0') || trigger.chars().count() > 100
-                {
-                    return Err("Enter a spoken trigger of up to 100 characters.");
-                }
-                if snippet.expansion.trim().is_empty()
-                    || snippet.expansion.contains('\0')
-                    || snippet.expansion.chars().count() > 2000
-                {
-                    return Err("Enter replacement text of up to 2,000 characters.");
-                }
+                let snippet = library::validate_snippet(snippet)?;
+                let normalized = library::normalized_trigger(&snippet.trigger);
                 self.edit_library(|library| {
                     if library.snippets.iter().any(|entry| {
                         Some(&entry.trigger) != previous.as_ref()
@@ -1642,17 +1662,13 @@ impl App {
                     }) {
                         return Err("A snippet already uses that trigger.");
                     }
-                    let snippet = Snippet {
-                        trigger,
-                        expansion: snippet.expansion,
-                    };
                     if let Some(entry) = library
                         .snippets
                         .iter_mut()
                         .find(|entry| Some(&entry.trigger) == previous.as_ref())
                     {
                         *entry = snippet;
-                    } else if library.snippets.len() < 50 {
+                    } else if library.snippets.len() < library::MAX_SNIPPETS {
                         library.snippets.push(snippet);
                     } else {
                         return Err("You can save up to 50 snippets.");
@@ -1668,12 +1684,249 @@ impl App {
                 })?;
                 self.notice("Snippet deleted.", false);
             }
+            Command::EditEntry { id, text } => self.edit_entry(id, text)?,
+            Command::StarWord { word } => {
+                self.edit_library(|library| {
+                    if !library.dictionary.contains(&word) {
+                        return Err("That word is no longer in your dictionary.");
+                    }
+                    if library.starred.contains(&word) {
+                        library.starred.retain(|entry| entry != &word);
+                    } else {
+                        library.starred.push(word);
+                    }
+                    Ok(())
+                })?;
+            }
+            Command::SaveReplacement { previous, from, to } => {
+                let rule = library::validate_replacement(Replacement { from, to })?;
+                let key = words::phrase_key(&rule.from);
+                self.edit_library(|library| {
+                    if library.replacements.iter().any(|saved| {
+                        Some(&saved.from) != previous.as_ref()
+                            && words::phrase_key(&saved.from) == key
+                    }) {
+                        return Err("A replacement for those words already exists.");
+                    }
+                    if let Some(saved) = library
+                        .replacements
+                        .iter_mut()
+                        .find(|saved| Some(&saved.from) == previous.as_ref())
+                    {
+                        *saved = rule;
+                    } else if library.replacements.len() < library::MAX_REPLACEMENTS {
+                        library.replacements.push(rule);
+                    } else {
+                        return Err("You can save up to 100 replacements.");
+                    }
+                    Ok(())
+                })?;
+                self.notice("Replacement saved.", false);
+            }
+            Command::DeleteReplacement { from } => {
+                self.edit_library(|library| {
+                    library.replacements.retain(|rule| rule.from != from);
+                    Ok(())
+                })?;
+                self.notice("Replacement removed.", false);
+            }
+            Command::SetLanguage { code } => self.set_language(code)?,
+            Command::SetTimeZone { offset_minutes } => {
+                if offset_minutes.abs() > 18 * 60 {
+                    return Err("Hanasu couldn't read your time zone.");
+                }
+                if self.library_error.is_none()
+                    && (self.library.stats.utc_offset_minutes != offset_minutes
+                        || !self.library.stats.seeded)
+                {
+                    let mut updated = self.library.clone();
+                    updated.stats.utc_offset_minutes = offset_minutes;
+                    // Count earlier history once, on the user's own calendar.
+                    updated.stats.seed(&updated.history);
+                    self.persist_library(updated)?;
+                    self.refresh_dashboard();
+                }
+            }
+            Command::ClearStats => {
+                self.edit_library(|library| {
+                    library.stats.clear();
+                    Ok(())
+                })?;
+                self.notice("Stats cleared.", false);
+            }
+            Command::ExportWords => self.export_words()?,
+            Command::ImportWords => self.import_words()?,
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
             Command::Quit => unreachable!("quit is handled by the event loop"),
             Command::Workspace(command) => self.workspace_command(command)?,
         }
+        Ok(())
+    }
+
+    fn edit_entry(&mut self, id: u64, text: String) -> Result<(), &'static str> {
+        let text = text.trim().to_owned();
+        if text.is_empty() || text.contains('\0') || text.chars().count() > 20_000 {
+            return Err("Enter a transcript of up to 20,000 characters.");
+        }
+        let old = self
+            .library
+            .history
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.text.clone())
+            .ok_or("That dictation is no longer in History.")?;
+        self.edit_library(|library| {
+            let entry = library
+                .history
+                .iter_mut()
+                .find(|entry| entry.id == id)
+                .ok_or("That dictation is no longer in History.")?;
+            entry.words = text.split_whitespace().count();
+            entry.text = text.clone();
+            Ok(())
+        })?;
+        // Offer what changed, unless it is already saved. Nothing is added without a click.
+        let library = &self.library;
+        let suggestions: Vec<_> = words::suggestions(&old, &text)
+            .into_iter()
+            .filter(|suggestion| {
+                let known_word = library
+                    .dictionary
+                    .iter()
+                    .any(|word| word.to_lowercase() == suggestion.to.to_lowercase());
+                let known_rule = library.replacements.iter().any(|rule| {
+                    words::phrase_key(&rule.from) == words::phrase_key(&suggestion.from)
+                });
+                !(known_word && known_rule)
+            })
+            .collect();
+        if let Some(entry) = self.library.history.iter().find(|entry| entry.id == id) {
+            self.dashboard.event("entry", entry);
+        }
+        self.dashboard.event(
+            "word_suggestions",
+            serde_json::json!({"id": id, "items": suggestions}),
+        );
+        self.notice("Transcript saved.", false);
+        Ok(())
+    }
+
+    fn set_language(&mut self, code: Option<String>) -> Result<(), &'static str> {
+        let name = match &code {
+            None => None,
+            Some(code) if self.settings.dictation.languages.contains(code) => Some(
+                settings::LANGUAGES
+                    .iter()
+                    .find(|(supported, _)| supported == code)
+                    .map_or(code.as_str(), |(_, name)| name),
+            ),
+            Some(_) => return Err("Choose one of your preferred languages."),
+        };
+        let message = match name {
+            Some(name) => format!("Dictation language set to {name}."),
+            None => "Dictation uses all your preferred languages.".into(),
+        };
+        let result = self.update_settings(Settings {
+            active_language: code,
+            ..self.settings.clone()
+        });
+        // A check mark in the tray menu flips on click, so put it back on failure.
+        self.refresh_tray_languages();
+        result?;
+        self.refresh_dashboard();
+        self.notice(&message, false);
+        Ok(())
+    }
+
+    fn refresh_tray_languages(&mut self) {
+        if let Some(tray) = &mut self.tray {
+            tray.set_languages(
+                &self.settings.dictation.languages,
+                self.settings.active_language.as_deref(),
+            );
+        }
+    }
+
+    /// Counts a finished dictation in Stats. App names and word use are kept only
+    /// while history is on.
+    fn count_dictation(&mut self, text: &str, audio_ms: u64) {
+        let app = self.dictation_app.take();
+        if self.library_error.is_some() {
+            return;
+        }
+        let keep_details = self.settings.save_history;
+        let mut updated = self.library.clone();
+        updated.stats.seed(&updated.history);
+        updated.stats.record(
+            text.split_whitespace().count(),
+            audio_ms,
+            app.as_deref().filter(|_| keep_details),
+        );
+        if keep_details {
+            for word in &updated.dictionary {
+                if words::contains_phrase(text, word) {
+                    *updated.word_uses.entry(word.clone()).or_default() += 1;
+                }
+            }
+        }
+        if let Err(error) = self.persist_library(updated) {
+            self.notice(error, true);
+        }
+        if !keep_details {
+            self.refresh_dashboard();
+        }
+    }
+
+    fn export_words(&mut self) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation to finish before exporting.");
+        }
+        self.phase = Phase::ChoosingFile;
+        let choice = self.dashboard.save_words_file();
+        self.phase = Phase::Idle;
+        let Some(path) = choice? else {
+            return Ok(());
+        };
+        std::fs::write(&path, transfer::export(&self.library))
+            .map_err(|_| "Couldn't save the export file. Choose another folder and try again.")?;
+        self.notice(
+            "Exported your dictionary, replacements, and snippets.",
+            false,
+        );
+        Ok(())
+    }
+
+    fn import_words(&mut self) -> Result<(), &'static str> {
+        if let Some(error) = self.library_error {
+            return Err(error);
+        }
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation to finish before importing.");
+        }
+        self.phase = Phase::ChoosingFile;
+        let choice = self.dashboard.pick_words_file();
+        self.phase = Phase::Idle;
+        let Some(path) = choice? else {
+            return Ok(());
+        };
+        let error = "Couldn't read that file. Choose a JSON, CSV, or text file.";
+        if std::fs::metadata(&path).map_err(|_| error)?.len() > transfer::MAX_FILE_BYTES {
+            return Err("That file is too large to import. Choose a file under 2 MB.");
+        }
+        let data = std::fs::read(&path).map_err(|_| error)?;
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default();
+        let bundle = transfer::parse(extension, &data)?;
+        let mut message = String::new();
+        self.edit_library(|library| {
+            message = transfer::merge(library, bundle).message();
+            Ok(())
+        })?;
+        self.notice(&message, false);
         Ok(())
     }
 
@@ -2012,6 +2265,15 @@ impl App {
                         self.dashboard.show();
                     }
                 }
+                let language = self
+                    .tray
+                    .as_ref()
+                    .and_then(|tray| tray.language(event.id()));
+                if let Some(code) = language
+                    && let Err(error) = self.set_language(code)
+                {
+                    self.notice(error, true);
+                }
             }
             #[cfg(windows)]
             Event::OpenDashboard => self.dashboard.show(),
@@ -2235,21 +2497,29 @@ impl App {
                         self.complete("Added to your note.");
                     } else {
                         let mut text = transcript.text.clone();
+                        let mut html = transcript.html.clone();
                         if self.settings.advanced.trailing_space {
                             text.push(' ');
+                            if let Some(html) = &mut html {
+                                html.push(' ');
+                            }
                         }
                         let target = if self.paste_dictation && self.settings.auto_paste {
                             self.desktop.focused_target()
                         } else {
                             None
                         };
-                        self.phase = Phase::Delivering(PendingDelivery::with_shortcut(
-                            text,
-                            target,
-                            self.settings.advanced.paste_shortcut,
-                        ));
+                        self.phase = Phase::Delivering(
+                            PendingDelivery::with_shortcut(
+                                text,
+                                target,
+                                self.settings.advanced.paste_shortcut,
+                            )
+                            .with_html(html),
+                        );
                         self.tick();
                     }
+                    self.count_dictation(&transcript.text, transcript.audio_ms);
                     // Text sent to a note is in the editor; otherwise the audio waits
                     // until the text is in History or has been pasted or copied.
                     let unsaved = if in_note {
@@ -2512,9 +2782,20 @@ impl App {
             source,
             style,
             cleanup,
-            languages: self.settings.dictation.languages.clone(),
-            dictionary: self.library.dictionary.clone(),
+            languages: self.settings.job_languages(),
+            // Starred words go first, in case a provider reads only the start.
+            dictionary: {
+                let (mut starred, rest): (Vec<_>, Vec<_>) = self
+                    .library
+                    .dictionary
+                    .iter()
+                    .cloned()
+                    .partition(|word| self.library.starred.contains(word));
+                starred.extend(rest);
+                starred
+            },
             snippets: self.library.snippets.clone(),
+            replacements: self.library.replacements.clone(),
             input,
             keep_audio,
         })
@@ -2561,6 +2842,7 @@ impl App {
             cleanup_shortcut,
             self.settings.save_history && self.settings.save_recordings,
         )?;
+        self.dictation_app = app;
         self.released_at = None;
         self.microphone_open = false;
         self.level.store(0, Ordering::Relaxed);
@@ -2763,10 +3045,14 @@ fn prepare_data_dir() -> Result<PathBuf, &'static str> {
 
 struct Tray {
     icon: TrayIcon,
+    menu: Menu,
     open: MenuItem,
     quit: MenuItem,
     status: MenuItem,
     recording: bool,
+    /// Quick language switch, shown when more than one language is preferred.
+    languages: Submenu,
+    language_items: Vec<(Option<String>, CheckMenuItem)>,
 }
 
 impl Tray {
@@ -2779,7 +3065,7 @@ impl Tray {
         menu.append_items(&[&status, &PredefinedMenuItem::separator(), &open, &quit])
             .map_err(|_| error)?;
         let builder = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu.clone()))
             .with_tooltip(APP_NAME)
             .with_icon(tray_image(false)?);
         #[cfg(windows)]
@@ -2787,11 +3073,65 @@ impl Tray {
         let icon = builder.build().map_err(|_| error)?;
         Ok(Self {
             icon,
+            menu,
             open,
             quit,
             status,
             recording: false,
+            languages: Submenu::new("Dictation language", true),
+            language_items: Vec::new(),
         })
+    }
+
+    fn set_languages(&mut self, languages: &[String], active: Option<&str>) {
+        let choices: Vec<Option<&String>> = if languages.len() < 2 {
+            Vec::new()
+        } else {
+            std::iter::once(None)
+                .chain(languages.iter().map(Some))
+                .collect()
+        };
+        let same = choices.len() == self.language_items.len()
+            && choices
+                .iter()
+                .zip(&self.language_items)
+                .all(|(choice, (code, _))| choice.map(String::as_str) == code.as_deref());
+        if !same {
+            let shown = !self.language_items.is_empty();
+            for (_, item) in self.language_items.drain(..) {
+                let _ = self.languages.remove(&item);
+            }
+            for choice in choices {
+                let name = match choice {
+                    None => "All preferred languages",
+                    Some(code) => settings::LANGUAGES
+                        .iter()
+                        .find(|(supported, _)| supported == code)
+                        .map_or(code.as_str(), |(_, name)| name),
+                };
+                let item = CheckMenuItem::new(name, true, false, None);
+                if self.languages.append(&item).is_ok() {
+                    self.language_items.push((choice.cloned(), item));
+                }
+            }
+            let show = !self.language_items.is_empty();
+            if show && !shown {
+                let _ = self.menu.insert(&self.languages, 2);
+            } else if !show && shown {
+                let _ = self.menu.remove(&self.languages);
+            }
+        }
+        for (code, item) in &self.language_items {
+            item.set_checked(code.as_deref() == active);
+        }
+    }
+
+    /// The language a tray menu item picks, if it is one of them.
+    fn language(&self, id: &MenuId) -> Option<Option<String>> {
+        self.language_items
+            .iter()
+            .find(|(_, item)| item.id() == id)
+            .map(|(code, _)| code.clone())
     }
 
     fn set_status(&mut self, status: &str, recording: bool) {

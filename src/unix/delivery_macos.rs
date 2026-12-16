@@ -1,8 +1,8 @@
 use crate::settings::PasteShortcut;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
-    NSApplicationActivationPolicy, NSPasteboard, NSPasteboardTypeString, NSRunningApplication,
-    NSWorkspace,
+    NSApplicationActivationPolicy, NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeString,
+    NSRunningApplication, NSWorkspace,
 };
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
@@ -134,11 +134,16 @@ pub(super) struct Clipboard {
 }
 
 impl Clipboard {
-    pub(super) fn write(text: &str, _: bool) -> Result<Self, &'static str> {
+    pub(super) fn write(text: &str, html: Option<&str>, _: bool) -> Result<Self, &'static str> {
         let board = NSPasteboard::generalPasteboard();
         board.clearContents();
         if !board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString }) {
             return Err("Couldn't copy the transcript to the clipboard.");
+        }
+        // Apps that accept formatting read the HTML; the rest read the text.
+        if let Some(html) = html {
+            let _ =
+                board.setString_forType(&NSString::from_str(html), unsafe { NSPasteboardTypeHTML });
         }
         Ok(Self {
             change: board.changeCount(),

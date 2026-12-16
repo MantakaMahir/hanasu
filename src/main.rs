@@ -30,12 +30,18 @@ mod recovery;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod stats;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(not(windows), path = "unix/status.rs")]
 mod status;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transcription;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod transfer;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod updater;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod words;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod workspace;
 
