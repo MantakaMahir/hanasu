@@ -96,6 +96,8 @@ pub struct DictationOptions {
     pub audio_feedback: bool,
     pub output_device: Option<String>,
     pub feedback_volume: u8,
+    /// Shows the words heard so far while recording with an on-device model.
+    pub live_preview: bool,
 }
 
 impl Default for DictationOptions {
@@ -109,6 +111,7 @@ impl Default for DictationOptions {
             audio_feedback: false,
             output_device: None,
             feedback_volume: 100,
+            live_preview: false,
         }
     }
 }

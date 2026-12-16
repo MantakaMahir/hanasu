@@ -349,6 +349,21 @@ impl Recording {
         None
     }
 
+    /// Returns a function that encodes the audio recorded so far, for the live
+    /// preview, on whichever thread calls it. Recording continues meanwhile.
+    pub fn snapshot(&self) -> impl FnOnce() -> Option<Clip> + Send + 'static {
+        let (samples, channels, rate) = (Arc::clone(&self.samples), self.channels, self.rate);
+        move || {
+            let samples = samples.lock().ok()?.clone();
+            if samples.len() / channels < (rate / 2) as usize {
+                return None;
+            }
+            let audio_ms = (samples.len() / channels) as u64 * 1000 / u64::from(rate);
+            let wav = encode_wav(&samples, channels, rate).ok()?;
+            Some(Clip { wav, audio_ms })
+        }
+    }
+
     pub fn finish(self) -> Result<Option<Clip>, &'static str> {
         drop(self.stream);
         if let Some(&kind) = self.failure.get() {

@@ -269,6 +269,43 @@ pub fn transcribe(
     Ok((!text.is_empty()).then(|| text.to_owned()))
 }
 
+/// Transcribes the audio so far for the live preview. `cancel` stops it early,
+/// so the final transcript never waits long for a preview.
+pub fn preview(
+    model: &CatalogModel,
+    wav: &[u8],
+    vocabulary: &[String],
+    languages: &[String],
+    cancel: &transcribe_cpp::CancelToken,
+) -> Option<String> {
+    let pcm = decode(wav).ok()?;
+    let mut cache = loaded();
+    if cancel.is_cancelled() {
+        return None;
+    }
+    load(&mut cache, model).ok()?;
+    let (_, session) = cache.as_mut()?;
+    // A preview that can't be stopped could hold up the final transcript.
+    if !session.model().supports(Feature::Cancellation) {
+        return None;
+    }
+    let mut options = RunOptions::default();
+    if session.model().supports(Feature::Vocabulary) {
+        options.vocabulary = vocabulary.to_vec();
+    }
+    if let [language] = languages
+        && model.languages.len() > 1
+        && model.languages.iter().any(|code| code == language)
+    {
+        options.language = Some(language.clone());
+    }
+    session.set_cancel_token(cancel);
+    let transcript = session.run(&pcm, &options);
+    session.clear_cancel_token();
+    let text = transcript.ok()?.text.trim().to_owned();
+    (!text.is_empty() && !cancel.is_cancelled()).then_some(text)
+}
+
 /// Hanasu's WAV clips are 16 kHz mono; the engine wants f32 samples in [-1, 1].
 fn decode(wav: &[u8]) -> Result<Vec<f32>, &'static str> {
     let error = "Couldn't read the recorded audio.";

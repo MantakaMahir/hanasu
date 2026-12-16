@@ -18,6 +18,8 @@ mod library;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod license;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod live;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod local;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
