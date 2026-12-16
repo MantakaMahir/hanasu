@@ -35,11 +35,13 @@ There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
 
 Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. ChatGPT sign-in checks, update checks, and device enumeration follow the same post-an-event pattern.
 
-Recording audio is resampled to 16 kHz mono as it arrives (`audio::Recording::collect`, called from the worker every 100 ms), so a 30-minute recording (`MAX_RECORDING`) holds about 58 MB, not its native-rate audio. `clip.rs` holds the pure audio logic: quiet-speech gain, silence detection, splitting recordings over 60 seconds into 30–60 second pieces at pauses, and joining the pieces' text. Each piece is a separate request, and request timeouts grow with the audio length.
+Recording audio is resampled to 16 kHz mono as it arrives (`audio::Recording::collect`, called from the worker every 100 ms), so a 30-minute recording (`MAX_RECORDING`) holds about 58 MB, not its native-rate audio. It reuses the streaming resampler from `media.rs` (`media::Resample`). `clip.rs` holds the pure audio logic: quiet-speech gain, silence detection, splitting recordings over 60 seconds into 30–60 second pieces at pauses, and joining the pieces' text. Each piece is a separate request, and request timeouts grow with the audio length unless the client was built `with_request_timeout()` (the file queue does that).
 
 `recovery.rs` writes the recording to `unfinished/<id>.pcm` in the data directory while it records. `App::settle_spool` deletes it once the text is pasted, copied, or saved to History, and keeps it after a failure or crash; History lists kept files under Unfinished dictations.
 
 Double-tapping the dictation shortcut sets `ShortcutPress::hands_free`. In Hold mode a quick tap waits `DOUBLE_TAP` (`App::tap_stop`) before it stops recording, to see whether a second tap follows. A chosen mouse button posts the same hotkey events with the id `MOUSE_SHORTCUT`: through a low-level mouse hook in `src/app/windows_mouse.rs`, and a passive X11 button grab in `src/app/linux_mouse.rs`. macOS and Wayland hide the option.
+
+Audio and video files have their own thread, so dictation keeps working while they transcribe. `media.rs` decodes with symphonia (plus symphonia-opus), resamples to 16 kHz mono, and cuts chunks of 45–90 s at the quietest moment, so a long file never sits in memory whole. It posts `Event::Workspace` updates. `src/app/workspace.rs` (a child module of `app`) owns the queue, Notes, and the Notes shortcut; `workspace.rs` holds their dashboard commands and the TXT, Markdown, and SRT export. Timestamps live in the transcript text as `[HH:MM:SS]` markers, and the exports read them back. Dashboard commands from `workspace::Command` reach `App` through the `#[serde(untagged)]` last variant of `dashboard::Command`.
 
 Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
 
@@ -68,7 +70,7 @@ On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Way
 - JS → Rust: `send(type, attrs)` in `ui/app.js` posts JSON that deserializes into the `Command` enum (`serde` tag `type`, snake_case). `App::dashboard_command` handles it. Messages over 16 KB are dropped.
 - Rust → JS: `Dashboard::event(kind, data)` calls `window.hanasuReceive({type, data})`.
 
-Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`.
+Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. Notes and the file queue live in `ui/notes.js` and `ui/files.js`, loaded after `app.js` (they share its globals and wrap `window.hanasuReceive`). Files dropped on the window arrive through wry's drag-and-drop handler in `dashboard.rs`.
 
 ### Transcription providers
 
@@ -90,6 +92,7 @@ Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the 
 
 - `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring. The ChatGPT sign-in uses the same store through `read_secret`/`save_secret`.
 - `library.rs`: history, dictionary, snippets, and optional saved recordings under the data directory.
+- `notes.rs`: notes in `notes.json` under the data directory. The dashboard sends note text in parts (`notes::Draft`) to stay under the 16 KB message limit.
 
 ### Updater
 

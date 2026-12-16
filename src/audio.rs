@@ -1,9 +1,8 @@
 use crate::clip;
+use crate::media;
 use crate::recovery::Spool;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample};
-use rubato::audioadapter_buffers::direct::InterleavedSlice;
-use rubato::{Fft, FixedSync, Resampler};
 use serde::Serialize;
 use std::io::{Read, Seek};
 use std::path::Path;
@@ -270,130 +269,39 @@ fn pcm_sample(sample: f32) -> i16 {
 }
 
 /// Turns mono audio at any rate into 16 kHz samples a piece at a time, so a long
-/// recording never needs its full native-rate audio in memory.
+/// recording never needs its full native-rate audio in memory. The resampling itself is
+/// shared with file transcription in `media.rs`.
 struct Downsampler {
-    resampler: Option<Fft<f32>>,
-    rate: u32,
-    /// Input that doesn't yet fill one resampler chunk.
-    pending: Vec<f32>,
-    output: Vec<f32>,
-    /// Output frames still to drop for the resampler's delay.
-    trim: usize,
-    consumed: u64,
-    produced: u64,
+    resample: media::Resample,
+    scratch: Vec<f32>,
 }
 
 impl Downsampler {
     fn new(rate: u32) -> Result<Self, &'static str> {
-        // The FFT resampler low-pass filters before downsampling.
-        let resampler = if rate == WAV_RATE {
-            None
-        } else {
-            Some(
-                Fft::<f32>::new(rate as usize, WAV_RATE as usize, 1024, 1, FixedSync::Input)
-                    .map_err(|_| RESAMPLE_ERROR)?,
-            )
-        };
         Ok(Self {
-            trim: resampler
-                .as_ref()
-                .map_or(0, |resampler| resampler.output_delay()),
-            output: vec![
-                0.0;
-                resampler
-                    .as_ref()
-                    .map_or(0, |resampler| resampler.output_frames_max())
-            ],
-            resampler,
-            rate,
-            pending: Vec::new(),
-            consumed: 0,
-            produced: 0,
+            resample: media::Resample::new(rate).map_err(|_| RESAMPLE_ERROR)?,
+            scratch: Vec::new(),
         })
     }
 
     fn push(&mut self, input: &[f32], pcm: &mut Vec<i16>) -> Result<(), &'static str> {
-        self.consumed += input.len() as u64;
-        let Some(resampler) = &mut self.resampler else {
-            pcm.extend(input.iter().map(|&sample| pcm_sample(sample)));
-            self.produced += input.len() as u64;
-            return Ok(());
-        };
-        self.pending.extend_from_slice(input);
-        let mut offset = 0;
-        loop {
-            let needed = resampler.input_frames_next();
-            if self.pending.len() - offset < needed {
-                break;
-            }
-            let (used, made) = resample(
-                resampler,
-                &self.pending[offset..offset + needed],
-                &mut self.output,
-            )?;
-            offset += used.max(1);
-            keep(
-                &self.output[..made],
-                &mut self.trim,
-                &mut self.produced,
-                u64::MAX,
-                pcm,
-            );
-        }
-        self.pending.drain(..offset.min(self.pending.len()));
-        Ok(())
+        let result = self
+            .resample
+            .push(input, &mut self.scratch)
+            .map_err(|_| RESAMPLE_ERROR);
+        pcm.extend(self.scratch.drain(..).map(pcm_sample));
+        result
     }
 
     /// Resamples what's left, so the output covers exactly the input's duration.
     fn finish(&mut self, pcm: &mut Vec<i16>) -> Result<(), &'static str> {
-        let Some(resampler) = &mut self.resampler else {
-            return Ok(());
-        };
-        let expected = (self.consumed * u64::from(WAV_RATE)).div_ceil(u64::from(self.rate));
-        let mut input = std::mem::take(&mut self.pending);
-        for _ in 0..64 {
-            if self.produced >= expected {
-                break;
-            }
-            input.resize(resampler.input_frames_next(), 0.0);
-            let (_, made) = resample(resampler, &input, &mut self.output)?;
-            input.fill(0.0);
-            keep(
-                &self.output[..made],
-                &mut self.trim,
-                &mut self.produced,
-                expected,
-                pcm,
-            );
-        }
-        Ok(())
+        let result = self
+            .resample
+            .finish(&mut self.scratch)
+            .map_err(|_| RESAMPLE_ERROR);
+        pcm.extend(self.scratch.drain(..).map(pcm_sample));
+        result
     }
-}
-
-fn resample(
-    resampler: &mut Fft<f32>,
-    input: &[f32],
-    output: &mut [f32],
-) -> Result<(usize, usize), &'static str> {
-    let input = InterleavedSlice::new(input, 1, input.len()).map_err(|_| RESAMPLE_ERROR)?;
-    let frames = output.len();
-    let mut output = InterleavedSlice::new_mut(output, 1, frames).map_err(|_| RESAMPLE_ERROR)?;
-    resampler
-        .process_into_buffer(&input, &mut output, None)
-        .map_err(|_| RESAMPLE_ERROR)
-}
-
-/// Appends resampled audio after dropping the resampler's delay, up to `limit` frames in all.
-fn keep(chunk: &[f32], trim: &mut usize, produced: &mut u64, limit: u64, pcm: &mut Vec<i16>) {
-    let skip = (*trim).min(chunk.len());
-    *trim -= skip;
-    let take = ((chunk.len() - skip) as u64).min(limit.saturating_sub(*produced)) as usize;
-    pcm.extend(
-        chunk[skip..skip + take]
-            .iter()
-            .map(|&sample| pcm_sample(sample)),
-    );
-    *produced += take as u64;
 }
 
 /// Audio from the microphone callback that the worker hasn't collected yet.
