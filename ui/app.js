@@ -245,7 +245,11 @@ function updatePlaybackControls(controls, { playing, elapsed_ms }) {
 }
 
 function clockText(ms) {
-  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  const seconds = Math.floor(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
 
 function renderUnfinished() {
@@ -380,7 +384,10 @@ function renderStyles() {
   $("cleanup-shortcut-hint").textContent = state.shortcut_limit || (settings.cleanup_shortcut && !state.cleanup_shortcut_available
     ? "This shortcut is unavailable. Choose another shortcut."
     : "Press a key combination here. Press Delete to clear the shortcut.");
-  $("style-explanation").textContent = !ownCleanup && state.can_clean_up
+  const onDevice = settings.cleanup_engine === "on_device";
+  $("style-explanation").textContent = onDevice
+    ? "The model runs on this computer, so the transcript stays here. If cleanup fails, Hanasu keeps the original."
+    : !ownCleanup && state.can_clean_up
     ? "Without an endpoint, styles use your ChatGPT sign-in, which receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : state.can_clean_up
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
@@ -393,7 +400,8 @@ function renderStyles() {
   $("copy-prompt-row").hidden = state.style !== "improve" || editingPrompt;
   $("polish-hint").hidden = selected.value !== "polish";
   $("polish-hint").textContent = !state.can_clean_up
-    ? "Polish works only when ChatGPT is your provider or a cleanup endpoint is connected."
+    ? "Polish works only when ChatGPT is your provider or a cleanup model is set up."
+    : onDevice ? "Polish runs on this computer. It carries out spoken corrections such as “scratch that” and removes filler words. Small models can miss some."
     : `Polish sends the transcript text to ${ownCleanup ? "your cleanup model" : "ChatGPT"}, which carries out spoken corrections such as “scratch that” and removes filler words.`;
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
   $("strength-fields").hidden = state.style !== "clean" || settings.cleanup_prompt != null;
@@ -433,7 +441,7 @@ function renderAssist() {
       || (assist[key] && !state.assist.available[index] ? "This shortcut is unavailable. Choose another shortcut." : text);
   });
   choice.disabled = phase !== "idle";
-  const need = "These need a cleanup connection. Set one up under Cleanup endpoint above.";
+  const need = "These need a cleanup model. Set one up above.";
   $("assist-hint").textContent = "Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter” or “fix the grammar.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it."
     + (state.can_clean_up ? "" : ` ${need}`);
   $("assist-options-hint").textContent = state.can_clean_up

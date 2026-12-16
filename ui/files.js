@@ -14,14 +14,6 @@ const fileStates = {
   cancelled: "Cancelled",
 };
 
-function clockText(ms) {
-  const seconds = Math.floor(ms / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const rest = String(seconds % 60).padStart(2, "0");
-  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
-}
-
 function fileStatus(item) {
   if (item.state === "working") {
     if (item.message) return item.message;
