@@ -10,7 +10,7 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardOwner,
-    GetClipboardSequenceNumber, OpenClipboard, SetClipboardData,
+    GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
@@ -112,6 +112,8 @@ pub struct PendingDelivery {
     copy_by: Instant,
     clipboard: Option<ClipboardWrite>,
     shortcut: PasteShortcut,
+    /// The "HTML Format" entry for apps that paste formatted text.
+    html: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Copy)]
@@ -138,7 +140,14 @@ impl PendingDelivery {
             copy_by: Instant::now() + Duration::from_secs(1),
             clipboard: None,
             shortcut,
+            html: None,
         }
+    }
+
+    /// Also offers the text as HTML, for a rich snippet. Plain text stays the fallback.
+    pub fn with_html(mut self, html: Option<String>) -> Self {
+        self.html = html.map(|html| crate::words::windows_html_clipboard(&html));
+        self
     }
 
     pub fn advance(&mut self, owner: HWND, focus_unchanged: bool) -> Option<Delivery> {
@@ -146,7 +155,7 @@ impl PendingDelivery {
             "The clipboard changed. You can copy the transcript from History when saved.";
         let written = match self.clipboard {
             Some(ready) => ready,
-            None => match copy_to_clipboard(owner, &self.text) {
+            None => match copy_to_clipboard(owner, &self.text, self.html.as_deref()) {
                 Ok(Some(sequence)) => {
                     let ready = ClipboardWrite {
                         sequence,
@@ -202,7 +211,30 @@ impl PendingDelivery {
     }
 }
 
-fn copy_to_clipboard(owner: HWND, text: &[u16]) -> Result<Option<u32>, ()> {
+/// Adds an extra clipboard format after the text. Failing here keeps the plain text.
+unsafe fn add_clipboard_format(format: u32, data: &[u8]) {
+    if format == 0 {
+        return;
+    }
+    unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, data.len());
+        if memory.is_null() {
+            return;
+        }
+        let locked = GlobalLock(memory).cast::<u8>();
+        if locked.is_null() {
+            GlobalFree(memory);
+            return;
+        }
+        std::ptr::copy_nonoverlapping(data.as_ptr(), locked, data.len());
+        GlobalUnlock(memory);
+        if SetClipboardData(format, memory).is_null() {
+            GlobalFree(memory);
+        }
+    }
+}
+
+fn copy_to_clipboard(owner: HWND, text: &[u16], html: Option<&[u8]>) -> Result<Option<u32>, ()> {
     if unsafe { OpenClipboard(owner) } == 0 {
         return Ok(None);
     }
@@ -227,6 +259,9 @@ fn copy_to_clipboard(owner: HWND, text: &[u16]) -> Result<Option<u32>, ()> {
                 true
             }
         };
+        if wrote_text && let Some(html) = html {
+            add_clipboard_format(RegisterClipboardFormatW(wide("HTML Format").as_ptr()), html);
+        }
         if CloseClipboard() == 0 || !wrote_text {
             return Err(());
         }
@@ -465,19 +500,19 @@ mod tests {
         let other = make_owner();
         assert!(!owner.is_null() && !other.is_null());
         let text = wide("বাংলা and English\r\nsecond line");
-        let original = copy_to_clipboard(owner, &text).unwrap().unwrap();
+        let original = copy_to_clipboard(owner, &text, None).unwrap().unwrap();
         assert_eq!(
             confirm_clipboard(owner, original, &text),
             ClipboardState::Current(original)
         );
-        let republished = copy_to_clipboard(other, &text).unwrap().unwrap();
+        let republished = copy_to_clipboard(other, &text, None).unwrap().unwrap();
         assert_ne!(original, republished);
         assert_eq!(
             confirm_clipboard(owner, original, &text),
             ClipboardState::Current(republished)
         );
         let different = wide("Another copy");
-        copy_to_clipboard(other, &different).unwrap().unwrap();
+        copy_to_clipboard(other, &different, None).unwrap().unwrap();
         assert_eq!(
             confirm_clipboard(owner, republished, &text),
             ClipboardState::Replaced
