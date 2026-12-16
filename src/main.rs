@@ -7,6 +7,8 @@ mod audio;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod chatgpt;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod clip;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod dashboard;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(not(windows), path = "unix/delivery.rs")]
@@ -17,6 +19,8 @@ mod library;
 mod license;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod local;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod recovery;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

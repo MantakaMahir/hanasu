@@ -156,6 +156,12 @@ pub enum Command {
     Retranscribe {
         id: u64,
     },
+    TranscribeUnfinished {
+        id: u64,
+    },
+    DeleteUnfinished {
+        id: u64,
+    },
     PlayRecording {
         id: u64,
     },

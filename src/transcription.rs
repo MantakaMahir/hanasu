@@ -123,6 +123,7 @@ impl TranscriptionClient {
         languages: &[String],
     ) -> Result<Option<String>, &'static str> {
         let url = endpoint.parsed_url()?;
+        let timeout = upload_timeout(wav.len());
         let mut form = audio_form(wav)?.text("model", endpoint.model.clone());
         let mut prompt = keywords.join(", ");
         match languages {
@@ -144,7 +145,7 @@ impl TranscriptionClient {
         if !prompt.is_empty() {
             form = form.text("prompt", prompt);
         }
-        let mut request = self.client(&url).post(url).multipart(form);
+        let mut request = self.client(&url).post(url).timeout(timeout).multipart(form);
         if let Some(key) = key {
             request = request.bearer_auth(key);
         }
@@ -207,6 +208,7 @@ impl TranscriptionClient {
         wav: Vec<u8>,
         keywords: &[String],
     ) -> Result<RequestBuilder, &'static str> {
+        let timeout = upload_timeout(wav.len());
         let mut form = audio_form(wav)?;
         // The ChatGPT route accepts dictionary hints as repeated multipart fields.
         for keyword in keywords {
@@ -217,6 +219,7 @@ impl TranscriptionClient {
             .post(chatgpt::TRANSCRIPTION_URL)
             .bearer_auth(credentials.token.as_str())
             .header("ChatGPT-Account-Id", &credentials.workspace_id)
+            .timeout(timeout)
             .multipart(form))
     }
 
@@ -232,7 +235,7 @@ impl TranscriptionClient {
         let mut request = self
             .client(url)
             .post(url.clone())
-            .timeout(Duration::from_secs(8))
+            .timeout(cleanup_timeout(text))
             .json(&serde_json::json!({
                 "model": cleanup.model,
                 "stream": false,
@@ -286,6 +289,18 @@ fn client_builder() -> ClientBuilder {
         .timeout(Duration::from_secs(20))
         .redirect(Policy::none())
         .retry(reqwest::retry::never())
+}
+
+/// Time for one upload and transcription: 20 seconds plus half the audio's length,
+/// so a minute-long piece of a long recording isn't cut off.
+fn upload_timeout(wav_bytes: usize) -> Duration {
+    let audio_seconds = wav_bytes as u64 / (2 * u64::from(crate::clip::RATE));
+    Duration::from_secs(20 + audio_seconds / 2).min(Duration::from_secs(120))
+}
+
+/// Cleaning up a long transcript means generating a long reply.
+fn cleanup_timeout(text: &str) -> Duration {
+    Duration::from_secs(8 + text.len() as u64 / 200).min(Duration::from_secs(300))
 }
 
 fn audio_form(wav: Vec<u8>) -> Result<Form, &'static str> {
@@ -511,6 +526,22 @@ mod tests {
         assert_eq!(request.headers()["chatgpt-account-id"], "test-workspace");
         assert_eq!(request.headers()["authorization"], "Bearer test-token");
         assert!(request.headers()["authorization"].is_sensitive());
+    }
+
+    #[test]
+    fn timeouts_grow_with_the_audio_and_text() {
+        assert_eq!(upload_timeout(44 + 32_000), Duration::from_secs(20));
+        assert_eq!(upload_timeout(44 + 32_000 * 60), Duration::from_secs(50));
+        assert_eq!(upload_timeout(usize::MAX / 2), Duration::from_secs(120));
+        assert_eq!(cleanup_timeout("Short note."), Duration::from_secs(8));
+        assert_eq!(
+            cleanup_timeout(&"word ".repeat(5_000)),
+            Duration::from_secs(133)
+        );
+        assert_eq!(
+            cleanup_timeout(&"word ".repeat(500_000)),
+            Duration::from_secs(300)
+        );
     }
 
     #[test]

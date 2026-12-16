@@ -21,6 +21,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 #[path = "windows_hook.rs"]
 mod hook;
+#[path = "windows_mouse.rs"]
+mod mouse;
 
 const WM_OPEN_DASHBOARD: u32 = WM_APP + 4;
 const WM_WAKE: u32 = WM_APP + 1;
@@ -93,6 +95,18 @@ impl Desktop {
 
     pub(super) fn capture_shortcut(&self, active: bool) {
         hook::capture(active);
+    }
+
+    pub(super) fn set_mouse_button(
+        &mut self,
+        button: Option<crate::settings::MouseButton>,
+        waker: &Waker,
+    ) -> Result<(), &'static str> {
+        mouse::set(button, waker)
+    }
+
+    pub(super) fn can_use_mouse_button(&self) -> bool {
+        true
     }
 
     pub(super) fn shortcut_limit(&self) -> Option<&'static str> {
