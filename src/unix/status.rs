@@ -73,6 +73,18 @@ impl StatusWindow {
         }
     }
 
+    /// Shows the words heard so far in place of the level bars while recording.
+    pub fn live(&mut self, text: &str) {
+        if let Some(pill) = &self.inner
+            && pill.recording
+        {
+            let text = serde_json::Value::from(text);
+            let _ = pill
+                .view
+                .evaluate_script(&format!("window.setLive?.({text})"));
+        }
+    }
+
     pub fn hide(&self) {
         if let Some(pill) = &self.inner {
             pill.window.set_visible(false);
