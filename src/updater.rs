@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::Duration;
 
 const API: &str = "https://api.github.com/repos/MantakaMahir/hanasu/releases?per_page=20";
-const RELEASE_FEED: &str = "https://mantakamahir.github.io/hanasu/updates.json";
+const RELEASE_FEED: &str = "https://hanasu.gotiq.co/updates.json";
 const DOWNLOADS: &str = "https://github.com/MantakaMahir/hanasu/releases/download";
 const MAX_ASSET: u64 = 100 * 1024 * 1024;
 const NETWORK_ERROR: &str = "Couldn't reach GitHub for the update. Try again later.";
