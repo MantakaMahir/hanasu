@@ -156,9 +156,13 @@ impl App {
             Command::NoteFocus { active } => self.workspace.editor_focused = active,
             Command::DictateNote => {
                 let starting = matches!(self.phase, Phase::Idle);
-                self.workspace.dictating = starting;
+                if starting {
+                    self.workspace.dictating = true;
+                }
                 if let Err(error) = self.toggle_recording() {
-                    self.workspace.dictating = false;
+                    if starting {
+                        self.workspace.dictating = false;
+                    }
                     return Err(error);
                 }
             }

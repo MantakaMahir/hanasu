@@ -512,6 +512,10 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/app.js"),
         ),
+        "/notes.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/notes.js"),
+        ),
         "/fonts/inter.woff2" => ("font/woff2", include_bytes!("../ui/fonts/inter.woff2")),
         "/fonts/inter-OFL.txt" => (
             "text/plain; charset=utf-8",
