@@ -148,6 +148,14 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.6.0" => &[
+            "Meetings: record a call on your computer, then search it, summarize it, and ask questions.",
+            "Notes: write and dictate notes, and transcribe audio and video files.",
+            "Edit by voice: select text in any app and say what to change. Set the shortcut in Styles.",
+            "Longer dictation of up to 30 minutes, hands-free with a double tap, and recovery if something fails.",
+            "Clean up text with a model on your own computer, or translate as you dictate.",
+            "Sync your dictionary and snippets through a folder you choose, and see your stats.",
+        ],
         _ => &[],
     }
 }
