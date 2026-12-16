@@ -25,16 +25,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(inputs.platform == 'macOS' && '["macos-15"]' || '["windows-2025", "ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]') }}
-        include:
-          - runner: windows-2025
-            asset: Hanasu-Windows-x64
-          - runner: ubuntu-24.04
-            asset: Hanasu-Linux-x64.deb
-          - runner: ubuntu-24.04-arm
-            asset: Hanasu-Linux-arm64.deb
-          - runner: macos-15 # Apple Silicon
-            asset: Hanasu-macOS-arm64.dmg
+        include: >-
+          ${{ fromJSON(inputs.platform == 'macOS'
+            && '[{"runner":"macos-15","asset":"Hanasu-macOS-arm64.dmg"}]'
+            || '[{"runner":"windows-2025","asset":"Hanasu-Windows-x64"},
+                 {"runner":"ubuntu-24.04","asset":"Hanasu-Linux-x64.deb"},
+                 {"runner":"ubuntu-24.04-arm","asset":"Hanasu-Linux-arm64.deb"},
+                 {"runner":"macos-15","asset":"Hanasu-macOS-arm64.dmg"}]') }}
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
