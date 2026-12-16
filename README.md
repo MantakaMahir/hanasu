@@ -2,9 +2,9 @@
 
 **Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, run an open-source model on your own computer, or bring your own OpenAI-compatible speech-to-text endpoint.
 
-Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
+The app is free, including at work, with no subscription. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
-[Website](https://hanasu.gotiq.co/) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
+[Website](https://hanasu.gotiq.co/) · [Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
 ![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
@@ -157,6 +157,10 @@ ChatGPT mode does. To transcribe offline, download an [on-device model](#on-devi
 With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
+
+## Hanasu for Business
+
+[Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) costs $29 per person per year. It adds a commercial license on record, an invoice, priority email support, and written help setting up on-device-only dictation. It uses the same open-source app, and buying it helps fund development.
 
 ## Build from source
 
