@@ -77,19 +77,23 @@ function decorateOwnRows(listId, keys, label) {
     if (!sync.team_folder || !key) return;
     const actions = row.querySelector(".row-actions") || row;
     const trash = [...actions.querySelectorAll("button")].find((button) => /^(remove_word|delete_snippet)$/.test(button.dataset.action));
-    let mark;
+    const marks = [];
     if (key in sync.team) {
-      mark = el("span", "tag", "In team");
-      mark.dataset.ready = "false";
+      const tag = el("span", "tag", "In team");
+      tag.dataset.ready = "false";
+      marks.push(tag);
+      if (sync.team_own.includes(key)) marks.push(iconButton("close", `Remove ${label(index)} from the team folder`, "team_unpublish", { key, name: label(index) }));
     } else {
-      mark = iconButton("publish", `Publish ${label(index)} to your team`, "team_publish", { key });
+      marks.push(iconButton("publish", `Publish ${label(index)} to your team`, "team_publish", { key }));
     }
-    mark.dataset.team = "";
-    actions.insertBefore(mark, trash || null);
+    for (const mark of marks) {
+      mark.dataset.team = "";
+      actions.insertBefore(mark, trash || null);
+    }
   });
 }
 
-function teamRow(key, leading, title, detail) {
+function teamRow(key, leading, title, detail, own) {
   const row = el("div", "row");
   const text = el("div", "row-text");
   text.append(el(detail ? "h3" : "span", "", title));
@@ -97,7 +101,8 @@ function teamRow(key, leading, title, detail) {
   const tag = el("span", "tag", "Team");
   tag.dataset.ready = "false";
   const actions = el("div", "row-actions");
-  actions.append(tag, iconButton("close", `Remove ${title} from the team folder`, "team_unpublish", { key, name: title }));
+  actions.append(tag);
+  if (own) actions.append(iconButton("close", `Remove ${title} from the team folder`, "team_unpublish", { key, name: title }));
   row.append(icon(leading, "row-leading"), text, actions);
   return row;
 }
@@ -108,9 +113,10 @@ function renderTeamEntries() {
   const entries = Object.entries(sync.team).filter(([key]) => !own.has(key));
   const words = entries.filter(([key, value]) => key.startsWith("word:") && typeof value === "string");
   const snippets = entries.filter(([key, value]) => key.startsWith("snippet:") && value?.trigger);
-  if (changed("team-entries", words, snippets)) {
-    $("team-word-list").replaceChildren(...words.map(([key, word]) => teamRow(key, "book", word)));
-    $("team-snippet-list").replaceChildren(...snippets.map(([key, snippet]) => teamRow(key, "scissors", snippet.trigger, snippet.expansion)));
+  const published = new Set(sync.team_own);
+  if (changed("team-entries", words, snippets, sync.team_own)) {
+    $("team-word-list").replaceChildren(...words.map(([key, word]) => teamRow(key, "book", word, "", published.has(key))));
+    $("team-snippet-list").replaceChildren(...snippets.map(([key, snippet]) => teamRow(key, "scissors", snippet.trigger, snippet.expansion, published.has(key))));
   }
   $("team-words").hidden = !words.length;
   $("team-snippets").hidden = !snippets.length;

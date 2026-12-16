@@ -215,6 +215,17 @@ impl App {
         Ok(())
     }
 
+    /// Team entries this computer published, which it may also remove.
+    fn published_here(&self) -> impl Iterator<Item = &String> {
+        let device = &self.sync.ledger.device;
+        self.sync
+            .ledger
+            .team
+            .iter()
+            .filter(move |(key, record)| &record.by == device && self.sync.team.contains_key(*key))
+            .map(|(key, _)| key)
+    }
+
     /// Your own dictionary word or snippet with this key, as it's published.
     fn publishable(&self, key: &str) -> Option<Value> {
         if let Some(word) = self
@@ -340,8 +351,8 @@ impl App {
                 if self.settings.sync.team_folder.is_none() {
                     return Err("Choose a team folder first.");
                 }
-                if !self.sync.team.contains_key(&key) {
-                    return Err("That entry is no longer in the team folder.");
+                if !self.published_here().any(|published| published == &key) {
+                    return Err("You can only remove entries you published from this computer.");
                 }
                 self.sync.publish.push((key, None));
                 self.start_sync();
@@ -364,6 +375,7 @@ impl App {
             "running": self.sync.running,
             "status": self.sync.status,
             "team": self.sync.team,
+            "team_own": self.published_here().collect::<Vec<_>>(),
             "dictionary_keys": self.library.dictionary.iter().map(|word| sync::word_key(word)).collect::<Vec<_>>(),
             "snippet_keys": self.library.snippets.iter().map(|snippet| sync::snippet_key(&snippet.trigger)).collect::<Vec<_>>(),
         })
