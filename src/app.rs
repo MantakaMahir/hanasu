@@ -1,3 +1,4 @@
+use crate::assist::{self, JobAssist};
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::chatgpt;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
@@ -26,6 +27,8 @@ use zeroize::Zeroizing;
 #[cfg_attr(windows, path = "app/windows.rs")]
 #[cfg_attr(not(windows), path = "app/unix.rs")]
 mod platform;
+
+mod assist_flow;
 
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
@@ -176,6 +179,8 @@ enum Event {
     UpdateDownloaded(Result<Download, &'static str>),
     #[cfg(target_os = "linux")]
     UpdateInstalled(Result<(), &'static str>),
+    /// The cleanup backend's answer for edit by voice, a quick edit, or the assistant.
+    Rewritten(Result<String, &'static str>),
     Started,
     Processing,
     Finished {
@@ -193,6 +198,7 @@ struct Job {
     snippets: Vec<Snippet>,
     input: Input,
     keep_audio: bool,
+    assist: Option<JobAssist>,
 }
 
 enum Input {
@@ -220,6 +226,7 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
         snippets,
         input,
         keep_audio,
+        mut assist,
     }) = jobs.recv()
     {
         let mut cancelled = false;
@@ -264,11 +271,18 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                 client.transcribe_with_languages(&source, wav, &dictionary, &languages)?
             };
             Ok(text.map(|text| {
-                let expanded = library::apply_snippets(text, &snippets);
-                let cleaned = cleanup
-                    .as_ref()
-                    .filter(|_| !expanded.matched)
-                    .and_then(|cleanup| client.clean_up(cleanup, &expanded.text));
+                let mut expanded = library::apply_snippets(text, &snippets);
+                if !expanded.matched {
+                    expanded.text = assist::spoken_file_names(&expanded.text);
+                }
+                let cleaned = if let Some(assist) = &mut assist {
+                    assist::clean(client, assist, &expanded.text, expanded.matched)
+                } else {
+                    cleanup
+                        .as_ref()
+                        .filter(|_| !expanded.matched)
+                        .and_then(|cleanup| client.clean_up(cleanup, &expanded.text))
+                };
                 Transcript {
                     style: if cleaned.is_some() {
                         style
@@ -372,7 +386,7 @@ struct App {
     waker: Waker,
     level: Arc<AtomicU32>,
     loudness: audio::Loudness,
-    registered: [Option<HotKey>; 2],
+    registered: [Option<HotKey>; 5],
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
     worker: Sender<Job>,
@@ -391,6 +405,8 @@ struct App {
     paste_dictation: bool,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
+    /// Edit by voice, a quick edit, or the assistant in progress.
+    flow: assist_flow::Flow,
     desktop: Desktop,
 }
 
@@ -436,6 +452,20 @@ impl App {
             .ok()
             .flatten()
             .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
+        let mut registered = [registered, cleanup_hotkey, None, None, None];
+        for (slot, key) in settings
+            .assist_hotkeys()
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(key) = key
+                && !registered.contains(&Some(key))
+                && desktop.register(key).is_ok()
+            {
+                registered[slot + 2] = Some(key);
+            }
+        }
         let mut app = Self {
             tray,
             status,
@@ -457,7 +487,7 @@ impl App {
             waker,
             level,
             loudness: audio::Loudness::new(),
-            registered: [registered, cleanup_hotkey],
+            registered,
             capturing_shortcut: false,
             registered_cancel: None,
             worker: commands,
@@ -476,6 +506,7 @@ impl App {
             paste_dictation: false,
             released_at: None,
             overlay_until: None,
+            flow: assist_flow::Flow::default(),
             desktop,
         };
         app.apply_tray_setting()?;
@@ -633,6 +664,7 @@ impl App {
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
+                    "assist": assist_flow::dashboard_state(&self.registered),
                     "shortcut_limit": self.desktop.shortcut_limit(),
                     "can_show_tray": self.tray.is_some(),
                     "can_float": self.status.available(),
@@ -1298,6 +1330,7 @@ impl App {
                 app,
                 style,
                 custom_id,
+                site,
             } => {
                 if !self
                     .settings
@@ -1311,14 +1344,17 @@ impl App {
                     app,
                     style,
                     prompt: custom_id.filter(|_| style == Style::Custom),
+                    site,
                 })?;
                 self.update_settings(settings)?;
                 self.refresh_dashboard();
                 self.notice("App style saved.", false);
             }
-            Command::DeleteAppStyle { app } => {
+            Command::DeleteAppStyle { app, site } => {
                 let mut settings = self.settings.clone();
-                settings.app_styles.retain(|rule| rule.app != app);
+                settings
+                    .app_styles
+                    .retain(|rule| rule.app != app || rule.site != site);
                 self.update_settings(settings)?;
                 self.refresh_dashboard();
                 self.notice("App style removed.", false);
@@ -1343,6 +1379,7 @@ impl App {
                 self.refresh_dashboard();
                 self.notice("License removed from this computer.", false);
             }
+            Command::SaveAssist { assist } => self.save_assist(assist)?,
             Command::OpenPro => self.dashboard.open_link(PRO_URL)?,
             Command::RemoveKey { endpoint } => {
                 self.ensure_key_endpoint(&endpoint)?;
@@ -2011,6 +2048,7 @@ impl App {
                 self.refresh_ready_status();
                 self.refresh_dashboard();
             }
+            Event::Rewritten(result) => self.rewritten(result),
             Event::Started => {
                 if matches!(self.phase, Phase::Listening { .. }) {
                     self.show_recording_status();
@@ -2035,6 +2073,9 @@ impl App {
     }
 
     fn handle_transcript(&mut self, result: Feedback) {
+        let Some(result) = self.assist_transcript(result) else {
+            return;
+        };
         let destination = std::mem::replace(&mut self.destination, JobDestination::Dictation);
         match result {
             Ok(Some(transcript)) => {
@@ -2115,7 +2156,11 @@ impl App {
                     at: now,
                     behavior: self.settings.dictation.behavior,
                 };
-                if let Err(error) = self.start(Some(press), key == 1) {
+                let started = match key {
+                    0 | 1 => self.start(Some(press), key == 1),
+                    _ => self.start_assist(press, assist::Mode::for_slot(key)),
+                };
+                if let Err(error) = started {
                     self.complete(error);
                 }
             }
@@ -2157,6 +2202,7 @@ impl App {
                 self.released_at = Some(at);
             }
             self.transcribing();
+            self.after_release();
         }
     }
 
@@ -2207,10 +2253,11 @@ impl App {
         keep_audio: bool,
     ) -> Result<Job, &'static str> {
         let source = self.transcription_source()?;
+        let title = app.and_then(|_| delivery::focused_title());
         // The post-processing shortcut always uses the selected prompt, whatever the app.
         let rule = app
             .filter(|_| !cleanup_shortcut)
-            .and_then(|app| self.settings.app_style(app))
+            .and_then(|app| self.settings.app_style(app, title.as_deref()))
             .filter(|_| {
                 self.settings
                     .license()
@@ -2260,6 +2307,7 @@ impl App {
             snippets: self.library.snippets.clone(),
             input,
             keep_audio,
+            assist: None,
         })
     }
 
@@ -2302,6 +2350,7 @@ impl App {
             cleanup_shortcut,
             self.settings.save_history && self.settings.save_recordings,
         )?;
+        let job = self.assist_job(job, app.as_deref())?;
         self.released_at = None;
         self.microphone_open = false;
         self.level.store(0, Ordering::Relaxed);
@@ -2382,6 +2431,7 @@ impl App {
     }
 
     fn tick(&mut self) {
+        self.advance_grab();
         let now = Instant::now();
         self.advance_playback(now);
         let level = self.loudness.next(self.level.load(Ordering::Relaxed));
@@ -2418,6 +2468,7 @@ impl App {
         self.phase = Phase::Idle;
         self.paste_dictation = false;
         self.overlay_until = None;
+        self.flow.reset();
     }
 
     fn show_status(&mut self, text: &str, recording: bool, for_time: Option<Duration>) {
@@ -2463,6 +2514,7 @@ impl App {
         !matches!(self.phase, Phase::Idle)
             || self.overlay_until.is_some()
             || self.playback.is_some()
+            || self.flow.reading()
     }
 }
 

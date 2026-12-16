@@ -1,3 +1,4 @@
+use crate::assist::AssistOptions;
 use crate::library::{Snippet, Style};
 #[cfg(windows)]
 use crate::settings::wide;
@@ -124,9 +125,17 @@ pub enum Command {
         app: String,
         style: Style,
         custom_id: Option<u32>,
+        #[serde(default)]
+        site: Option<String>,
     },
     DeleteAppStyle {
         app: String,
+        #[serde(default)]
+        site: Option<String>,
+    },
+    /// Edit by voice, quick edits, the assistant, and extra cleanup rules.
+    SaveAssist {
+        assist: AssistOptions,
     },
     ActivateLicense {
         key: String,

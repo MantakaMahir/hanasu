@@ -1,3 +1,4 @@
+use crate::assist::AssistOptions;
 use crate::library::Style;
 use crate::license::{self, License};
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
@@ -178,6 +179,10 @@ pub struct AppStyle {
     pub style: Style,
     /// The custom prompt to use with `Style::Custom`.
     pub prompt: Option<u32>,
+    /// Words in the window title, such as a website's name. Such a rule has an empty `app`
+    /// and applies in any app whose title contains them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,6 +351,8 @@ pub struct Settings {
     pub app_styles: Vec<AppStyle>,
     pub license: Option<String>,
     pub advanced: AdvancedOptions,
+    /// Edit by voice, quick edits, the assistant, and extra cleanup rules.
+    pub assist: AssistOptions,
     /// Saved under a new name so installs that kept the old light default move to dark once.
     #[serde(rename = "color_theme")]
     pub theme: Theme,
@@ -380,6 +387,7 @@ impl Default for Settings {
             app_styles: Vec::new(),
             license: None,
             advanced: AdvancedOptions::default(),
+            assist: AssistOptions::default(),
             theme: Theme::default(),
             show_whats_new: true,
             check_updates_automatically: true,
@@ -493,13 +501,40 @@ impl Settings {
         license::read(self.license.as_deref()?).ok()
     }
 
-    pub fn app_style(&self, app: &str) -> Option<&AppStyle> {
-        self.app_styles.iter().find(|rule| rule.app == app)
+    /// The style for the focused window. A website rule matched by its title comes first.
+    pub fn app_style(&self, app: &str, title: Option<&str>) -> Option<&AppStyle> {
+        let title = title.map(str::to_lowercase);
+        self.app_styles
+            .iter()
+            .find(|rule| {
+                rule.site.as_ref().is_some_and(|site| {
+                    title
+                        .as_ref()
+                        .is_some_and(|title| title.contains(&site.to_lowercase()))
+                })
+            })
+            .or_else(|| {
+                self.app_styles
+                    .iter()
+                    .find(|rule| rule.site.is_none() && rule.app == app)
+            })
     }
 
     /// Sets the style for one app, replacing the one it had.
-    pub fn set_app_style(&mut self, rule: AppStyle) -> Result<(), &'static str> {
-        if rule.app.is_empty() || rule.app.len() > 255 || rule.app.chars().any(char::is_control) {
+    pub fn set_app_style(&mut self, mut rule: AppStyle) -> Result<(), &'static str> {
+        if let Some(site) = &mut rule.site {
+            *site = site.trim().into();
+            if !rule.app.is_empty()
+                || site.is_empty()
+                || site.chars().count() > 100
+                || site.chars().any(char::is_control)
+            {
+                return Err("Enter up to 100 characters from the website's window title.");
+            }
+        } else if rule.app.is_empty()
+            || rule.app.len() > 255
+            || rule.app.chars().any(char::is_control)
+        {
             return Err("Choose an app from the list.");
         }
         if rule.style == Style::Custom && self.prompt(rule.prompt).is_none() {
@@ -508,7 +543,7 @@ impl Settings {
         if let Some(saved) = self
             .app_styles
             .iter_mut()
-            .find(|saved| saved.app == rule.app)
+            .find(|saved| saved.app == rule.app && saved.site == rule.site)
         {
             *saved = rule;
         } else if self.app_styles.len() < 50 {
@@ -702,7 +737,17 @@ impl Settings {
         optional_shortcut(&self.cleanup_shortcut, false)
     }
 
-    pub fn hotkeys(&self) -> Result<[Option<HotKey>; 2], &'static str> {
+    /// Shortcuts for edit by voice, the assistant, and quick edits, in that order.
+    pub fn assist_hotkeys(&self) -> Result<[Option<HotKey>; 3], &'static str> {
+        Ok([
+            optional_shortcut(&self.assist.edit_shortcut, false)?,
+            optional_shortcut(&self.assist.assistant_shortcut, false)?,
+            optional_shortcut(&self.assist.transform_shortcut, false)?,
+        ])
+    }
+
+    /// Dictation, post-processing, edit by voice, assistant, and quick edit shortcuts.
+    pub fn hotkeys(&self) -> Result<[Option<HotKey>; 5], &'static str> {
         let primary = self.hotkey()?;
         let cleanup = self.cleanup_hotkey()?;
         let cancel = self.cancel_hotkey()?;
@@ -714,7 +759,18 @@ impl Settings {
                 "Choose a different shortcut for dictation, cancellation, and post-processing.",
             );
         }
-        Ok([Some(primary), cleanup])
+        let [edit, assistant, transform] = self.assist_hotkeys()?;
+        let keys = [Some(primary), cleanup, edit, assistant, transform];
+        if keys
+            .iter()
+            .enumerate()
+            .any(|(index, key)| key.is_some() && (keys[..index].contains(key) || *key == cancel))
+        {
+            return Err(
+                "Choose a different shortcut for each action, including editing by voice and the assistant.",
+            );
+        }
+        Ok(keys)
     }
 }
 
@@ -964,6 +1020,7 @@ mod tests {
             app: app.into(),
             style,
             prompt,
+            site: None,
         };
         let mut settings = Settings::default();
         settings.cleanup_prompts.push(CleanupPrompt {
@@ -981,8 +1038,8 @@ mod tests {
             .set_app_style(rule("code.exe", Style::Verbatim, None))
             .unwrap();
         assert_eq!(settings.app_styles.len(), 2);
-        assert!(settings.app_style("slack.exe").unwrap().style == Style::Custom);
-        assert!(settings.app_style("chrome.exe").is_none());
+        assert!(settings.app_style("slack.exe", None).unwrap().style == Style::Custom);
+        assert!(settings.app_style("chrome.exe", None).is_none());
         assert!(
             settings
                 .set_app_style(rule("", Style::Clean, None))
@@ -995,8 +1052,61 @@ mod tests {
         );
 
         settings.delete_prompt(7);
-        assert!(settings.app_style("slack.exe").is_none());
-        assert!(settings.app_style("code.exe").is_some());
+        assert!(settings.app_style("slack.exe", None).is_none());
+        assert!(settings.app_style("code.exe", None).is_some());
+    }
+
+    #[test]
+    fn website_rules_match_the_window_title_before_the_app() {
+        let mut settings = Settings::default();
+        let site = |site: &str| AppStyle {
+            app: String::new(),
+            style: Style::Professional,
+            prompt: None,
+            site: Some(site.into()),
+        };
+        settings
+            .set_app_style(AppStyle {
+                app: "chrome.exe".into(),
+                style: Style::Casual,
+                prompt: None,
+                site: None,
+            })
+            .unwrap();
+        settings.set_app_style(site(" Gmail ")).unwrap();
+        settings.set_app_style(site("Gmail")).unwrap();
+        assert_eq!(settings.app_styles.len(), 2);
+        let gmail = settings
+            .app_style("chrome.exe", Some("Inbox - me@example.com - gmail"))
+            .unwrap();
+        assert!(gmail.style == Style::Professional);
+        assert!(
+            settings
+                .app_style("chrome.exe", Some("News"))
+                .unwrap()
+                .style
+                == Style::Casual
+        );
+        assert!(settings.app_style("chrome.exe", None).unwrap().style == Style::Casual);
+        assert!(settings.set_app_style(site("  ")).is_err());
+        let mut both = site("Docs");
+        both.app = "chrome.exe".into();
+        assert!(settings.set_app_style(both).is_err());
+    }
+
+    #[test]
+    fn every_shortcut_must_be_different() {
+        let mut settings = Settings::default();
+        settings.assist.edit_shortcut = "Ctrl+Alt+E".into();
+        settings.assist.assistant_shortcut = "Ctrl+Alt+A".into();
+        let keys = settings.hotkeys().unwrap();
+        assert!(keys[2].is_some() && keys[3].is_some() && keys[4].is_none());
+        settings.assist.transform_shortcut = "Ctrl+Alt+E".into();
+        assert!(settings.hotkeys().is_err());
+        settings.assist.transform_shortcut = settings.shortcut.clone();
+        assert!(settings.hotkeys().is_err());
+        settings.assist.transform_shortcut = "Escape".into();
+        assert!(settings.hotkeys().is_err());
     }
 
     #[test]
