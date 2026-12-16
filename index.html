@@ -31,7 +31,7 @@
   <a class="news" href="pricing/#business"><strong>Hanasu for Business is here.</strong> <span>$29 per person, per year</span> <b aria-hidden="true">→</b></a>
   <header class="nav">
     <a class="mark" href="./" aria-label="Hanasu home"><img src="assets/hanasu.svg" width="26" height="26" alt="">Hanasu</a>
-    <nav aria-label="Main"><a class="wide" href="#how">How it works</a><a href="pricing/#business">Business</a><a href="pricing/">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <nav aria-label="Main"><a class="wide" href="#why">Why Hanasu</a><a class="wide" href="#how">How it works</a><a href="pricing/#business">Business</a><a href="pricing/">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
     <a class="btn" href="#download">Download</a>
   </header>
   <main id="main">
@@ -65,6 +65,26 @@
       </div>
     </section>
 
+    <section id="why" class="who why" aria-labelledby="why-title">
+      <div class="wrap">
+        <h2 id="why-title">Why Hanasu, <em>not the others</em></h2>
+        <p class="lead">Wispr Flow charges monthly for unlimited dictation and transcribes everything in its cloud. Handy works only with models on your device. Hanasu is free, as private as you want it, and the only one of these four we found that lists ChatGPT sign-in for dictation.</p>
+          <table>
+            <thead><tr><td></td><th scope="col">Hanasu</th><th scope="col">Wispr Flow</th><th scope="col">OpenWhispr</th><th scope="col">Handy</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Unlimited dictation</th><td data-label="Hanasu">Free</td><td data-label="Wispr Flow">$15 a month, or $12 billed yearly</td><td data-label="OpenWhispr">Free on your device. Its cloud is $8 a month after 2,000 words a week.</td><td data-label="Handy">Free</td></tr>
+              <tr><th scope="row">Can audio stay on your computer?</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">No. It always transcribes in the cloud.</td><td data-label="OpenWhispr">Yes</td><td data-label="Handy">Yes, always</td></tr>
+              <tr><th scope="row">Dictate with your ChatGPT account, no API key</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Not listed</td><td data-label="Handy">Not listed</td></tr>
+              <tr><th scope="row">Use your own speech server</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Yes, with your own API keys</td><td data-label="Handy">No, it runs models on your device</td></tr>
+              <tr><th scope="row">Windows installer</th><td data-label="Hanasu">7 MB</td><td data-label="Wispr Flow">Not checked</td><td data-label="OpenWhispr">267 MB</td><td data-label="Handy">16 MB</td></tr>
+              <tr><th scope="row">Source code</th><td data-label="Hanasu">Open, MIT License</td><td data-label="Wispr Flow">Closed</td><td data-label="OpenWhispr">Open, MIT License</td><td data-label="Handy">Open, MIT License</td></tr>
+              <tr><th scope="row">Phone app</th><td data-label="Hanasu">No</td><td data-label="Wispr Flow">iPhone and Android</td><td data-label="OpenWhispr">Yes</td><td data-label="Handy">No</td></tr>
+            </tbody>
+          </table>
+        <p class="fine">Checked December 16, 2026, against each project’s own <a href="https://wisprflow.ai/pricing">pricing</a>, <a href="https://wisprflow.ai/data-controls">data</a>, <a href="https://openwhispr.com/pricing">plans</a>, and download pages. ChatGPT sign-in is unofficial, and your account’s limits apply. Need a phone app or a hosted service? Wispr Flow or OpenWhispr will suit you better. <a href="compare/">Compare in detail</a></p>
+      </div>
+    </section>
+
     <section id="how" class="how" aria-labelledby="how-title">
       <div class="wrap">
         <h2 id="how-title">Three moves, <em>then you’re done</em></h2>
@@ -89,6 +109,27 @@
           </div>
           <div class="frame"><img id="tour-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="lazy" decoding="async"></div>
         </div>
+      </div>
+    </section>
+
+    <section id="next" class="next" aria-labelledby="next-title">
+      <div class="wrap">
+        <p class="soon">Coming in version 0.6</p>
+        <h2 id="next-title">Meetings, <em>without the bot</em></h2>
+        <p class="lead">Record a call on your computer, then search it, summarize it, and ask it questions. The recording stays with you. Audio goes only to the speech model you chose, and summaries use your own cleanup model.</p>
+        <div class="frame"><img src="assets/app-meetings.webp" width="2400" height="1560" alt="Hanasu’s Meetings page showing a sample design review with its summary, decisions, and a box to ask questions." loading="lazy" decoding="async"></div>
+        <h3 class="also">Also in 0.6</h3>
+        <ul class="next-list">
+          <li><h4>Edit by voice</h4><p>Select text in any app and say what to change, such as “make this shorter.”</p></li>
+          <li><h4>Hands-free dictation</h4><p>Double-tap the shortcut and keep talking, for up to 30 minutes.</p></li>
+          <li><h4>Offline cleanup</h4><p>Fix punctuation and filler words with a text model on your own computer.</p></li>
+          <li><h4>Speak one language, write another</h4><p>Your cleanup model translates as you dictate.</p></li>
+          <li><h4>Notes</h4><p>Write or dictate notes that stay on your computer.</p></li>
+          <li><h4>Audio and video files</h4><p>Drop in an MP3, M4A, MP4, or MKV file and get the text.</p></li>
+          <li><h4>Learns your words</h4><p>Correct a transcript once, and Hanasu offers to fix that word next time.</p></li>
+          <li><h4>Sync through your own folder</h4><p>Share your dictionary and snippets between computers or with your team, using Dropbox, OneDrive, or a network folder.</p></li>
+        </ul>
+        <p class="fine">These features are finished in the <a href="https://github.com/MantakaMahir/hanasu">source code</a> and are being tested. The downloads below are version 0.5.0, which doesn’t include them yet.</p>
       </div>
     </section>
 
@@ -123,11 +164,11 @@
         <h2 id="qa-title">Before you <em>install</em></h2>
         <div>
           <details><summary>Do I have to pay to use Hanasu at work?</summary><p>No. The free app can be used at work. Hanasu for Business is for companies that want a commercial license on record, an invoice, and someone to email. <a href="pricing/#business">See the Business plan</a></p></details>
-          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app, synced devices, or meeting notes. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
+          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app. Meeting notes and sync are <a href="#next">coming to Hanasu in version 0.6</a>. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
           <details><summary>Can I dictate into ChatGPT, Claude, or my code editor?</summary><p>Yes. Click into the prompt field and use the shortcut. For a standalone terminal, paste the transcript yourself and check it before you run anything.</p></details>
           <details><summary>Which languages does it support?</summary><p>That depends on what does the transcription. Some on-device models are English only, and others cover many languages. Each model lists its languages before you download it. ChatGPT detects the language you speak.</p></details>
           <details><summary>Why might Windows show a warning?</summary><p>The Setup and portable downloads aren’t signed yet, so SmartScreen may ask you to confirm. The Microsoft Store version is signed. You can also check any download against its published SHA-256 checksum.</p></details>
-          <details><summary>Is there a Mac or phone version?</summary><p>No. Hanasu runs on Windows 10 and 11 (x64) and Ubuntu 24.04 (x64 and ARM64).</p></details>
+          <details><summary>Is there a Mac or phone version?</summary><p>Not yet. Hanasu runs on Windows 10 and 11 (x64) and Ubuntu 24.04 (x64 and ARM64). A version for Macs with Apple silicon is in early testing. There is no phone app.</p></details>
         </div>
       </div>
     </section>

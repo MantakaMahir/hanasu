@@ -100,6 +100,17 @@ button.tab[aria-pressed="false"] span { display: none; }
 .frame { padding: clamp(14px, 2.6vw, 36px); border-radius: clamp(22px, 3vw, 40px); background: var(--mist); }
 .frame img { width: 100%; border-radius: 12px; }
 
+/* Next version */
+.next { padding-bottom: var(--pad); }
+.next .soon { display: inline-block; margin-bottom: 22px; padding: 6px 14px; border-radius: 999px; background: var(--sun); font-size: .9375rem; font-weight: 600; }
+.next .lead { max-width: 58ch; margin-inline: 0; text-wrap: pretty; }
+.next .frame { margin-top: clamp(40px, 5vw, 64px); }
+.also { margin-top: clamp(56px, 6vw, 88px); }
+.next-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 32px 40px; margin: 28px 0 0; padding: 0; list-style: none; }
+.next-list li { padding-top: 18px; border-top: 1px solid var(--line); }
+.next-list h4 { margin: 0; font-size: 1.0625rem; font-weight: 600; }
+.next-list p { margin-top: 6px; color: var(--soft); }
+
 /* Providers */
 .who { padding-bottom: var(--pad); }
 .who table { width: 100%; margin-top: 64px; border-collapse: collapse; text-align: left; }
@@ -108,6 +119,16 @@ button.tab[aria-pressed="false"] span { display: none; }
 .who thead th { font: 400 1.75rem/1.15 var(--serif); letter-spacing: -.02em; }
 .who tbody th { color: var(--soft); font-weight: 400; }
 .who tbody td:nth-child(2) { font-weight: 600; }
+
+.why { padding-block: var(--pad); }
+.why h2 { text-align: left; }
+.why .lead { max-width: 62ch; margin-inline: 0; text-wrap: pretty; }
+.why :is(th, td) { width: 19%; padding-right: 24px; }
+.why tr > :first-child { width: 24%; }
+.why :is(th, td):nth-child(2) { padding-left: 20px; background: var(--mist); }
+.why :is(th, td):nth-child(3) { padding-left: 24px; }
+.why thead th:nth-child(2) { border-radius: 18px 18px 0 0; color: var(--indigo); }
+.why tbody tr:last-child td:nth-child(2) { border-radius: 0 0 18px 18px; }
 
 /* Plans */
 .plans { padding-block: var(--pad); border-radius: var(--round); background: var(--ink); color: #fff; }
@@ -189,6 +210,8 @@ code { font: .9em ui-monospace, Consolas, monospace; }
   .who tbody :is(th, td) { padding: 0; border: 0; }
   .who tbody th { margin-bottom: 12px; color: var(--ink); font: 400 1.625rem/1.15 var(--serif); }
   .who td + td { margin-top: 12px; }
+  .why td:nth-child(3) { padding-left: 0; }
+  .why td:nth-child(2) { padding: 14px 16px; border-radius: 14px !important; }
   .who td::before { content: attr(data-label); display: block; color: var(--soft); font-size: .875rem; font-weight: 400; }
 }
 @media (prefers-reduced-motion: reduce) {
