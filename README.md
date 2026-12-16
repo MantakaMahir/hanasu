@@ -83,7 +83,7 @@ Hanasu offers three separate providers in **Setup**.
 ### ChatGPT account
 
 1. Open Hanasu and select **Sign in with ChatGPT**. There is nothing else to install.
-2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step.
+2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step. If another app is using the sign-in ports, Hanasu shows a code to enter on the page instead.
 3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript.
 
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
@@ -94,11 +94,9 @@ This mode is an unofficial integration. Hanasu signs in with the same browser fl
 
 ### On-device model (private, offline)
 
-> On-device models were added after v0.4.8. Until the next release, build from source to use them.
-
 1. In **Setup**, choose **On-device model (private, offline)**.
 2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
-3. Select the downloaded model and save. Dictation then works without an internet connection.
+3. Select the downloaded model. Dictation then works without an internet connection.
 
 The list has 78 open-source speech models from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral. They run on your CPU through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), so larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
 
