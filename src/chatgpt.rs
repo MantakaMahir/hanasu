@@ -380,8 +380,10 @@ struct DeviceCode {
 
 #[derive(Deserialize)]
 struct DeviceGrant {
-    authorization_code: Zeroizing<String>,
-    code_verifier: Zeroizing<String>,
+    #[serde(default, deserialize_with = "secret")]
+    authorization_code: Option<Zeroizing<String>>,
+    #[serde(default, deserialize_with = "secret")]
+    code_verifier: Option<Zeroizing<String>>,
 }
 
 /// Signs in with a short code typed into OpenAI's page, which needs no local port.
@@ -444,12 +446,15 @@ fn code_sign_in(
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {}
             status if status.is_success() => {
                 return Some(match response.json::<DeviceGrant>() {
-                    Ok(grant) => exchange(
-                        &grant.authorization_code,
+                    Ok(DeviceGrant {
+                        authorization_code: Some(code),
+                        code_verifier: Some(verifier),
+                    }) => exchange(
+                        &code,
                         &format!("{ISSUER}/deviceauth/callback"),
-                        &grant.code_verifier,
+                        &verifier,
                     ),
-                    Err(_) => Err(EXCHANGE_ERROR.into()),
+                    _ => Err(EXCHANGE_ERROR.into()),
                 });
             }
             _ => return Some(Err(EXCHANGE_ERROR.into())),
