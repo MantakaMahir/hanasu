@@ -4,7 +4,7 @@
 
 Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
-[Website](https://mantakamahir.github.io/hanasu/) · [Setup and troubleshooting](https://mantakamahir.github.io/hanasu/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
+[Website](https://hanasu.gotiq.co/) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
 ![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
@@ -140,7 +140,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
 | **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
 
-Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://mantakamahir.github.io/hanasu/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://mantakamahir.github.io/hanasu/compare/) covering Handy, OpenWhispr, and Voquill.
+Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://hanasu.gotiq.co/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://hanasu.gotiq.co/compare/) covering Handy, OpenWhispr, and Voquill.
 
 ### Can I dictate into ChatGPT or Claude?
 
