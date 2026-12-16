@@ -360,9 +360,7 @@ impl Dashboard {
         }
         #[cfg(not(windows))]
         {
-            let file = gtk::gio::File::for_path(path);
-            use gtk::gio::prelude::FileExt;
-            open_url(file.uri().as_str()).map_err(|_| error)
+            open_path(path).map_err(|_| error)
         }
     }
 
@@ -413,7 +411,30 @@ impl Dashboard {
         Ok(Some(std::ffi::OsString::from_wide(&file[..len]).into()))
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+        use objc2_foundation::{NSArray, NSString};
+
+        let error = "Couldn't open the file picker.";
+        let panel = NSOpenPanel::openPanel(objc2::MainThreadMarker::new().ok_or(error)?);
+        panel.setPrompt(Some(&NSString::from_str("Transcribe")));
+        panel.setMessage(Some(&NSString::from_str("Choose a WAV recording")));
+        #[allow(deprecated)] // The replacement needs another framework for the same filter.
+        panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[NSString::from_str(
+            "wav",
+        )])));
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        panel
+            .URL()
+            .and_then(|url| url.path())
+            .map(|path| Some(path.to_string().into()))
+            .ok_or("Choose a local WAV file.")
+    }
+
+    #[cfg(target_os = "linux")]
     pub fn pick_wav(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
         use gtk::prelude::{FileChooserExt, NativeDialogExt};
         use tao::platform::unix::WindowExtUnix;
@@ -454,7 +475,12 @@ impl Dashboard {
         unsafe { GetForegroundWindow() == self.hwnd() }
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    pub fn is_active(&self) -> bool {
+        self.window.is_focused()
+    }
+
+    #[cfg(target_os = "linux")]
     pub fn is_active(&self) -> bool {
         use gtk::prelude::GtkWindowExt;
         use tao::platform::unix::WindowExtUnix;
@@ -495,7 +521,34 @@ pub(crate) fn build_view(builder: WebViewBuilder<'_>, window: &Window) -> wry::R
     )
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub(crate) fn build_view(builder: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
+    builder.build(window)
+}
+
+#[cfg(target_os = "macos")]
+fn open_url(url: &str) -> Result<(), ()> {
+    open_path(Path::new(url))
+}
+
+#[cfg(target_os = "macos")]
+fn open_path(path: &Path) -> Result<(), ()> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg(path)
+        .status();
+    status
+        .is_ok_and(|status| status.success())
+        .then_some(())
+        .ok_or(())
+}
+
+#[cfg(target_os = "linux")]
+fn open_path(path: &Path) -> Result<(), ()> {
+    use gtk::gio::prelude::FileExt;
+    open_url(gtk::gio::File::for_path(path).uri().as_str())
+}
+
+#[cfg(target_os = "linux")]
 fn open_url(url: &str) -> Result<(), ()> {
     gtk::gio::AppInfo::launch_default_for_uri(url, None::<&gtk::gio::AppLaunchContext>)
         .map_err(|_| ())

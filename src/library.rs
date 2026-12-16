@@ -231,7 +231,14 @@ pub fn data_dir() -> Result<PathBuf, &'static str> {
         .ok_or("Hanasu could not find your Windows local app data folder.")
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn data_dir() -> Result<PathBuf, &'static str> {
+    dirs::data_local_dir()
+        .map(|path| path.join("Hanasu"))
+        .ok_or("Hanasu could not find your Application Support folder.")
+}
+
+#[cfg(target_os = "linux")]
 pub fn data_dir() -> Result<PathBuf, &'static str> {
     dirs::data_local_dir()
         .map(|path| path.join("Flow"))

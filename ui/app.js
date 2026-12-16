@@ -97,9 +97,11 @@ function changed(name, ...data) {
 }
 
 // Settings store the Win key as "Super", its name on Linux.
-const superName = navigator.userAgent.includes("Windows") ? "Win" : "Super";
-const shownShortcut = (text) => text.replace(/\bSuper\b/, superName);
-const savedShortcut = (id) => $(id).value.replace(/\bWin\b/, "Super");
+const isMac = navigator.userAgent.includes("Macintosh");
+const superName = navigator.userAgent.includes("Windows") ? "Win" : isMac ? "Cmd" : "Super";
+const altName = isMac ? "Option" : "Alt";
+const shownShortcut = (text) => text.replace(/\bSuper\b/, superName).replace(/\bAlt\b/, altName);
+const savedShortcut = (id) => $(id).value.replace(/\b(Win|Cmd)\b/, "Super").replace(/\bOption\b/, "Alt");
 
 function send(type, attributes = {}) {
   window.ipc?.postMessage(JSON.stringify({ type, ...attributes }));
@@ -1122,7 +1124,7 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
   });
   field.addEventListener("keydown", (event) => {
     const { code, key, ctrlKey, altKey, shiftKey, metaKey } = event;
-    const modifiers = [ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", metaKey && superName].filter(Boolean);
+    const modifiers = [ctrlKey && "Ctrl", altKey && altName, shiftKey && "Shift", metaKey && superName].filter(Boolean);
     if (key === "Tab" && !ctrlKey && !altKey && !metaKey) return;
     event.preventDefault();
     if (event.repeat || event.isComposing) return;
@@ -1137,7 +1139,7 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
       return;
     }
     if (capturedKey) {
-      showToast("A shortcut can use Ctrl, Alt, Shift, and Win with only one other key.", true);
+      showToast(`A shortcut can use Ctrl, ${altName}, Shift, and ${superName} with only one other key.`, true);
       return;
     }
     if (!modifiers.length && (key === "Delete" || key === "Backspace") && kind) {
@@ -1386,6 +1388,13 @@ if (navigator.userAgent.includes("Windows")) {
     const action = event.target.id === "titlebar-resize" ? "resize_top" : event.detail === 2 ? "toggle_maximize" : "drag";
     send("window", { action });
   });
+}
+
+if (isMac) {
+  const [paste, plain, insert] = $("paste-shortcut").options;
+  paste.textContent = "Cmd+V";
+  plain.textContent = "Cmd+Shift+V";
+  insert.hidden = true;
 }
 
 updateRecordButton();

@@ -80,6 +80,44 @@ impl Drop for OutputMute {
     }
 }
 
+/// Mutes the Mac's sound output, and turns it back on when dropped if it was on.
+#[cfg(target_os = "macos")]
+pub struct OutputMute(bool);
+
+#[cfg(target_os = "macos")]
+impl OutputMute {
+    pub fn begin() -> Result<Self, &'static str> {
+        let error = "Couldn't mute the sound on this Mac.";
+        let muted = osascript("output muted of (get volume settings)").ok_or(error)?;
+        if muted.trim() == "true" {
+            return Ok(Self(false));
+        }
+        osascript("set volume output muted true").ok_or(error)?;
+        Ok(Self(true))
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for OutputMute {
+    fn drop(&mut self) {
+        if self.0 {
+            let _ = osascript("set volume output muted false");
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn osascript(script: &str) -> Option<String> {
+    let output = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", script])
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 #[cfg(target_os = "linux")]
 pub struct OutputMute(Option<String>);
 

@@ -27,6 +27,13 @@ pub enum Package {
 }
 
 impl Package {
+    #[cfg(target_os = "macos")]
+    pub fn current() -> Option<Self> {
+        // Mac builds are still replaced by hand.
+        None
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn current() -> Option<Self> {
         let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
         #[cfg(windows)]

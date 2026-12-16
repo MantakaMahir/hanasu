@@ -1,6 +1,7 @@
 use crate::dashboard::build_view;
 use tao::dpi::LogicalSize;
 use tao::event_loop::EventLoopWindowTarget;
+#[cfg(target_os = "linux")]
 use tao::platform::unix::{WindowBuilderExtUnix, WindowExtUnix};
 use tao::window::{Window, WindowBuilder};
 use wry::{WebView, WebViewBuilder};
@@ -59,7 +60,8 @@ impl StatusWindow {
                 "idle"
             };
             // Only the recording buttons take clicks; everything else lets them through.
-            let controls = recording && controls;
+            // A click would also switch to Hanasu on a Mac, away from the app you dictate into.
+            let controls = recording && controls && cfg!(target_os = "linux");
             pill.set_clickable(controls);
             let text = serde_json::Value::from(text);
             let _ = pill.view.evaluate_script(&format!(
@@ -104,8 +106,9 @@ impl Pill {
             .with_decorations(false)
             .with_resizable(false)
             .with_always_on_top(true)
-            .with_transparent(true)
-            .with_skip_taskbar(true);
+            .with_transparent(true);
+        #[cfg(target_os = "linux")]
+        let builder = builder.with_skip_taskbar(true);
         let window = builder.build(target).ok()?;
         configure(&window);
         let view = build_view(
@@ -129,6 +132,12 @@ impl Pill {
         })
     }
 
+    #[cfg(target_os = "macos")]
+    fn set_clickable(&self, clickable: bool) {
+        let _ = self.window.set_ignore_cursor_events(!clickable);
+    }
+
+    #[cfg(target_os = "linux")]
     fn set_clickable(&self, clickable: bool) {
         use gtk::prelude::WidgetExt;
         if let Some(window) = self.window.gtk_window().window() {
@@ -136,6 +145,32 @@ impl Pill {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn show(&self, at_top: bool) {
+        use objc2_app_kit::NSScreen;
+        use objc2_foundation::NSPoint;
+        let (Some(window), Some(main)) = (ns_window(&self.window), objc2::MainThreadMarker::new())
+        else {
+            return;
+        };
+        // The main screen is the one with the focused window. Its origin is bottom left.
+        if let Some(screen) = NSScreen::mainScreen(main) {
+            let area = screen.visibleFrame();
+            let y = if at_top {
+                area.size.height - f64::from(HEIGHT) - 20.0
+            } else {
+                20.0
+            };
+            window.setFrameOrigin(NSPoint::new(
+                area.origin.x + (area.size.width - f64::from(WIDTH)) / 2.0,
+                area.origin.y + y,
+            ));
+        }
+        // Showing it any other way would take focus from the app you dictate into.
+        window.orderFrontRegardless();
+    }
+
+    #[cfg(target_os = "linux")]
     fn show(&self, at_top: bool) {
         use gtk::prelude::{DeviceExt, GtkWindowExt, MonitorExt, SeatExt, WidgetExt};
         let window = self.window.gtk_window();
@@ -163,6 +198,33 @@ impl Pill {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn ns_window(window: &Window) -> Option<&objc2_app_kit::NSWindow> {
+    use tao::platform::macos::WindowExtMacOS;
+    // tao owns the NSWindow for as long as `window` lives.
+    unsafe {
+        window
+            .ns_window()
+            .cast::<objc2_app_kit::NSWindow>()
+            .as_ref()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn configure(window: &Window) {
+    use objc2_app_kit::{NSStatusWindowLevel, NSWindowCollectionBehavior};
+    if let Some(window) = ns_window(window) {
+        window.setLevel(NSStatusWindowLevel);
+        window.setHasShadow(false);
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Stationary,
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn configure(window: &Window) {
     use gtk::prelude::{GtkWindowExt, WidgetExt};
     let gtk = window.gtk_window();

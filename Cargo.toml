@@ -2,11 +2,11 @@
 name = "hanasu-dictation"
 version = "0.5.0"
 edition = "2024"
-description = "Push-to-talk voice dictation for Windows and Linux"
+description = "Push-to-talk voice dictation for Windows, macOS, and Linux"
 repository = "https://github.com/MantakaMahir/hanasu"
 license = "MIT"
 
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 base64 = "0.22"
 cpal = "0.18.2"
 ed25519-compact = { version = "2", default-features = false, features = ["std"] }
@@ -61,6 +61,27 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"]
 tray-icon = { version = "0.27", default-features = false, features = ["libappindicator"] }
 wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 x11rb = { version = "0.13", features = ["xkb", "xtest"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dirs = "7"
+keyring = { version = "3.6.3", features = ["apple-native"] }
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "libc", "objc2-core-foundation",
+    "NSAlert", "NSApplication", "NSCell", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSResponder",
+    "NSRunningApplication", "NSSavePanel", "NSScreen", "NSView", "NSWindow", "NSWorkspace",
+] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "std", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "objc2-core-foundation",
+    "NSArray", "NSDictionary", "NSGeometry", "NSString", "NSURL", "NSValue",
+] }
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+# Runs on-device models on the Mac's GPU.
+transcribe-cpp = { version = "0.6.0", default-features = false, features = ["metal"] }
 
 [build-dependencies]
 embed-resource = "3"

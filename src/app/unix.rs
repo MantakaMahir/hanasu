@@ -12,52 +12,15 @@ use std::time::{Duration, Instant};
 use tao::event::{Event as NativeEvent, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::run_return::EventLoopExtRunReturn;
-use tao::platform::unix::EventLoopBuilderExtUnix;
+
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+mod os;
+
+pub use os::message_box;
+pub(super) use os::set_autostart;
 
 const APP_ID: &str = "com.mantakamahir.hanasu";
-
-pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
-    use std::io::Write;
-
-    let error = "Couldn't change the desktop startup setting.";
-    let directory = dirs::config_dir().ok_or(error)?.join("autostart");
-    let path = directory.join(format!("{APP_ID}.desktop"));
-    if !enabled {
-        return match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(failure) if failure.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(_) => Err(error),
-        };
-    }
-    let exe = std::env::current_exe().map_err(|_| error)?;
-    let exe = exe
-        .to_str()
-        .filter(|path| !path.chars().any(char::is_control))
-        .ok_or(error)?;
-    let mut exec = String::from("\"");
-    // The desktop entry layer unescapes backslashes before parsing the Exec field.
-    for character in exe.chars() {
-        match character {
-            '\\' => exec.push_str("\\\\\\\\"),
-            '"' | '$' | '`' => {
-                exec.push_str("\\\\");
-                exec.push(character);
-            }
-            '%' => exec.push_str("%%"),
-            _ => exec.push(character),
-        }
-    }
-    exec.push('"');
-    std::fs::create_dir_all(&directory).map_err(|_| error)?;
-    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|_| error)?;
-    writeln!(
-        file,
-        "[Desktop Entry]\nType=Application\nName=Hanasu\nExec={exec}\nTerminal=false"
-    )
-    .map_err(|_| error)?;
-    file.persist(path).map_err(|_| error)?;
-    Ok(())
-}
 
 #[derive(Clone)]
 pub(super) struct Waker(EventLoopProxy<Event>);
@@ -75,20 +38,10 @@ pub(super) struct Desktop {
 
 impl Desktop {
     fn new() -> Self {
-        if !is_x11() {
+        if let Some(limit) = os::shortcut_limit() {
             return Self {
                 hotkeys: None,
-                shortcut_limit: Some(
-                    "On Wayland, use Try dictation on Home and paste the result yourself. Use an X11 session for hold-to-talk and auto-paste.",
-                ),
-            };
-        }
-        if !crate::delivery::x11_available() {
-            return Self {
-                hotkeys: None,
-                shortcut_limit: Some(
-                    "Hanasu couldn't connect to X11 for the global shortcut. You can still record from Home.",
-                ),
+                shortcut_limit: Some(limit),
             };
         }
         let hotkeys = GlobalHotKeyManager::new().ok();
@@ -130,29 +83,22 @@ impl Desktop {
     }
 }
 
-pub(super) fn is_x11() -> bool {
-    use gtk::prelude::ObjectExt;
-    let display = gtk::gdk::Display::default();
-    display.is_some_and(|display| display.type_().name() == "GdkX11Display")
-        && !std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind.eq_ignore_ascii_case("wayland"))
-        && std::env::var_os("WAYLAND_DISPLAY").is_none_or(|value| value.is_empty())
-}
-
 pub fn run() -> Result<(), &'static str> {
-    gtk::init().map_err(|_| "Hanasu needs an X11 or Wayland desktop session.")?;
+    os::prepare()?;
 
     let data_dir = prepare_data_dir()?;
     let Some(_instance) = single_instance(&data_dir)? else {
-        reopen_existing()?;
+        os::reopen_existing()?;
         return Ok(());
     };
 
-    let mut event_loop = EventLoopBuilder::<Event>::with_user_event()
-        .with_app_id(APP_ID)
-        .build();
+    let mut builder = EventLoopBuilder::<Event>::with_user_event();
+    os::configure(&mut builder);
+    let mut event_loop = builder.build();
     let waker = Waker(event_loop.create_proxy());
     bind_events(&waker);
     let mut app = None;
+    let mut session = None;
     let mut error = None;
     let mut next_tick = Instant::now();
     let code = event_loop.run_return(|event, target, control| {
@@ -161,6 +107,7 @@ pub fn run() -> Result<(), &'static str> {
         }
         match (event, app.as_mut()) {
             (NativeEvent::NewEvents(StartCause::Init), None) => {
+                session = Some(os::started());
                 match start(target, waker.clone(), data_dir.clone()) {
                     Ok(started) => app = Some(started),
                     Err(message) => {
@@ -171,6 +118,8 @@ pub fn run() -> Result<(), &'static str> {
                 }
             }
             (NativeEvent::NewEvents(StartCause::Init), Some(app)) => app.dashboard.show(),
+            // Clicking the Dock icon on a Mac.
+            (NativeEvent::Reopen { .. }, Some(app)) => app.dashboard.show(),
             (NativeEvent::UserEvent(event), Some(app)) => {
                 if !app.handle(event) {
                     *control = ControlFlow::Exit;
@@ -209,9 +158,12 @@ pub fn run() -> Result<(), &'static str> {
             ControlFlow::Wait
         };
     });
+    #[cfg(target_os = "linux")]
     let restart = app.as_ref().is_some_and(|app| app.restart_after_update);
     drop(app);
+    drop(session);
     drop(_instance);
+    #[cfg(target_os = "linux")]
     if restart {
         std::process::Command::new("/usr/bin/hanasu-dictation")
             .spawn()
@@ -234,7 +186,7 @@ fn start(
         notify.post(Event::Dashboard(command));
     })?;
     let notify = waker.clone();
-    let status = StatusWindow::new(target, is_x11(), move |finish| {
+    let status = StatusWindow::new(target, os::can_float(), move |finish| {
         notify.post(Event::Dashboard(if finish {
             Command::ToggleRecording
         } else {
@@ -266,30 +218,5 @@ fn single_instance(data_dir: &Path) -> Result<Option<File>, &'static str> {
         Ok(None)
     } else {
         Err(error)
-    }
-}
-
-fn reopen_existing() -> Result<(), &'static str> {
-    use gtk::{gio, prelude::ApplicationExt};
-    let app = gio::Application::new(Some(APP_ID), gio::ApplicationFlags::empty());
-    if app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
-        app.activate();
-        return Ok(());
-    }
-    Err("Dictation is already running. Reopen it from the system tray.")
-}
-
-pub fn message_box(text: &str) {
-    use gtk::prelude::{DialogExt, GtkWindowExt};
-    if gtk::is_initialized_main_thread() {
-        let dialog = gtk::MessageDialog::new(
-            None::<&gtk::Window>,
-            gtk::DialogFlags::MODAL,
-            gtk::MessageType::Warning,
-            gtk::ButtonsType::Close,
-            text,
-        );
-        dialog.set_title(APP_NAME);
-        dialog.run();
     }
 }

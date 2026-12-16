@@ -627,7 +627,7 @@ impl App {
                     })).collect::<Vec<_>>(),
                     "model_download": self.model_download.as_ref().map(|(id, received, _)| serde_json::json!({"id": id, "received": received})),
                     "key_store": settings::KEY_STORE,
-                    "platform": if cfg!(windows) { "Windows" } else { "Linux" },
+                    "platform": if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "Mac" } else { "Linux" },
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
@@ -1905,6 +1905,9 @@ impl App {
             }
             Event::UpdateDownloaded(result) => match result {
                 Err(error) => self.update_failed(error),
+                #[cfg(target_os = "macos")]
+                Ok(_) => {}
+                #[cfg(not(target_os = "macos"))]
                 Ok(download) => {
                     #[cfg(windows)]
                     match download.launch() {

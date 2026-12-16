@@ -33,11 +33,17 @@ const LEGACY_CREDENTIAL: &str = "DesktopDictation/codex.gotiq.co";
 #[cfg(any(windows, test))]
 pub const DEFAULT_MODEL: &str = "gpt-4o-transcribe";
 pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Setup to start dictating.";
+// The F keys on a Mac control brightness and sound by default.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+Space";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F9";
 #[cfg(windows)]
 pub const KEY_STORE: &str = "Windows Credential Manager";
 #[cfg(target_os = "linux")]
 pub const KEY_STORE: &str = "the desktop keyring";
+#[cfg(target_os = "macos")]
+pub const KEY_STORE: &str = "your Mac’s Keychain";
 const MAX_KEY: usize = 512;
 const MAX_HOTKEY: usize = 64;
 #[cfg(windows)]
@@ -730,14 +736,22 @@ fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static
     }
     let paste = (hotkey.key == Code::KeyV
         && [Modifiers::CONTROL, Modifiers::CONTROL | Modifiers::SHIFT].contains(&hotkey.mods))
-        || (hotkey.key == Code::Insert && hotkey.mods == Modifiers::SHIFT);
+        || (hotkey.key == Code::Insert && hotkey.mods == Modifiers::SHIFT)
+        || (cfg!(target_os = "macos")
+            && hotkey.key == Code::KeyV
+            && hotkey.mods.contains(Modifiers::SUPER));
     if paste {
         return Err("That shortcut is used to paste. Choose another shortcut.");
     }
     Ok(hotkey)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn settings_file() -> Result<std::path::PathBuf, &'static str> {
+    Ok(crate::library::data_dir()?.join("settings.json"))
+}
+
+#[cfg(target_os = "linux")]
 fn settings_file() -> Result<std::path::PathBuf, &'static str> {
     // Keep the configuration path used by the Flow preview.
     dirs::config_dir()
