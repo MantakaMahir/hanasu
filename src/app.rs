@@ -93,6 +93,13 @@ fn release_notes() -> &'static [&'static str] {
             "A new dark look with a lavender-blue accent and the Inter typeface. Switch to Light in About.",
             "The floating indicator, tray icon, and app icon use the new colors.",
         ],
+        "0.5.0" => &[
+            "Transcribe on your own computer with 78 open-source speech models. Download one in Setup.",
+            "A new dictation pill shows your voice live, with cancel and finish buttons.",
+            "Every change saves automatically, and the window has a cleaner title bar.",
+            "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
+            "ChatGPT sign-in works with a code when another app is using its ports.",
+        ],
         _ => &[],
     }
 }
