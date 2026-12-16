@@ -119,8 +119,12 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 ![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
 - **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
-- **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
-- **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
+- **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests. Star the words that matter most and sort by how often you use them.
+- **Learns from your corrections:** Edit a transcript in History and Hanasu suggests the words you changed. Add one to your dictionary or always fix it with a replacement rule, such as “hana sue” to “Hanasu.” Nothing is added until you choose it, and rules run on your device.
+- **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link, or let it expand inside a sentence. Write snippets in Markdown to paste bold, italic, links, and lists into apps that accept formatting, with plain text everywhere else. Expansion happens on your device.
+- **Stats:** See your day streak, words dictated, words per minute, estimated time saved, and which apps you dictate into. Stats stay on your device, app names are kept only while history is on, and you can clear them at any time.
+- **Quick language switch:** With more than one preferred language, pick the one you are about to speak from Home or the tray menu.
+- **Import and export:** Back up your dictionary, replacements, and snippets as a JSON file, or import JSON, CSV, or plain-text word lists from another app.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
 
 ## Hanasu vs. Wispr Flow
@@ -137,7 +141,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
 | **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
-| **Dictionary and snippets** | Custom dictionary hints and snippets that expand locally. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
+| **Dictionary and snippets** | Dictionary hints, replacement rules learned from your corrections, and snippets that expand locally, inside sentences, or with formatting. Import and export as JSON or CSV. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
 | **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
 | **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |

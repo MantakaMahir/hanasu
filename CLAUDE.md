@@ -62,7 +62,7 @@ On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Way
 - JS → Rust: `send(type, attrs)` in `ui/app.js` posts JSON that deserializes into the `Command` enum (`serde` tag `type`, snake_case). `App::dashboard_command` handles it. Messages over 16 KB are dropped.
 - Rust → JS: `Dashboard::event(kind, data)` calls `window.hanasuReceive({type, data})`.
 
-Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`.
+Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. `ui/words.js` loads after `app.js`, reuses its helpers, and wraps `hanasuReceive` for the Stats view, replacements, transcript corrections, and the language switch.
 
 ### Transcription providers
 
@@ -83,7 +83,10 @@ Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the 
 ### Storage
 
 - `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring. The ChatGPT sign-in uses the same store through `read_secret`/`save_secret`.
-- `library.rs`: history, dictionary, snippets, and optional saved recordings under the data directory.
+- `library.rs`: history, dictionary (with stars and use counts), replacement rules, snippets, stats, and optional saved recordings under the data directory.
+- `words.rs`: text rules run in `worker()` after transcription and cleanup: replacement rules and inline snippets matched as whole phrases, Markdown snippets rendered to HTML (pasted next to plain text by each `delivery` module), and suggestions from a corrected transcript.
+- `stats.rs`: per-day totals and words per app. Days follow the time zone the dashboard reports. App names are recorded only while history is on.
+- `transfer.rs`: export of the dictionary, rules, and snippets as JSON, and import of JSON, CSV, or text word lists.
 
 ### Updater
 
