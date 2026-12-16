@@ -31,6 +31,6 @@ Home leads with the dictation panel: the shortcut as keycaps, the ChatGPT status
 
 ## Outside the dashboard
 
-The floating indicator is a near-black pill with a hairline border. While recording it shows cancel, 18 light bars that move with the voice, a clock, and a light finish button; a held shortcut hides both buttons. Transcribing shows ten glowing bars, and success shows a green check. The pill eases between widths and respects reduced motion. The Windows version is drawn in `src/status.rs`; Linux uses `ui/pill.html`. The tray icon is the waveform on a lavender-blue disc, red while recording.
+The floating indicator is a near-black pill with a hairline border. While recording it shows cancel, 18 light bars that trace the last second of microphone level from right to left (dots in silence), a clock, and a light finish button; a held shortcut hides both buttons. Transcribing shows ten glowing bars, and success shows a green check. The pill eases between widths and respects reduced motion. The Windows version is drawn in `src/status.rs`; Linux uses `ui/pill.html`. The tray icon is the waveform on a lavender-blue disc, red while recording.
 
 The Hanasu waveform mark is drawn in SVG in the interface and in Rust in the tray. `assets/hanasu.svg`, `assets/hanasu.png`, and `assets/hanasu.ico` (16 to 256 pixels) are rasterizations of the same five-bar mark in white on `#5E6AD2`.
