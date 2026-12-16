@@ -222,6 +222,7 @@
             <h2 class="group-heading" id="dictation-settings-title">Dictation controls</h2>
             <div class="panel settings-group" aria-labelledby="dictation-settings-title">
               <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
+              <div class="setting-row" id="system-shortcut-row" hidden><div><label for="system-shortcut">Start and stop shortcut</label><p class="helper" id="system-shortcut-help"></p></div><input id="system-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="system-shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
               <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Active only while recording.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>
             </div>

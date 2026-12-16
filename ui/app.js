@@ -487,6 +487,13 @@ function renderSettings() {
   $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Press a key combination or Escape. Press Delete to clear.";
+  // GNOME on Wayland holds this shortcut for Hanasu; null means the system can't.
+  const system = state.system_shortcut;
+  $("system-shortcut-row").hidden = system == null;
+  $("system-shortcut-help").textContent = system
+    ? "Press it in any app to start recording and again to stop, then paste. Press Delete here to remove it."
+    : "Choose keys such as Ctrl + Alt + D to start and stop dictation from any app. Hanasu adds them to your system’s keyboard shortcuts.";
+  if (document.activeElement !== $("system-shortcut")) $("system-shortcut").value = shownShortcut(system || "");
   $("shortcut-help").textContent = state.shortcut_limit || "Hold Ctrl, Alt, Shift, or Win (one or more) and press one other key, such as Ctrl + Shift + Space.";
   $("auto-paste").disabled = Boolean(state.shortcut_limit);
   $("show-tray").disabled = !state.can_show_tray;
@@ -1209,6 +1216,11 @@ $("settings-form").addEventListener("input", (event) => {
   syncSettingsControls();
 });
 $("settings-form").addEventListener("submit", (event) => event.preventDefault());
+// The system stores this shortcut, so it is not part of the saved settings.
+$("system-shortcut").addEventListener("change", (event) => {
+  event.stopPropagation();
+  send("set_system_shortcut", { shortcut: savedShortcut("system-shortcut") });
+});
 $("settings-form").addEventListener("change", () => {
   settingsDirty = true;
   saveSettings();
