@@ -1,6 +1,6 @@
 use super::{APP_NAME, App, Event, TICK_MS, Tray, bind_events, prepare_data_dir};
 use crate::dashboard::{Command, Dashboard};
-use crate::delivery::{Delivery, PendingDelivery, Target};
+use crate::delivery::{Delivery, Grab, PendingDelivery, Target};
 use crate::status::StatusWindow;
 use global_hotkey::{GlobalHotKeyManager, hotkey::HotKey};
 use std::fs::{File, OpenOptions};
@@ -80,6 +80,11 @@ impl Desktop {
 
     pub(super) fn deliver(&self, pending: &mut PendingDelivery) -> Option<Delivery> {
         pending.advance()
+    }
+
+    /// Advances reading the selection. Returns the text once it is known.
+    pub(super) fn grab(&self, grab: &mut Grab) -> Option<Option<String>> {
+        grab.advance()
     }
 }
 
