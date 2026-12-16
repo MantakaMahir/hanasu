@@ -130,11 +130,17 @@ impl App {
             // Context and code rules only refine a cleanup that runs anyway.
             None => return Ok(job),
         };
-        let selection = extras.context.as_ref().map(|_| {
-            let (sender, receiver) = mpsc::channel();
-            self.flow.context_sender = Some(sender);
-            receiver
-        });
+        // In editors and terminals, Ctrl+C with nothing selected copies a line or stops a
+        // command, so dictation context there leaves the selection out.
+        let selection = extras
+            .context
+            .as_ref()
+            .filter(|_| !app.is_some_and(assist::is_code_app))
+            .map(|_| {
+                let (sender, receiver) = mpsc::channel();
+                self.flow.context_sender = Some(sender);
+                receiver
+            });
         job.assist = Some(JobAssist {
             backend,
             style: job

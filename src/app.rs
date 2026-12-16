@@ -2436,7 +2436,9 @@ impl App {
         self.advance_playback(now);
         let level = self.loudness.next(self.level.load(Ordering::Relaxed));
         self.status.meter(level);
+        // Pasting waits until reading the selection has put the clipboard back.
         if let Phase::Delivering(pending) = &mut self.phase
+            && !self.flow.reading()
             && let Some(delivery) = self.desktop.deliver(pending)
         {
             match delivery {
