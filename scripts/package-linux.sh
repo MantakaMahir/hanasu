@@ -41,7 +41,7 @@ Section: utils
 Priority: optional
 Architecture: $arch
 Maintainer: MantakaMahir <MantakaMahir@users.noreply.github.com>
-Homepage: https://mantakamahir.github.io/hanasu/
+Homepage: https://hanasu.gotiq.co/
 Conflicts: flow-dictation
 Replaces: flow-dictation
 Depends: $deps, libayatana-appindicator3-1, ca-certificates, curl, xdg-utils, pulseaudio-utils
