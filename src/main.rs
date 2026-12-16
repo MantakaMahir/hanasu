@@ -31,6 +31,8 @@ mod settings;
 #[cfg_attr(not(windows), path = "unix/status.rs")]
 mod status;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod sync;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transcription;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod updater;

@@ -130,6 +130,28 @@ impl Library {
         self.next_id
     }
 
+    /// Adds a dictation that came from another computer, keeping its time.
+    pub fn add_synced(
+        &mut self,
+        text: String,
+        created_at: String,
+        audio_ms: u64,
+        style: Style,
+        favorite: bool,
+    ) {
+        self.next_id += 1;
+        self.history.push(Entry {
+            id: self.next_id,
+            words: text.split_whitespace().count(),
+            text,
+            created_at,
+            audio_ms,
+            style,
+            favorite,
+            has_recording: false,
+        });
+    }
+
     pub fn apply_retention(&mut self, limit: usize, recording_days: Option<u16>) {
         let expiry = recording_days
             .map(|days| OffsetDateTime::now_utc() - time::Duration::days(i64::from(days)));
