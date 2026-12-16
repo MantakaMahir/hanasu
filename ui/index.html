@@ -164,7 +164,8 @@
             <h2 id="prompt-title">Prompt</h2>
             <p>Add <code>${output}</code> where the transcript goes. Choose Verbatim to skip cleanup.</p>
             <label class="field-label" for="selected-prompt">Selected prompt</label>
-            <div class="field-row"><select id="selected-prompt"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <div class="field-row"><select id="selected-prompt" aria-describedby="polish-hint"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <p class="helper" id="polish-hint" hidden></p>
             <div class="form-actions" id="copy-prompt-row" hidden><button type="button" class="button outline" data-action="duplicate_prompt">Customize a copy</button></div>
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
