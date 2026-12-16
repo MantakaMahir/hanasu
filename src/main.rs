@@ -18,6 +18,8 @@ mod license;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod local;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod media;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(not(windows), path = "unix/status.rs")]
