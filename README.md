@@ -124,6 +124,9 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 - **Notes:** Write and dictate notes that stay on your computer. Use the microphone button, or your dictation shortcut while a note is open. Markdown shortcuts (Ctrl+B, Ctrl+I, lists, checklists), search, pinning, and export. Notes save as you type. You can set a shortcut in Settings to open Notes from any app; it's off by default.
 - **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
+- **Sync between your computers:** In Settings → Sync, choose a folder you already sync (Dropbox, OneDrive, iCloud Drive, Syncthing, or a network share). Hanasu keeps your dictionary, snippets, prompts, and app styles the same on every computer that uses the folder, and optionally your preferences and history. Each computer writes its own file, changes are merged item by item, and a passphrase can encrypt everything Hanasu writes there (XChaCha20-Poly1305 with an Argon2id key). API keys, sign-ins, and license keys are never synced. No account or server is involved.
+- **Team dictionary:** In Settings → Team dictionary, choose a folder your team shares. Its words and snippets appear read-only in Dictionary and Snippets, labelled Team, and anyone who can add files to the folder can publish their own entries to it.
+- **Words while you speak:** With an on-device model, turn on Settings → Show words while you speak to see a rough transcript in the floating indicator and on Home as you talk. The final transcript still replaces it and is the only text pasted. Models that can't stop a preview early don't show one, so the final transcript is never delayed.
 
 ## Hanasu vs. Wispr Flow
 

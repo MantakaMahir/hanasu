@@ -87,6 +87,15 @@ Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the 
 - `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring. The ChatGPT sign-in uses the same store through `read_secret`/`save_secret`.
 - `library.rs`: history, dictionary, snippets, and optional saved recordings under the data directory.
 - `notes.rs`: notes in `notes.json` under the data directory. The dashboard sends note text in parts (`notes::Draft`) to stay under the 16 KB message limit.
+- `sync.json`: what this computer knows about synced and team items (see below).
+
+### Sync and the team folder
+
+`sync.rs` holds the file format and merge logic; `src/app/syncing.rs` connects it to `App`. Each computer writes `<device>.hanasu-sync` (team folders: `.hanasu-team`) into the chosen folder and reads every other file there. A file is a map of per-item records (`word:…`, `snippet:…`, `prompt:…`, `app_style:…`, `pref:…`, `history:…`) with a millisecond timestamp, the writing device, and an optional value; a missing value is a deletion. Merging keeps the newer record per item, so it's safe to repeat and to read damaged or conflicted copies. The local view lives in `sync.json` in the data directory. A `sync` thread runs each round and asks for one every 30 seconds; `App` diffs a snapshot of the library and settings against the ledger, and only applies a merge if nothing changed locally meanwhile. Optional encryption uses Argon2id and XChaCha20-Poly1305; the passphrase is in the credential store (`hanasu-sync-passphrase`). API keys, sign-ins, and the license are never in a snapshot.
+
+### Live preview
+
+With `DictationOptions::live_preview` and an on-device model, `live.rs` transcribes `Recording::snapshot()` on a background thread while recording, one run at a time with a pause between runs, and posts `Event::LiveText`. Previews use a `CancelToken`, which is cancelled before the final transcript, and are skipped for models without `Feature::Cancellation`. The Windows pill widens to show the text; the Linux and Mac pill (`ui/pill.html`) shows it in place of the level bars.
 
 ### Updater
 
