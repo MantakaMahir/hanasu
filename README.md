@@ -70,9 +70,9 @@ Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About →
 | Desktop session | How to dictate | Where the text goes |
 | --- | --- | --- |
 | Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the app in focus when the transcript is ready. If paste is unavailable, the transcript goes to the clipboard. |
-| Linux Wayland | On **Home**, select **Try dictation** and then **Stop recording**. | Hanasu copies the transcript. Paste it wherever you want. Global hold-to-talk, auto-paste, and the floating pill require X11 on Linux. |
+| Linux Wayland | On GNOME, choose a shortcut in **Settings**. Press it once to start and again to stop, in any app. Hanasu adds it to your system’s keyboard shortcuts. On other desktops, select **Try dictation** on **Home**. | Hanasu copies the transcript. Paste it wherever you want. Hold-to-talk and auto-paste require X11 on Linux. |
 
-From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 60 seconds. Linux tray controls require desktop support for app indicators.
+From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 5 minutes. Linux tray controls require desktop support for app indicators.
 
 Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Recognized standalone terminals use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
@@ -113,8 +113,8 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 ## Styles, history, and updates
 
 - **Styles:** With ChatGPT, **Polish** is on by default. It removes filler words, formats lists, and follows spoken edits such as “no wait, 6” or “remove the previous thing”, using your ChatGPT account. Choose **Verbatim** to keep every word. With other providers, connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. You can also write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
-- **History:** Search, copy, and star transcripts. Transcribe a local WAV file. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
-- **About:** See the installed version, change the theme, and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
+- **History:** Search, edit, copy, and star transcripts. Transcribe a local WAV file. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
+- **About:** See the installed version and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 
 ## Features
 
@@ -136,7 +136,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Settings, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
-| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
+| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, toggle with a GNOME shortcut or record from Home, then paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
 | **Dictionary and snippets** | Custom dictionary hints and snippets that expand locally. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
 | **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |

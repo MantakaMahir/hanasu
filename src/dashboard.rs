@@ -102,6 +102,9 @@ pub enum Command {
         use_transcription_endpoint: bool,
     },
     RemoveCleanupKey,
+    SetSystemShortcut {
+        shortcut: String,
+    },
     SaveCleanupShortcut {
         shortcut: String,
         apply_to_regular: bool,
@@ -132,6 +135,10 @@ pub enum Command {
     },
     DeleteEntry {
         id: u64,
+    },
+    EditEntry {
+        id: u64,
+        text: String,
     },
     FavoriteEntry {
         id: u64,

@@ -1407,6 +1407,7 @@ dependencies = [
  "time",
  "transcribe-cpp",
  "tray-icon",
+ "webkit2gtk",
  "windows",
  "windows-sys 0.61.2",
  "wry",

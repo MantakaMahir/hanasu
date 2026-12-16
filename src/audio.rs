@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const MAX_RECORDING: Duration = Duration::from_secs(60);
+pub const MAX_RECORDING: Duration = Duration::from_secs(5 * 60);
 const WAV_RATE: u32 = 16_000;
 const NO_INPUT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -220,12 +220,12 @@ impl Recording {
     ) -> Result<Self, &'static str> {
         let device = if let Some(id) = microphone {
             find_device(id).ok_or(
-                "The selected microphone is unavailable. Choose another in Settings → Sound.",
+                "The selected microphone is unavailable. Choose another in Settings → Recording.",
             )?
         } else {
             audio_host()
                 .default_input_device()
-                .ok_or("No default microphone is available. Choose an input in Settings → Sound.")?
+                .ok_or("No default microphone is available. Choose an input in Settings → Recording.")?
         };
         let native = device
             .default_input_config()
@@ -311,7 +311,7 @@ impl Recording {
             && self.samples.lock().is_ok_and(|samples| samples.is_empty())
         {
             return Some(
-                "The microphone sent no audio. Check the input level and selected microphone in Settings → Sound.",
+                "The microphone sent no audio. Check the input level and selected microphone in Settings → Recording.",
             );
         }
         None
@@ -416,16 +416,16 @@ fn note_capture_notification(failure: &OnceLock<ErrorKind>, kind: ErrorKind) {
 fn microphone_error(kind: ErrorKind) -> &'static str {
     match kind {
         ErrorKind::DeviceNotAvailable => {
-            "The microphone is no longer available. Reconnect it or choose another in Settings → Sound."
+            "The microphone is no longer available. Reconnect it or choose another in Settings → Recording."
         }
         ErrorKind::PermissionDenied => {
             "Microphone access is blocked. Allow desktop apps to use the microphone in your system settings."
         }
         ErrorKind::DeviceBusy => {
-            "The microphone is busy. Close the other app using it or choose another input in Settings → Sound."
+            "The microphone is busy. Close the other app using it or choose another input in Settings → Recording."
         }
         ErrorKind::StreamInvalidated => {
-            "The microphone connection changed. Try again or choose an input in Settings → Sound."
+            "The microphone connection changed. Try again or choose an input in Settings → Recording."
         }
         ErrorKind::UnsupportedConfig => {
             "This microphone's audio format isn't supported. Change its format in system sound settings or choose another input."
@@ -433,7 +433,7 @@ fn microphone_error(kind: ErrorKind) -> &'static str {
         ErrorKind::HostUnavailable => {
             "The system audio service isn't available. Check your system sound settings."
         }
-        _ => "Couldn't record from the microphone. Check your input in Settings → Sound.",
+        _ => "Couldn't record from the microphone. Check your input in Settings → Recording.",
     }
 }
 

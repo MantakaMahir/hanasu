@@ -621,10 +621,12 @@ impl App {
                     "model_download": self.model_download.as_ref().map(|(id, received, _)| serde_json::json!({"id": id, "received": received})),
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else { "Linux" },
+                    "max_recording_seconds": MAX_RECORDING.as_secs(),
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
                     "shortcut_limit": self.desktop.shortcut_limit(),
+                    "system_shortcut": platform::system_shortcut(),
                     "can_show_tray": self.tray.is_some(),
                     "can_float": self.status.available(),
                     "version": VERSION,
@@ -1238,6 +1240,20 @@ impl App {
                 self.refresh_dashboard();
                 self.notice("Cleanup API key removed.", false);
             }
+            Command::SetSystemShortcut { shortcut } => {
+                let result = platform::set_system_shortcut(shortcut.trim());
+                self.refresh_ready_status();
+                self.refresh_dashboard();
+                result?;
+                self.notice(
+                    if shortcut.trim().is_empty() {
+                        "Shortcut removed."
+                    } else {
+                        "Shortcut saved. It works in any app."
+                    },
+                    false,
+                );
+            }
             Command::SaveCleanupShortcut {
                 shortcut,
                 apply_to_regular,
@@ -1283,7 +1299,7 @@ impl App {
                     ..self.settings.clone()
                 })?;
                 self.refresh_dashboard();
-                self.notice("Post-processing prompt selected.", false);
+                self.notice("Style changed.", false);
             }
             Command::RemoveKey { endpoint } => {
                 self.ensure_key_endpoint(&endpoint)?;
@@ -1329,6 +1345,10 @@ impl App {
                     Ok(())
                 })?;
                 self.notice("Dictation deleted.", false);
+            }
+            Command::EditEntry { id, text } => {
+                self.edit_library(|library| library.edit_text(id, &text))?;
+                self.notice("Changes saved.", false);
             }
             Command::FavoriteEntry { id } => {
                 self.edit_library(|library| {
@@ -1457,6 +1477,8 @@ impl App {
                 })?;
                 self.notice("Snippet deleted.", false);
             }
+            // The system still sends its shortcut while a new one is being chosen.
+            Command::ToggleRecording if self.capturing_shortcut => (),
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
@@ -1666,6 +1688,12 @@ impl App {
 
     fn refresh_ready_status(&mut self) {
         if self.registered[0].is_none() {
+            if let Some(shortcut) = platform::system_shortcut().filter(|keys| !keys.is_empty()) {
+                let ready = format!("Ready · Press {shortcut}");
+                let status = self.provider_issue().unwrap_or(&ready);
+                self.update_tray(status, false);
+                return;
+            }
             self.update_tray(
                 self.desktop
                     .shortcut_limit()
@@ -2328,7 +2356,7 @@ impl App {
                     self.complete(status.as_deref().unwrap_or("Pasted"));
                 }
                 Delivery::Copied => {
-                    self.complete("Copied to clipboard. Paste it where you want it.")
+                    self.complete("Copied. Paste it where you want it.")
                 }
                 Delivery::Failed(error) => self.complete(error),
             }

@@ -6,6 +6,7 @@ const icons = {
   history: '<path d="M3 11a9 9 0 1 1 2.7 6.5M3 4v7h7m2-4v5l3 2"/>',
   book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1zm0 0v15M6 8h3m-3 4h3m6-4h3m-3 4h3"/>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16l5-5m3-3 5-5"/>',
+  type: '<path d="M4 7V5h16v2M12 5v14m-3 0h6"/>',
   pen: '<path d="m16 3 5 5-12 12-6 1 1-6zm-2 2 5 5M4 15l5 5"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M20 10l1-2-2-2-2 1-2-1-1-3h-4L9 6 7 7 5 6 3 8l1 2v4l-1 2 2 2 2-1 2 1 1 3h4l1-3 2-1 2 1 2-2-1-2z"/>',
   minimize: '<path d="M5 12h14"/>',
@@ -115,7 +116,9 @@ function startSignal() {
   const started = Date.now();
   const tick = () => {
     const seconds = Math.floor((Date.now() - started) / 1000);
-    $("record-clock").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const left = state.max_recording_seconds - seconds;
+    $("record-clock").textContent = left <= 10 ? `Stops in ${Math.max(0, left)} sec`
+      : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   };
   let stepped = performance.now();
   // The newest sound enters on the right and moves left, as in the pill.
@@ -419,10 +422,10 @@ function renderStyles() {
     : "Press a key combination here. Press Delete to clear the shortcut.");
   showSetting("cleanup-shortcut", !state.shortcut_limit);
   const builtIn = settings.provider === "chatgpt" && !endpoint;
+  // ChatGPT already does this, so nobody signed in needs to see model settings.
+  $("cleanup-details").hidden = builtIn;
   if (changed("cleanup-details", builtIn)) $("cleanup-details").open = !builtIn;
-  $("style-explanation").textContent = builtIn
-    ? "Styles use your ChatGPT account. Fill this in only to use a different model."
-    : state.can_clean_up
+  $("style-explanation").textContent = state.can_clean_up
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
   const options = $("style-options");
@@ -487,7 +490,14 @@ function syncSettingsControls() {
   const feedback = $("audio-feedback").checked;
   $("start-hidden").disabled = !state.can_show_tray || !$("show-tray").checked;
   $("preview-sound").disabled = phase !== "idle";
+  const system = state.system_shortcut;
   $("shortcut").hidden = !shortcuts;
+  showSetting("shortcut", system === null);
+  showSetting("system-shortcut", system !== null);
+  $("system-shortcut-help").textContent = system
+    ? "Press once to start and again to stop, in any app. Then paste. Press Delete here to remove it."
+    : "Choose keys such as Ctrl + Alt + D to dictate from any app. Hanasu adds them to your system’s shortcuts.";
+  if (document.activeElement !== $("system-shortcut")) $("system-shortcut").value = shownShortcut(system || "");
   $("languages-group").hidden = state.settings.provider === "chatgpt";
   showSetting("shortcut-behavior", shortcuts);
   showSetting("cancel-shortcut", shortcuts);
@@ -888,12 +898,15 @@ function renderState(next) {
   state = next;
   $("library-error").hidden = !state.library_error;
   $("library-error").textContent = state.library_error || "";
-  $("hero-shortcut").hidden = !state.shortcut_available;
-  $("hero-manual").hidden = state.shortcut_available;
+  const system = state.system_shortcut;
+  $("hero-shortcut").hidden = !state.shortcut_available && !system;
+  $("hero-manual").hidden = state.shortcut_available || Boolean(system);
   $("hero-manual").textContent = state.shortcut_limit ? "Record here and paste the transcript from your clipboard." : "Record here or choose an available shortcut in Settings.";
-  $("shortcut-link").hidden = Boolean(state.shortcut_limit);
-  $("hotkey-label").textContent = shownShortcut(state.settings.shortcut).replaceAll("+", " + ");
-  const [prefix, suffix] = shortcutText[state.settings.dictation.behavior];
+  $("shortcut-link").hidden = Boolean(state.shortcut_limit) && system === null;
+  $("shortcut-link").dataset.scroll = system === null ? "shortcut" : "system-shortcut";
+  $("shortcut-link").firstChild.textContent = system === "" ? "Set a shortcut " : "Change shortcut ";
+  $("hotkey-label").textContent = shownShortcut(system || state.settings.shortcut).replaceAll("+", " + ");
+  const [prefix, suffix] = system ? ["Press", " in any app. Press it again to stop, then paste."] : shortcutText[state.settings.dictation.behavior];
   $("shortcut-prefix").textContent = prefix;
   $("shortcut-suffix").textContent = suffix;
   $("words").textContent = prettyNumber.format(state.metrics.words);
@@ -983,8 +996,24 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
 function showEntry(entry) {
   currentEntry = entry;
   $("entry-meta").textContent = rowMeta(entry);
-  $("entry-text").textContent = entry.text;
+  $("entry-text").value = entry.text;
+  // The app drops messages over 16 KB, so a very long dictation stays read-only.
+  $("entry-text").readOnly = new TextEncoder().encode(JSON.stringify(entry.text)).length > 14000;
   if (!$("entry-dialog").open) $("entry-dialog").showModal();
+  fitEntryText();
+}
+
+function fitEntryText() {
+  const field = $("entry-text");
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight + 2}px`;
+}
+
+function saveEntry() {
+  const text = $("entry-text").value.trim();
+  if (!currentEntry || !text || text === currentEntry.text.trim()) return;
+  currentEntry.text = text;
+  send("edit_entry", { id: currentEntry.id, text });
 }
 
 function askConfirmation(title, description, buttonLabel, action) {
@@ -1028,6 +1057,7 @@ function handleAction(button) {
       break;
     case "close_entry": $("entry-dialog").close(); break;
     case "copy_open_entry":
+      saveEntry();
       if (currentEntry) send("copy", { id: currentEntry.id });
       // The "Copied" message shows on the page behind.
       $("entry-dialog").close();
@@ -1037,6 +1067,7 @@ function handleAction(button) {
       const entryId = currentEntry.id;
       askConfirmation("Delete this dictation?", "Its transcript and any saved recording will be removed from this device.", "Delete dictation", () => {
         send("delete_entry", { id: entryId });
+        currentEntry = null; // Closing must not save an edit to a deleted entry.
         $("entry-dialog").close();
       });
       break;
@@ -1229,11 +1260,20 @@ $("settings-form").addEventListener("input", (event) => {
   if (event.target.id === "show-tray" && !event.target.checked) $("start-hidden").checked = false;
   syncSettingsControls();
 });
-$("settings-form").addEventListener("submit", (event) => event.preventDefault());
-$("settings-form").addEventListener("change", () => {
-  settingsDirty = true;
-  saveSettings();
+// The system stores this shortcut, so it is not part of the saved settings.
+$("system-shortcut").addEventListener("change", (event) => {
+  event.stopPropagation();
+  send("set_system_shortcut", { shortcut: savedShortcut("system-shortcut") });
 });
+// Styles holds the settings that shape the finished text. They save with the rest.
+for (const id of ["settings-form", "output-form"]) {
+  $(id).addEventListener("submit", (event) => event.preventDefault());
+  $(id).addEventListener("change", () => {
+    settingsDirty = true;
+    syncSettingsControls();
+    saveSettings();
+  });
+}
 
 function saveSettings() {
   if (!state || !settingsDirty || settingsPending || phase !== "idle"
@@ -1319,7 +1359,11 @@ $("confirm-dialog").addEventListener("close", () => {
   if ($("confirm-dialog").returnValue === "confirm") confirmAction?.();
   confirmAction = null;
 });
-$("entry-dialog").addEventListener("close", () => { currentEntry = null; });
+$("entry-text").addEventListener("input", fitEntryText);
+$("entry-dialog").addEventListener("close", () => {
+  saveEntry();
+  currentEntry = null;
+});
 
 window.hanasuReceive = ({ type, data }) => {
   switch (type) {
@@ -1377,6 +1421,7 @@ window.hanasuReceive = ({ type, data }) => {
     case "settings_saved":
       settingsPending = false;
       if (data.busy) settingsDirty = true;
+      if (data.error && currentView !== "settings") showToast(data.error, true);
       $("settings-status").textContent = data.error || (data.busy ? "Changes will save after dictation." : "Changes saved.");
       renderSettings();
       if (!data.busy) saveSettings();
@@ -1386,7 +1431,7 @@ window.hanasuReceive = ({ type, data }) => {
       if (data.text === "Snippet saved.") resetSnippetForm();
       // A rejected shortcut goes back to the saved one.
       if (data.failed && state) renderStyles();
-      if (["Prompt saved.", "Prompt deleted.", "Post-processing prompt selected."].includes(data.text)) {
+      if (["Prompt saved.", "Prompt deleted.", "Style changed."].includes(data.text)) {
         editingPrompt = false;
         renderStyles();
       }

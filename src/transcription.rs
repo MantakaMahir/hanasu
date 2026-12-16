@@ -16,6 +16,16 @@ use zeroize::Zeroizing;
 const MAX_RESPONSE_BYTES: u64 = 256 * 1024;
 /// Cleanup is optional, so the original text is used rather than waiting longer than this.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// A five-minute recording is about 10 MB, which a slow connection can't send in 20 seconds.
+fn upload_timeout(wav: &[u8]) -> Duration {
+    Duration::from_secs(20 + wav.len() as u64 / 100_000)
+}
+
+/// Long text takes longer to write out again.
+fn cleanup_timeout(text: &str) -> Duration {
+    CLEANUP_TIMEOUT + Duration::from_secs(text.chars().count() as u64 / 100)
+}
 const RATE_LIMITED: &str =
     "The transcription service is rate-limiting requests. Try again shortly.";
 const INVALID_TRANSCRIPT: &str = "The transcription service returned an invalid transcript.";
@@ -132,6 +142,7 @@ impl TranscriptionClient {
         languages: &[String],
     ) -> Result<Option<String>, &'static str> {
         let url = endpoint.parsed_url()?;
+        let timeout = upload_timeout(&wav);
         let mut form = audio_form(wav)?.text("model", endpoint.model.clone());
         let mut prompt = keywords.join(", ");
         match languages {
@@ -153,7 +164,7 @@ impl TranscriptionClient {
         if !prompt.is_empty() {
             form = form.text("prompt", prompt);
         }
-        let mut request = self.client(&url).post(url).multipart(form);
+        let mut request = self.client(&url).post(url).timeout(timeout).multipart(form);
         if let Some(key) = key {
             request = request.bearer_auth(key);
         }
@@ -216,6 +227,7 @@ impl TranscriptionClient {
         wav: Vec<u8>,
         keywords: &[String],
     ) -> Result<RequestBuilder, &'static str> {
+        let timeout = upload_timeout(&wav);
         let mut form = audio_form(wav)?;
         // The ChatGPT route accepts dictionary hints as repeated multipart fields.
         for keyword in keywords {
@@ -224,6 +236,7 @@ impl TranscriptionClient {
         Ok(self
             .https
             .post(chatgpt::TRANSCRIPTION_URL)
+            .timeout(timeout)
             .bearer_auth(credentials.token.as_str())
             .header("ChatGPT-Account-Id", &credentials.workspace_id)
             .multipart(form))
@@ -244,7 +257,7 @@ impl TranscriptionClient {
         let mut request = self
             .client(url)
             .post(url.clone())
-            .timeout(CLEANUP_TIMEOUT)
+            .timeout(cleanup_timeout(text))
             .json(&serde_json::json!({
                 "model": model,
                 "stream": false,
@@ -280,7 +293,7 @@ impl TranscriptionClient {
         let response = self
             .https
             .post(chatgpt::RESPONSES_URL)
-            .timeout(CLEANUP_TIMEOUT)
+            .timeout(cleanup_timeout(text))
             .bearer_auth(credentials.token.as_str())
             .header("ChatGPT-Account-Id", &credentials.workspace_id)
             .json(&serde_json::json!({
@@ -294,13 +307,13 @@ impl TranscriptionClient {
                     "properties": {
                         "spoken_edits": {
                             "type": "array",
-                            "description": "Each correction or edit request the speaker made to the dictation itself, in order. Empty when there are none.",
+                            "description": "Each correction, restart or edit request the speaker made to the dictation itself, in order. Empty when there are none.",
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "edit_words": {"type": "string", "description": "The exact words that ask for the edit"},
-                                    "removed": {"type": "string", "description": "The fewest earlier words the edit takes out: only the wrong word for a correction, only the last item when items are separated by commas, otherwise only the last sentence"},
-                                    "replacement": {"type": "string", "description": "The new words that go in the same place, or empty. Never empty for a correction"}
+                                    "edit_words": {"type": "string", "description": "The exact words that ask for the edit or say that something went wrong"},
+                                    "removed": {"type": "string", "description": "The fewest earlier words the edit takes out: only the wrong word for a correction, only the last item when items are separated by commas, the whole failed attempt for a restart, otherwise only the last sentence"},
+                                    "replacement": {"type": "string", "description": "The new words that go in the same place, or empty. Never empty for a correction. Empty for a restart"}
                                 },
                                 "required": ["edit_words", "removed", "replacement"],
                                 "additionalProperties": false

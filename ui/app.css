@@ -402,7 +402,9 @@ dialog .icon-button:hover { color: var(--foreground); }
 #entry-dialog .icon-button { margin-top: 0; }
 #entry-meta { margin: 0; }
 #entry-dialog { -webkit-user-select: none; user-select: none; }
-#entry-text { -webkit-user-select: text; user-select: text; margin-top: .75rem; padding: 0; border: 0; border-radius: 0; background: none; font-size: 1.0625rem; line-height: 1.65; }
+#entry-text { -webkit-user-select: text; user-select: text; width: calc(100% + 1.25rem); margin: .5rem -.625rem 0; padding: .375rem .5625rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; font-size: 1.0625rem; line-height: 1.65; resize: none; }
+#entry-text:not(:read-only):hover { border-color: var(--border-strong); }
+#entry-text:not(:read-only):focus { border-color: var(--accent); }
 #entry-dialog .dialog-actions { margin-top: 1.5rem; }
 #entry-dialog .quiet { margin-left: -.75rem; }
 dialog p { margin-top: .5rem; color: var(--secondary); }

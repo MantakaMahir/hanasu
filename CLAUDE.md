@@ -50,7 +50,7 @@ The top-level `src/delivery.rs` and `src/status.rs` are the Windows implementati
 
 On Windows, `RegisterHotKey` refuses combinations the system reserves, such as Ctrl+Win+Space. `src/app/windows_hook.rs` handles those with a low-level keyboard hook that runs only while such a shortcut is set or a shortcut field has focus.
 
-On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard.
+On Linux, global shortcuts and auto-paste work only under X11. The pill is an XWayland window on Wayland, where an app can't place its own window. On Wayland, GNOME can hold a start/stop shortcut for the app: `set_system_shortcut` in `src/app/unix.rs` writes a custom keybinding that runs `gapplication action … toggle-recording`. Transcripts are copied through XWayland, because Wayland only lets the focused app set the clipboard. Other Wayland desktops record from Home.
 
 ### Dashboard ↔ Rust
 

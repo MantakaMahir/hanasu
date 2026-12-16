@@ -59,6 +59,151 @@ pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
+const KEYBINDINGS: &str = "org.gnome.settings-daemon.plugins.media-keys";
+const KEYBINDING_PATH: &str =
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/hanasu/";
+const TOGGLE: &str = "toggle-recording";
+
+/// Wayland apps can't listen for keys themselves, so GNOME holds the shortcut and calls Hanasu.
+/// The settings are the keyboard shortcuts list and Hanasu's own entry in it.
+fn keybindings() -> Option<(gtk::gio::Settings, gtk::gio::Settings)> {
+    use gtk::gio::{Settings, SettingsSchemaSource};
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|names| names.split(':').any(|name| name == "GNOME"));
+    if is_x11() || !gnome {
+        return None;
+    }
+    let entry = format!("{KEYBINDINGS}.custom-keybinding");
+    let source = SettingsSchemaSource::default()?;
+    // Opening a missing schema aborts the process.
+    source.lookup(KEYBINDINGS, true)?;
+    source.lookup(&entry, true)?;
+    Some((
+        Settings::new(KEYBINDINGS),
+        Settings::with_path(&entry, KEYBINDING_PATH),
+    ))
+}
+
+/// The shortcut GNOME holds for Hanasu, empty when there is none. `None` means unsupported.
+pub(super) fn system_shortcut() -> Option<String> {
+    use gtk::prelude::{SettingsExt, SettingsExtManual};
+    let (list, entry) = keybindings()?;
+    let listed = list
+        .strv("custom-keybindings")
+        .iter()
+        .any(|path| path.as_str() == KEYBINDING_PATH);
+    Some(if listed {
+        from_accelerator(&entry.string("binding"))
+    } else {
+        String::new()
+    })
+}
+
+pub(super) fn set_system_shortcut(shortcut: &str) -> Result<(), &'static str> {
+    use gtk::gio;
+    use gtk::prelude::{SettingsExt, SettingsExtManual};
+    let error = "Couldn't change your system's keyboard shortcuts.";
+    let (list, entry) = keybindings().ok_or(error)?;
+    let mut paths: Vec<String> = list
+        .strv("custom-keybindings")
+        .iter()
+        .map(|path| path.to_string())
+        .filter(|path| path != KEYBINDING_PATH)
+        .collect();
+    if shortcut.is_empty() {
+        entry.reset("name");
+        entry.reset("command");
+        entry.reset("binding");
+    } else {
+        crate::settings::parse_shortcut(shortcut, false)?;
+        let accelerator = to_accelerator(shortcut)
+            .ok_or("Your system can't use that key in a shortcut. Choose another one.")?;
+        let command = format!("gapplication action {APP_ID} {TOGGLE}");
+        entry.set_string("name", APP_NAME).map_err(|_| error)?;
+        entry.set_string("command", &command).map_err(|_| error)?;
+        entry
+            .set_string("binding", &accelerator)
+            .map_err(|_| error)?;
+        paths.push(KEYBINDING_PATH.into());
+    }
+    list.set_strv("custom-keybindings", paths)
+        .map_err(|_| error)?;
+    gio::Settings::sync();
+    Ok(())
+}
+
+const MODIFIERS: [(&str, &str); 4] = [
+    ("Ctrl", "<Control>"),
+    ("Alt", "<Alt>"),
+    ("Shift", "<Shift>"),
+    ("Super", "<Super>"),
+];
+/// Keys whose GNOME name differs from the name in Hanasu. Letters are lowercase in GNOME.
+const KEYS: [(&str, &str); 23] = [
+    ("Escape", "Escape"),
+    ("Pause", "Pause"),
+    ("PrintScreen", "Print"),
+    ("Space", "space"),
+    ("Enter", "Return"),
+    ("Backspace", "BackSpace"),
+    ("PageUp", "Page_Up"),
+    ("PageDown", "Page_Down"),
+    ("ArrowUp", "Up"),
+    ("ArrowDown", "Down"),
+    ("ArrowLeft", "Left"),
+    ("ArrowRight", "Right"),
+    ("Backquote", "grave"),
+    ("Minus", "minus"),
+    ("Equal", "equal"),
+    ("BracketLeft", "bracketleft"),
+    ("BracketRight", "bracketright"),
+    ("Backslash", "backslash"),
+    ("Semicolon", "semicolon"),
+    ("Quote", "apostrophe"),
+    ("Comma", "comma"),
+    ("Period", "period"),
+    ("Slash", "slash"),
+];
+
+fn to_accelerator(shortcut: &str) -> Option<String> {
+    let mut parts: Vec<&str> = shortcut.split('+').collect();
+    let key = parts.pop()?;
+    let mut accelerator = String::new();
+    for part in parts {
+        accelerator.push_str(MODIFIERS.iter().find(|(name, _)| *name == part)?.1);
+    }
+    let function_key = key
+        .strip_prefix('F')
+        .is_some_and(|number| number.parse::<u8>().is_ok());
+    if let Some((_, name)) = KEYS.iter().find(|(name, _)| *name == key) {
+        accelerator.push_str(name);
+    } else if key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()) {
+        accelerator.push_str(&key.to_ascii_lowercase());
+    } else if function_key || ["Tab", "Delete", "Insert", "Home", "End"].contains(&key) {
+        accelerator.push_str(key);
+    } else {
+        return None;
+    }
+    Some(accelerator)
+}
+
+fn from_accelerator(accelerator: &str) -> String {
+    let mut key = accelerator.replace("<Primary>", "<Control>");
+    let mut parts = Vec::new();
+    for (name, tag) in MODIFIERS {
+        if key.contains(tag) {
+            key = key.replace(tag, "");
+            parts.push(name.to_owned());
+        }
+    }
+    parts.push(match KEYS.iter().find(|(_, name)| *name == key) {
+        Some((name, _)) => (*name).into(),
+        None if key.len() == 1 => key.to_ascii_uppercase(),
+        None => key,
+    });
+    parts.join("+")
+}
+
 #[derive(Clone)]
 pub(super) struct Waker(EventLoopProxy<Event>);
 
@@ -229,12 +374,21 @@ fn start(
     waker: Waker,
     data_dir: std::path::PathBuf,
 ) -> Result<App, &'static str> {
+    if let Some(application) = gtk::gio::Application::default() {
+        use gtk::prelude::ActionMapExt;
+        let toggle = gtk::gio::SimpleAction::new(TOGGLE, None);
+        let notify = waker.clone();
+        toggle.connect_activate(move |_, _| {
+            notify.post(Event::Dashboard(Command::ToggleRecording));
+        });
+        application.add_action(&toggle);
+    }
     let notify = waker.clone();
     let dashboard = Dashboard::new(target, &data_dir, move |command| {
         notify.post(Event::Dashboard(command));
     })?;
     let notify = waker.clone();
-    let status = StatusWindow::new(target, is_x11(), move |finish| {
+    let status = StatusWindow::new(target, move |finish| {
         notify.post(Event::Dashboard(if finish {
             Command::ToggleRecording
         } else {
@@ -291,5 +445,26 @@ pub fn message_box(text: &str) {
         );
         dialog.set_title(APP_NAME);
         dialog.run();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_convert_to_gnome_and_back() {
+        for (shortcut, accelerator) in [
+            ("Ctrl+Alt+D", "<Control><Alt>d"),
+            ("Ctrl+Shift+F9", "<Control><Shift>F9"),
+            ("Super+Space", "<Super>space"),
+            ("Alt+1", "<Alt>1"),
+            ("Ctrl+PageUp", "<Control>Page_Up"),
+        ] {
+            assert_eq!(to_accelerator(shortcut).as_deref(), Some(accelerator));
+            assert_eq!(from_accelerator(accelerator), shortcut);
+        }
+        assert_eq!(from_accelerator("<Shift><Primary>F9"), "Ctrl+Shift+F9");
+        assert_eq!(to_accelerator("Ctrl+NumpadHash"), None);
     }
 }

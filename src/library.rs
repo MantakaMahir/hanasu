@@ -44,6 +44,8 @@ const POLISH: &str = r#"Turn this raw dictation into the text the speaker meant 
 1. Spoken edits. These are the one kind of request you must act on. The speaker may correct the dictation as they go, with words like "remove the previous thing", "scratch that", "delete that", "no wait", "sorry, I mean", "না না" or "আগেরটা বাদ দাও". Carry out the edit and leave the edit words out. Never drop the edit words without making the edit.
    - "Remove the previous thing", "scratch that" and "delete that" delete the one sentence or item spoken immediately before them. Everything earlier stays.
    - A correction replaces only the part it corrects. The rest of the sentence stays, including any "not" or "না".
+   - Restarts. When the speaker says they got it wrong and begins again, as in "oh, I made a mistake, sorry, again" or "let me say that again", delete the failed attempt and every remark about the mistake. The failed attempt is only the last sentence or fragment before the first remark. A greeting and every sentence before that attempt stay.
+   - When the same sentence is said twice, keep only the last version.
    - "Start over" deletes everything before it. "Change X to Y" changes X wherever it was said. "New line" and "new paragraph" add the break.
    - The same words are ordinary text when they are part of the message, as in "Please delete that file from the server."
 2. Filler. Remove um, uh, er, "you know", "like" and "so" when they add nothing, "মানে" and "ইয়ে" used as filler, stutters, repeated words and abandoned starts.
@@ -53,6 +55,8 @@ const POLISH: &str = r#"Turn this raw dictation into the text the speaker meant 
 Examples:
 "Email Ana the draft. Book a room. Okay remove the previous thing. Then order lunch." → "Email Ana the draft. Then order lunch."
 "I won't come on Sunday, no no, on Monday." → "I won't come on Monday."
+"Hi. I was going. Oh no, I said it wrong. Sorry, again. The shop opens at nine and closes at five." → "Hi. The shop opens at nine and closes at five."
+"The shop opens at nine. It closes at, um, it close, sorry, let me say that again. It closes at five on Fridays." → "The shop opens at nine. It closes at five on Fridays."
 "আমি রবিবার বাসায় যাবো না, না না, সোমবার যাবো না।" → "আমি সোমবার বাসায় যাবো না।"
 "আগে টেবিল, তারপর চেয়ার, আর বাতি, আগেরটা বাদ দাও, আর একটা ফ্যান।" → "আগে টেবিল, তারপর চেয়ার, আর একটা ফ্যান।"
 
@@ -153,6 +157,21 @@ impl Library {
             },
         );
         self.next_id
+    }
+
+    pub fn edit_text(&mut self, id: u64, text: &str) -> Result<(), &'static str> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("A dictation can't be empty. Delete it instead.");
+        }
+        let entry = self
+            .history
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("That dictation is no longer in History.")?;
+        entry.words = text.split_whitespace().count();
+        entry.text = text.into();
+        Ok(())
     }
 
     pub fn apply_retention(&mut self, limit: usize, recording_days: Option<u16>) {
@@ -312,6 +331,18 @@ mod tests {
             apply_snippets("Use my email.".into(), &snippets).text,
             "Use my email."
         );
+    }
+
+    #[test]
+    fn edits_text_but_never_empties_it() {
+        let mut library = Library::default();
+        let id = library.record("Hello.".into(), 1000, Style::Polish, false);
+        library.edit_text(id, " Hello there. ").unwrap();
+        assert_eq!(library.history[0].text, "Hello there.");
+        assert_eq!(library.history[0].words, 2);
+        assert!(library.edit_text(id, "  ").is_err());
+        assert!(library.edit_text(id + 1, "Hi").is_err());
+        assert_eq!(library.history[0].text, "Hello there.");
     }
 
     #[test]

@@ -1,9 +1,11 @@
+use crate::audio::MAX_RECORDING;
 use crate::dashboard::build_view;
 use tao::dpi::LogicalSize;
 use tao::event_loop::EventLoopWindowTarget;
 use tao::platform::unix::{WindowBuilderExtUnix, WindowExtUnix};
 use tao::window::{Window, WindowBuilder};
-use wry::{WebView, WebViewBuilder};
+use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+use wry::{WebView, WebViewBuilder, WebViewExtUnix};
 
 const WIDTH: i32 = 352;
 const HEIGHT: i32 = 50;
@@ -24,15 +26,11 @@ impl StatusWindow {
     /// `on_click` receives true for finish and false for cancel.
     pub fn new<T>(
         target: &EventLoopWindowTarget<T>,
-        can_position: bool,
         on_click: impl Fn(bool) + 'static,
     ) -> Self {
-        let inner = if can_position {
-            Pill::new(target, on_click)
-        } else {
-            None
-        };
-        Self { inner }
+        Self {
+            inner: Pill::new(target, on_click),
+        }
     }
 
     pub fn available(&self) -> bool {
@@ -63,7 +61,8 @@ impl StatusWindow {
             pill.set_clickable(controls);
             let text = serde_json::Value::from(text);
             let _ = pill.view.evaluate_script(&format!(
-                "window.hanasuPill = [{text}, '{state}', {controls}]; window.setPill?.(...window.hanasuPill);"
+                "window.hanasuPill = [{text}, '{state}', {controls}, {}]; window.setPill?.(...window.hanasuPill);",
+                MAX_RECORDING.as_secs()
             ));
             pill.recording = recording;
             pill.level = 0.0;
@@ -95,6 +94,7 @@ impl Pill {
         target: &EventLoopWindowTarget<T>,
         on_click: impl Fn(bool) + 'static,
     ) -> Option<Self> {
+        let display = crate::delivery::x11_display()?;
         let builder = WindowBuilder::new()
             .with_title("Hanasu recording indicator")
             .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
@@ -107,7 +107,7 @@ impl Pill {
             .with_transparent(true)
             .with_skip_taskbar(true);
         let window = builder.build(target).ok()?;
-        configure(&window);
+        configure(&window, &display);
         let view = build_view(
             WebViewBuilder::new()
                 .with_transparent(true)
@@ -121,6 +121,9 @@ impl Pill {
             &window,
         )
         .ok()?;
+        // Accelerated drawing follows the dashboard's Wayland display and crashes on this one.
+        WebViewExt::settings(&view.webview())?
+            .set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
         Some(Self {
             view,
             window,
@@ -131,9 +134,10 @@ impl Pill {
 
     fn set_clickable(&self, clickable: bool) {
         use gtk::prelude::WidgetExt;
-        if let Some(window) = self.window.gtk_window().window() {
-            window.set_pass_through(!clickable);
-        }
+        let nowhere = gtk::cairo::Region::create();
+        self.window
+            .gtk_window()
+            .input_shape_combine_region((!clickable).then_some(&nowhere));
     }
 
     fn show(&self, at_top: bool) {
@@ -163,17 +167,17 @@ impl Pill {
     }
 }
 
-fn configure(window: &Window) {
+fn configure(window: &Window, display: &gtk::gdk::Display) {
     use gtk::prelude::{GtkWindowExt, WidgetExt};
     let gtk = window.gtk_window();
+    let screen = display.default_screen();
+    gtk.set_screen(&screen);
+    gtk.set_visual(screen.rgba_visual().as_ref());
+    // Without this, GTK makes a fixed-size window 200 pixels tall.
+    gtk.set_size_request(WIDTH, HEIGHT);
     gtk.set_accept_focus(false);
     gtk.set_focus_on_map(false);
     gtk.set_skip_pager_hint(true);
     gtk.set_type_hint(gtk::gdk::WindowTypeHint::Notification);
     gtk.stick();
-    gtk.connect_realize(|window| {
-        if let Some(window) = window.window() {
-            window.set_pass_through(true);
-        }
-    });
 }

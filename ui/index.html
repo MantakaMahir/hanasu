@@ -24,7 +24,7 @@
         <button class="nav-link" data-view="home" aria-current="page"><span data-icon="home"></span><span>Home</span></button>
         <button class="nav-link" data-view="history"><span data-icon="history"></span><span>History</span></button>
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
-        <button class="nav-link" data-view="styles"><span data-icon="pen"></span><span>Styles</span></button>
+        <button class="nav-link" data-view="styles"><span data-icon="type"></span><span>Styles</span></button>
         <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
       </nav>
       <footer class="sidebar-footer">
@@ -156,6 +156,12 @@
             <label class="switch-row setting-row"><span><strong>Every dictation</strong><small>Use this style with the main shortcut and recordings from Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
             <div class="setting-row"><div><label for="cleanup-shortcut">Separate shortcut</label><p class="helper" id="cleanup-shortcut-hint"></p></div><input id="cleanup-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="cleanup-shortcut-hint"></div>
           </form>
+          <h2 class="group-heading" id="output-title">Finished text</h2>
+          <form id="output-form" class="panel settings-group" aria-labelledby="output-title">
+            <label class="switch-row setting-row"><span><strong>Paste dictation automatically</strong><small>Shortcut dictation pastes into the app in focus when the transcript is ready. If paste is unavailable, Hanasu copies it.</small></span><input id="auto-paste" type="checkbox" role="switch"></label>
+            <div class="setting-row"><label for="paste-shortcut">Paste shortcut</label><select id="paste-shortcut"><option value="ctrl_v">Ctrl+V</option><option value="ctrl_shift_v">Ctrl+Shift+V</option><option value="shift_insert">Shift+Insert</option></select></div>
+            <label class="switch-row setting-row"><span><strong>Add a space at the end</strong><small>So your next dictation doesn’t join onto this one.</small></span><input id="trailing-space" type="checkbox" role="switch"></label>
+          </form>
           <details class="disclosure" id="cleanup-details">
           <summary><h2 id="cleanup-title">Cleanup model</h2></summary>
           <form id="cleanup-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="cleanup-title">
@@ -204,11 +210,18 @@
             </div>
           </form>
           <form id="settings-form">
-            <h2 class="group-heading" id="dictation-settings-title">Dictation controls</h2>
-            <div class="panel settings-group" aria-labelledby="dictation-settings-title">
+            <h2 class="group-heading" id="recording-title">Recording</h2>
+            <div class="panel settings-group" aria-labelledby="recording-title">
+              <div class="setting-row" hidden><div><label for="system-shortcut">Shortcut</label><p class="helper" id="system-shortcut-help"></p></div><input id="system-shortcut" placeholder="Click to set" readonly data-shortcut="optional" aria-describedby="system-shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
               <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Press a key combination or Escape. Press Delete to clear.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>
+              <div class="setting-row"><label for="microphone">Microphone</label><div class="inline-controls"><select id="microphone"><option value="">System default</option></select><button class="icon-button" type="button" data-action="refresh_microphones" aria-label="Refresh audio devices" title="Refresh audio devices"><span data-icon="refresh"></span></button></div></div>
+              <div class="setting-row"><label for="input-channel">Input channel</label><select id="input-channel"><option value="">Average all channels</option></select></div>
+              <label class="switch-row setting-row"><span><strong>Mute other audio while recording</strong></span><input id="mute-while-recording" type="checkbox" role="switch"></label>
+              <label class="switch-row setting-row"><span><strong>Start and stop sounds</strong><small>When muting is on, only the stop sound plays.</small></span><input id="audio-feedback" type="checkbox" role="switch"></label>
+              <div class="setting-row"><label for="output-device">Output device</label><select id="output-device"><option value="">System default</option></select></div>
+              <div class="setting-row"><label for="feedback-volume">Feedback volume</label><div class="inline-controls"><span class="volume-value" id="volume-label">100%</span><input id="feedback-volume" type="range" min="0" max="100" value="100"><button type="button" class="icon-button" id="preview-sound" data-action="preview_sound" aria-label="Test feedback sound" title="Test feedback sound"><span data-icon="play"></span></button></div></div>
             </div>
             <div id="languages-group" hidden>
             <h2 class="group-heading" id="languages-title">Languages</h2>
@@ -216,30 +229,19 @@
               <div class="setting-row language-row"><strong id="preferred-label">Preferred languages</strong><p class="helper" id="languages-help">Choose up to five hints. On-device models use the hint only when you choose one language.</p><details class="language-picker"><summary id="selected-languages">Automatic detection</summary><div id="language-options" class="language-options" role="group" aria-labelledby="preferred-label"></div></details></div>
             </div>
             </div>
-            <h2 class="group-heading" id="sound-title">Sound</h2>
-            <div class="panel settings-group" aria-labelledby="sound-title">
-              <div class="setting-row"><label for="microphone">Microphone</label><div class="inline-controls"><select id="microphone"><option value="">System default</option></select><button class="icon-button" type="button" data-action="refresh_microphones" aria-label="Refresh audio devices" title="Refresh audio devices"><span data-icon="refresh"></span></button></div></div>
-              <div class="setting-row"><label for="input-channel">Input channel</label><select id="input-channel"><option value="">Average all channels</option></select></div>
-              <label class="switch-row setting-row"><span><strong>Mute other audio while recording</strong></span><input id="mute-while-recording" type="checkbox" role="switch"></label>
-              <label class="switch-row setting-row"><span><strong>Audio feedback</strong><small>Play start and stop sounds. When muting is on, only the stop sound plays.</small></span><input id="audio-feedback" type="checkbox" role="switch"></label>
-              <div class="setting-row"><label for="output-device">Output device</label><select id="output-device"><option value="">System default</option></select></div>
-              <div class="setting-row"><label for="feedback-volume">Feedback volume</label><div class="inline-controls"><span class="volume-value" id="volume-label">100%</span><input id="feedback-volume" type="range" min="0" max="100" value="100"><button type="button" class="icon-button" id="preview-sound" data-action="preview_sound" aria-label="Test feedback sound" title="Test feedback sound"><span data-icon="play"></span></button></div></div>
+            <h2 class="group-heading" id="general-title">General</h2>
+            <div class="panel settings-group" aria-labelledby="general-title">
+              <div class="setting-row"><label for="app-theme">Theme</label><select id="app-theme" disabled><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
+              <label class="switch-row setting-row"><span><strong>Launch at login</strong></span><input id="launch-at-login" type="checkbox" role="switch"></label>
             </div>
             <details class="disclosure" id="advanced-settings">
               <summary><h2>Advanced</h2></summary>
-              <h2 class="group-heading" id="advanced-app-title">App</h2>
+              <h2 class="group-heading" id="advanced-app-title">Window and tray</h2>
               <div class="panel settings-group" aria-labelledby="advanced-app-title">
                 <label class="switch-row setting-row"><span><strong>Start hidden</strong><small>Open Hanasu from the tray or your app launcher.</small></span><input id="start-hidden" type="checkbox" role="switch"></label>
-                <label class="switch-row setting-row"><span><strong>Launch at login</strong></span><input id="launch-at-login" type="checkbox" role="switch"></label>
                 <label class="switch-row setting-row"><span><strong>Show tray icon</strong><small>Closing the window leaves Hanasu running in the tray.</small></span><input id="show-tray" type="checkbox" role="switch"></label>
                 <label class="switch-row setting-row"><span><strong>Show the floating indicator</strong><small>Display recording and processing without taking focus.</small></span><input id="show-overlay" type="checkbox" role="switch"></label>
                 <div class="setting-row"><label for="overlay-position">Indicator position</label><select id="overlay-position"><option value="bottom">Bottom</option><option value="top">Top</option></select></div>
-              </div>
-              <h2 class="group-heading" id="advanced-output-title">Output</h2>
-              <div class="panel settings-group" aria-labelledby="advanced-output-title">
-                <label class="switch-row setting-row"><span><strong>Paste dictation automatically</strong><small>Shortcut dictation pastes into the app in focus when the transcript is ready. If paste is unavailable, Hanasu copies it.</small></span><input id="auto-paste" type="checkbox" role="switch"></label>
-                <div class="setting-row"><label for="paste-shortcut">Paste shortcut</label><select id="paste-shortcut"><option value="ctrl_v">Ctrl+V</option><option value="ctrl_shift_v">Ctrl+Shift+V</option><option value="shift_insert">Shift+Insert</option></select></div>
-                <label class="switch-row setting-row"><span><strong>Add a space after dictated text</strong></span><input id="trailing-space" type="checkbox" role="switch"></label>
               </div>
               <h2 class="group-heading" id="advanced-history-title">History</h2>
               <div class="panel settings-group" aria-labelledby="advanced-history-title">
@@ -257,7 +259,6 @@
           <header class="page-title"><h1 id="about-title">About</h1><p><span lang="ja">話す</span> (hanasu) is Japanese for “to speak.”</p></header>
           <div class="panel settings-group" role="group" aria-label="Application">
             <div class="setting-row"><strong>Version</strong><span id="app-version" class="version-label" aria-live="polite"></span></div>
-            <div class="setting-row"><label for="app-theme">Theme</label><select id="app-theme" disabled><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
             <label class="switch-row setting-row"><span><strong>Show what’s new</strong><small>Show release notes the first time you open a new version.</small></span><input id="show-whats-new" type="checkbox" role="switch" disabled></label>
             <label class="switch-row setting-row" id="automatic-update-row" hidden><span><strong>Check for updates automatically</strong><small>Check GitHub when Hanasu starts.</small></span><input id="automatic-update-checks" type="checkbox" role="switch"></label>
             <div class="setting-row" id="app-update-row" hidden><div><strong>App updates</strong><p id="app-update-status" class="helper" role="status"></p></div><button type="button" id="app-update-action" class="button outline" data-action="check_for_updates">Check for updates</button></div>
@@ -281,7 +282,7 @@
   <div id="toast" class="toast" role="status" hidden></div>
   <dialog id="entry-dialog" aria-labelledby="entry-title">
     <div class="dialog-top"><h2 id="entry-title" class="sr-only">Dictation</h2><p class="helper" id="entry-meta"></p><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
-    <div id="entry-text" class="entry-text"></div>
+    <textarea id="entry-text" class="entry-text" rows="1" aria-label="Dictation text"></textarea>
     <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">

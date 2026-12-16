@@ -668,7 +668,7 @@ fn optional_shortcut(shortcut: &str, allow_escape: bool) -> Result<Option<HotKey
         .transpose()
 }
 
-fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static str> {
+pub fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static str> {
     if shortcut.len() > MAX_HOTKEY {
         return Err("Enter a shortcut under 64 characters.");
     }

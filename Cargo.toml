@@ -57,6 +57,7 @@ gtk = "0.19"
 keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
 tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
 tray-icon = { version = "0.27", default-features = false, features = ["libappindicator"] }
+webkit2gtk = "3"
 wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 x11rb = { version = "0.13", features = ["xkb", "xtest"] }
 
