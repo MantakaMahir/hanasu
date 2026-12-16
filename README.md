@@ -122,6 +122,11 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
 - **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
+- **Edit by voice:** Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it. A quick edit shortcut applies **Polish**, **Shorter**, **Fix grammar**, or one of your own prompts without speaking. Set the shortcuts in **Styles**.
+- **Assistant:** Hold the assistant shortcut and ask a question. The answer appears on Home and is copied to the clipboard, never typed into the app.
+- **Context, code, and languages:** Optionally let cleanup see the app name, window title, and selected text so names are spelled right (off by default; password fields are never read). In code editors and terminals, cleanup keeps identifiers and turns “camel case user name” into `userName`. Spoken file names such as “main dot rs” become `main.rs` on every dictation. **Write in** delivers your dictation in another language. A style can also target a website by words in its window title, such as Gmail.
+
+These features send text to the cleanup connection you set up in **Styles**. Hanasu never runs them on a server of its own.
 
 ## Hanasu vs. Wispr Flow
 

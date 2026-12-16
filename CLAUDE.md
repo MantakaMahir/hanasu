@@ -76,6 +76,12 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
 
+### Edit by voice, quick edits, and the assistant
+
+`assist.rs` holds the shared logic: `AssistOptions` (saved as `Settings::assist`), the instruction builders, `spoken_file_names()`, `is_code_app()`, and `rewrite(client, backend, instructions, text)`, the one function that sends text to the cleanup backend (`assist::Backend`). A new cleanup backend, such as an on-device model, is another `Backend` variant handled in `rewrite()`.
+
+`src/app/assist_flow.rs` drives the flows from `App` (it is a child module, so it uses `App`'s private fields). Shortcut slots 2 to 4 in `App::registered` and `Settings::hotkeys()` are edit, assistant, and quick edit (`assist::Mode::for_slot`). Edit and the assistant record like dictation, but the worker returns the plain transcript; `assist_transcript()` takes it before `handle_transcript()` and a `rewrite` thread posts `Event::Rewritten`. The selection is read on the UI thread by a `delivery::Grab` (copy keystroke after the shortcut keys are released, then the clipboard text is put back) advanced from `tick()`. Dictation context, code rules, and **Write in** ride on the `Job` as `JobAssist`; the worker waits up to two seconds for the selection before cleanup so the grab never overlaps the paste.
+
 ### Hanasu Pro
 
 `license.rs` checks license keys offline against an Ed25519 public key. `scripts/license.mjs` issues them with a private key that stays outside the repository. Pro features must run on the user's computer or their own provider: Hanasu never hosts transcription or cleanup. Features that are free today stay free. The first Pro feature is a cleanup style per app (`Settings::app_styles`, matched by `delivery::focused_app()` when recording starts).
