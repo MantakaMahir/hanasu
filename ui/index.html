@@ -147,6 +147,16 @@
             <p class="helper" id="cleanup-shortcut-hint">Record a dictation and always apply the selected cleanup prompt.</p>
             <label class="switch-row"><span><strong>Apply to regular dictation</strong><small>Use the selected prompt with the main shortcut and recordings from Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
           </form>
+          <div class="panel form-panel" aria-labelledby="cleanup-engine-title">
+            <h2 id="cleanup-engine-title">Cleanup model</h2>
+            <p id="cleanup-engine-hint">Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript.</p>
+            <label class="field-label" for="cleanup-engine">Run cleanup with</label>
+            <select id="cleanup-engine"><option value="on_device">A model on this computer (private, offline)</option><option value="endpoint">An OpenAI-compatible endpoint</option></select>
+            <div id="text-model-fields" hidden>
+              <p class="helper detail">Transcripts never leave this computer. Download a model once, then clean up offline. Larger models follow the instructions more closely but take longer. The models are Qwen3 releases under the Apache 2.0 license, stored in the shared Hugging Face cache.</p>
+              <div id="text-models" class="list model-list" role="radiogroup" aria-label="On-device text models"></div>
+            </div>
+          </div>
           <form id="cleanup-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="cleanup-title">
             <h2 id="cleanup-title">Cleanup endpoint</h2>
             <p id="style-explanation">Cleanup uses an OpenAI-compatible chat model. If cleanup fails, Hanasu keeps the original transcript.</p>
@@ -165,6 +175,11 @@
             <p>Add <code>${output}</code> where the transcript goes. Choose Verbatim to skip cleanup.</p>
             <label class="field-label" for="selected-prompt">Selected prompt</label>
             <div class="field-row"><select id="selected-prompt"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <div id="strength-fields" hidden>
+              <label class="field-label" for="cleanup-strength">Cleanup strength</label>
+              <select id="cleanup-strength" aria-describedby="strength-hint"><option value="light">Light: remove fillers and fix punctuation</option><option value="standard">Standard: also apply corrections and make lists</option><option value="thorough">Thorough: also fix grammar, numbers, and paragraphs</option></select>
+              <p class="helper" id="strength-hint">Applies to the Clean prompt. Choose Verbatim to turn cleanup off.</p>
+            </div>
             <div class="form-actions" id="copy-prompt-row" hidden><button type="button" class="button outline" data-action="duplicate_prompt">Customize a copy</button></div>
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
@@ -207,7 +222,7 @@
               <p class="helper detail" id="chatgpt-account" hidden>Signed in as <strong id="chatgpt-account-name"></strong></p>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
-              <p class="helper detail">Audio never leaves this computer. Download a model once, then dictate offline. If you turn on cleanup in Styles, the transcript text still goes to the endpoint you chose there. The models come from Handy’s open-source catalog and are stored in the shared Hugging Face cache, so a model Handy already downloaded is ready here too.</p>
+              <p class="helper detail">Audio never leaves this computer. Download a model once, then dictate offline. If you turn on cleanup in Styles with an endpoint, the transcript text goes to that endpoint. Choose a model on this computer there to keep everything offline. The models come from Handy’s open-source catalog and are stored in the shared Hugging Face cache, so a model Handy already downloaded is ready here too.</p>
               <div id="local-models" class="list model-list" role="radiogroup" aria-label="On-device models"></div>
               <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
             </div>
