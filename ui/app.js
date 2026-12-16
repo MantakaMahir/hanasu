@@ -925,6 +925,49 @@ function renderState(next) {
   saveQueued();
 }
 
+// Home's waveform rests in the Hanasu shape and traces the microphone while recording.
+// With reduced motion it keeps the resting shape and only changes color.
+const restingWave = [20, 35, 55, 80, 100, 70, 45, 65, 90, 60, 35, 20];
+const waveBars = restingWave.map(() => document.createElement("i"));
+$("voice-wave").append(...waveBars);
+const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let waveLevels = [];
+let waveLevel = 0;
+let wavePeak = 0;
+let waveFrame = 0;
+let waveStepped = 0;
+
+function drawWave(heights) {
+  waveBars.forEach((bar, index) => { bar.style.height = `${heights[index]}%`; });
+}
+
+function stepWave(now) {
+  // A hidden window draws no frames, so skip what was missed.
+  if (now - waveStepped > 1000) waveStepped = now;
+  while (now - waveStepped >= 60) {
+    waveLevels = [...waveLevels.slice(1), wavePeak];
+    wavePeak = waveLevel;
+    waveStepped += 60;
+  }
+  drawWave(waveLevels.map((value) => 12 + 88 * value));
+  waveFrame = requestAnimationFrame(stepWave);
+}
+
+function updateWave() {
+  const live = phase === "recording" && !calmMotion.matches;
+  if (live && !waveFrame) {
+    waveLevels = waveBars.map(() => 0);
+    waveLevel = wavePeak = 0;
+    waveStepped = performance.now();
+    waveFrame = requestAnimationFrame(stepWave);
+  } else if (!live && waveFrame) {
+    cancelAnimationFrame(waveFrame);
+    waveFrame = 0;
+    drawWave(restingWave);
+  }
+}
+drawWave(restingWave);
+
 function updateRecordButton() {
   const button = $("try-button");
   const checking = state?.settings.provider === "chatgpt" && state.chatgpt.status === "checking";
@@ -935,6 +978,7 @@ function updateRecordButton() {
     : labels[phase];
   drawIcon(button.querySelector("[data-icon]"), phase === "recording" ? "stop" : "mic");
   document.querySelector(".hero").dataset.phase = phase;
+  updateWave();
   $("cancel-recording").hidden = phase !== "recording" && phase !== "opening";
   document.querySelector('[data-action="transcribe_file"]').disabled = !state || phase !== "idle";
 }
@@ -1333,6 +1377,10 @@ window.hanasuReceive = ({ type, data }) => {
       $("first-dictation-hint").hidden = true;
       break;
     case "phase": updatePhase(data); break;
+    case "level":
+      waveLevel = data;
+      wavePeak = Math.max(wavePeak, data);
+      break;
     case "model_progress": {
       const model = state?.local_models.find((item) => item.id === data.id);
       if (state?.model_download) state.model_download.received = data.received;

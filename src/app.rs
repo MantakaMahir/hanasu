@@ -375,6 +375,8 @@ struct App {
     waker: Waker,
     level: Arc<AtomicU32>,
     loudness: audio::Loudness,
+    /// The last microphone level sent to Home's waveform.
+    dashboard_level: f32,
     registered: [Option<HotKey>; 2],
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
@@ -463,6 +465,7 @@ impl App {
             waker,
             level,
             loudness: audio::Loudness::new(),
+            dashboard_level: 0.0,
             registered: [registered, cleanup_hotkey],
             capturing_shortcut: false,
             registered_cancel: None,
@@ -2419,6 +2422,13 @@ impl App {
         self.advance_playback(now);
         let level = self.loudness.next(self.level.load(Ordering::Relaxed));
         self.status.meter(level);
+        if self.dashboard_ready
+            && self.dashboard_level != level
+            && matches!(self.phase, Phase::Listening { .. })
+        {
+            self.dashboard_level = level;
+            self.dashboard.event("level", level);
+        }
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
