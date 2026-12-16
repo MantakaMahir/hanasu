@@ -14,6 +14,18 @@ use std::time::{Duration, Instant, SystemTime};
 use zeroize::Zeroizing;
 
 const MAX_RESPONSE_BYTES: u64 = 256 * 1024;
+/// Cleanup is optional, so the original text is used rather than waiting longer than this.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// A five-minute recording is about 10 MB, which a slow connection can't send in 20 seconds.
+fn upload_timeout(wav: &[u8]) -> Duration {
+    Duration::from_secs(20 + wav.len() as u64 / 100_000)
+}
+
+/// Long text takes longer to write out again.
+fn cleanup_timeout(text: &str) -> Duration {
+    CLEANUP_TIMEOUT + Duration::from_secs(text.chars().count() as u64 / 100)
+}
 const RATE_LIMITED: &str =
     "The transcription service is rate-limiting requests. Try again shortly.";
 const INVALID_TRANSCRIPT: &str = "The transcription service returned an invalid transcript.";
@@ -123,6 +135,7 @@ impl TranscriptionClient {
         languages: &[String],
     ) -> Result<Option<String>, &'static str> {
         let url = endpoint.parsed_url()?;
+        let timeout = upload_timeout(&wav);
         let mut form = audio_form(wav)?.text("model", endpoint.model.clone());
         let mut prompt = keywords.join(", ");
         match languages {
@@ -144,7 +157,7 @@ impl TranscriptionClient {
         if !prompt.is_empty() {
             form = form.text("prompt", prompt);
         }
-        let mut request = self.client(&url).post(url).multipart(form);
+        let mut request = self.client(&url).post(url).timeout(timeout).multipart(form);
         if let Some(key) = key {
             request = request.bearer_auth(key);
         }
@@ -207,6 +220,7 @@ impl TranscriptionClient {
         wav: Vec<u8>,
         keywords: &[String],
     ) -> Result<RequestBuilder, &'static str> {
+        let timeout = upload_timeout(&wav);
         let mut form = audio_form(wav)?;
         // The ChatGPT route accepts dictionary hints as repeated multipart fields.
         for keyword in keywords {
@@ -215,6 +229,7 @@ impl TranscriptionClient {
         Ok(self
             .https
             .post(chatgpt::TRANSCRIPTION_URL)
+            .timeout(timeout)
             .bearer_auth(credentials.token.as_str())
             .header("ChatGPT-Account-Id", &credentials.workspace_id)
             .multipart(form))
@@ -232,7 +247,7 @@ impl TranscriptionClient {
         let mut request = self
             .client(url)
             .post(url.clone())
-            .timeout(Duration::from_secs(8))
+            .timeout(cleanup_timeout(text))
             .json(&serde_json::json!({
                 "model": cleanup.model,
                 "stream": false,
@@ -401,6 +416,17 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn long_recordings_and_long_text_get_more_time() {
+        assert_eq!(upload_timeout(&[]), Duration::from_secs(20));
+        assert_eq!(
+            upload_timeout(&vec![0; 10_000_000]),
+            Duration::from_secs(120)
+        );
+        assert_eq!(cleanup_timeout("short"), CLEANUP_TIMEOUT);
+        assert_eq!(cleanup_timeout(&"a".repeat(1000)), Duration::from_secs(18));
+    }
 
     fn mock_endpoint(
         status: &'static str,
