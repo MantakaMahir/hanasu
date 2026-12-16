@@ -142,3 +142,10 @@ main > .download > .wrap { height: auto; }
   .site-bar { column-gap: 7px; }
   .header-download { padding-inline: 10px; }
 }
+
+/* Business checkout */
+.buy { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: var(--s-5); }
+.buy label { color: var(--ink); font-weight: 500; }
+.buy input { width: 84px; min-height: 44px; padding: 0 12px; border: 1px solid var(--hairline-strong); border-radius: var(--r-btn); background: var(--p-surface); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.buy input:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+#buy-status:empty { display: none; }

@@ -17,6 +17,8 @@
   <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/system.css">
   <link rel="stylesheet" href="../site.css">
+  <script defer src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <script defer src="../buy.js"></script>
 </head>
 <body>
   <header class="site-header"><div class="wrap site-bar">
@@ -41,9 +43,14 @@
         <h2>Hanasu for Business: $29 per person, per year</h2>
         <p>An optional plan for companies that want a commercial license on record and someone to email. It uses the same app as the free version.</p>
         <ul><li>A yearly commercial license for each person you buy it for</li><li>An invoice for your records</li><li>Priority email support</li><li>Written help setting up Hanasu to use only on-device models</li></ul>
-        <p>Prices are in US dollars. Sales tax or VAT may be added at checkout, depending on where you are. The plan renews every year until you cancel.</p>
-        <p>Online checkout is not open yet. Email <a href="mailto:mantakamahir@gmail.com">mantakamahir@gmail.com</a> to hear when it is.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="mailto:mantakamahir@gmail.com?subject=Hanasu%20for%20Business">Email us about Business</a></div>
+        <p>Prices are in US dollars. Depending on your country, sales tax or VAT is either included or added. Checkout shows the full amount before you pay. The plan renews every year until you cancel.</p>
+        <form class="buy" id="buy">
+          <label for="buy-seats">People</label>
+          <input id="buy-seats" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required>
+          <button class="btn btn--primary" type="submit"><span>Buy for <span id="buy-total">$29</span> a year</span></button>
+        </form>
+        <p id="buy-status" role="status"></p>
+        <p>Paddle takes the payment and sends your invoice. For more than 100 people, or if you have a question first, email <a href="mailto:mantakamahir@gmail.com?subject=Hanasu%20for%20Business">mantakamahir@gmail.com</a>.</p>
       </section>
       <section>
         <h2>Questions</h2>
