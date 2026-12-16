@@ -3,6 +3,8 @@
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod app;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod assist;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod audio;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod chatgpt;

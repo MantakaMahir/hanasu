@@ -261,7 +261,7 @@ impl TranscriptionClient {
         nonempty(text).filter(|text| !text.contains('\0'))
     }
 
-    fn client(&self, url: &Url) -> &Client {
+    pub(crate) fn client(&self, url: &Url) -> &Client {
         if url.scheme() == "http" {
             &self.local_http
         } else {
@@ -349,7 +349,7 @@ fn retry_delay(response: &Response) -> Duration {
         .clamp(Duration::from_secs(1), Duration::from_secs(3600))
 }
 
-fn json_body<T: serde::de::DeserializeOwned>(response: Response) -> Result<T, ()> {
+pub(crate) fn json_body<T: serde::de::DeserializeOwned>(response: Response) -> Result<T, ()> {
     let mut data = Vec::new();
     response
         .take(MAX_RESPONSE_BYTES + 1)
