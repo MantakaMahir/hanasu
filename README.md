@@ -140,10 +140,11 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 These features send text to the cleanup connection you set up in **Styles**. Hanasu never runs them on a server of its own.
 - **Offline cleanup:** In **Styles**, choose **A model on this computer** and download one of four Qwen3 text models (0.6 GB to 5 GB, Apache 2.0). Hanasu recommends one for your computer's memory. The **Clean** prompt removes fillers, applies self-corrections ("at 2, actually 3" becomes "at 3"), fixes punctuation, and turns spoken lists into lists, at a **Light**, **Standard**, or **Thorough** strength. Your own prompts work with it too. If the model fails, takes too long, or returns something far off in length, Hanasu keeps the original transcript.
+- **Meetings:** Record a call or a conversation for up to three hours, with no bot joining the call. Hanasu records your microphone as “You” and the computer’s sound as “Others” (on macOS 14.6 or later; microphone only on older macOS), transcribes as you talk, and can tell up to four remote speakers apart with an optional on-device model. Search, rename speakers, play a line, or export Markdown, text, or SRT. Summaries and questions use the cleanup model from Styles. You can let Claude Desktop and other MCP apps read your meetings through `hanasu-dictation mcp`; this is off by default and read-only.
 
 ## Hanasu vs. Wispr Flow
 
-**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation, cross-device features, or meeting notes in the same product.
+**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation or cross-device features.
 
 | What matters | Hanasu | Wispr Flow |
 | --- | --- | --- |
@@ -158,7 +159,7 @@ These features send text to the cleanup connection you set up in **Styles**. Han
 | **Dictionary and snippets** | Dictionary hints, replacement rules learned from your corrections, and snippets that expand locally, inside sentences, or with formatting. Import and export as JSON or CSV. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
 | **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
-| **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
+| **Meetings and team administration** | Private meeting notes recorded on your computer, with no bot joining the call. No team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
 
 Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://hanasu.gotiq.co/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://hanasu.gotiq.co/compare/) covering Handy, OpenWhispr, and Voquill.
 

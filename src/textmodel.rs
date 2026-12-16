@@ -213,7 +213,7 @@ fn load(
 
 /// Runs `system` instructions over `input` and returns the model's answer. Gives up
 /// with an error when the answer doesn't finish within `limit`, or would run longer
-/// than about twice the input.
+/// than about 1,000 tokens or twice the input, whichever is more.
 pub fn generate(
     model: &CatalogModel,
     system: &str,
@@ -306,7 +306,8 @@ impl Engine {
                 "This text is too long for the on-device text model.",
             ));
         }
-        let most = (input_tokens * 2 + 64).min(room);
+        // A short question can need a long answer.
+        let most = (input_tokens * 2).max(1024).min(room);
         self.weights.clear_kv_cache();
         let mut position = 0;
         let mut next = prompt;

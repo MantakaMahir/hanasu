@@ -28,6 +28,10 @@ mod license;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod local;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod mcp;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod meetings;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod notes;
@@ -53,8 +57,17 @@ mod words;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod workspace;
 
+/// `hanasu-dictation mcp` serves meeting notes to AI assistants over stdio.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn serve_mcp() {
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        std::process::exit(mcp::run());
+    }
+}
+
 #[cfg(windows)]
 fn main() {
+    serve_mcp();
     if let Err(message) = app::run() {
         app::message_box(message);
     }
@@ -62,6 +75,7 @@ fn main() {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
+    serve_mcp();
     if let Err(message) = app::run() {
         eprintln!("Hanasu: {message}");
         app::message_box(message);

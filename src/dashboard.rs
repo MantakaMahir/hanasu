@@ -234,6 +234,10 @@ pub enum Command {
     ImportWords,
     ToggleRecording,
     CancelRecording,
+    /// Everything in the Meetings view.
+    Meeting {
+        request: crate::meetings::Request,
+    },
     /// The page draws its own title bar on Windows.
     Window {
         action: WindowAction,
@@ -718,6 +722,14 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/words.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/words.js"),
+        ),
+        "/meetings.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/meetings.js"),
+        ),
+        "/meetings.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../ui/meetings.css"),
         ),
         "/notes.js" => (
             "text/javascript; charset=utf-8",

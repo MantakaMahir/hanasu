@@ -38,6 +38,8 @@ mod workspace;
 
 mod assist_flow;
 
+mod meetings_ui;
+
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
 
@@ -246,6 +248,7 @@ enum Event {
         result: Feedback,
         cancelled: bool,
     },
+    Meeting(meetings_ui::Update),
     /// Progress from file transcription.
     Workspace(crate::media::Update),
 }
@@ -570,6 +573,7 @@ struct App {
     unfinished: Vec<Unfinished>,
     /// Edit by voice, a quick edit, or the assistant in progress.
     flow: assist_flow::Flow,
+    meetings: meetings_ui::Meetings,
     desktop: Desktop,
     /// Notes and the file transcription queue.
     workspace: workspace::Workspace,
@@ -632,6 +636,7 @@ impl App {
                 registered[slot + 2] = Some(key);
             }
         }
+        let meetings = meetings_ui::Meetings::load(&data_dir);
         let workspace = workspace::Workspace::load(&data_dir);
         let mut app = Self {
             tray,
@@ -679,6 +684,7 @@ impl App {
             spool: None,
             unfinished,
             flow: assist_flow::Flow::default(),
+            meetings,
             desktop,
             workspace,
         };
@@ -1877,6 +1883,7 @@ impl App {
             Command::ImportWords => self.import_words()?,
             // The system still sends its shortcut while a new one is being chosen.
             Command::ToggleRecording if self.capturing_shortcut => (),
+            Command::Meeting { request } => self.meeting_request(request)?,
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
@@ -2282,8 +2289,13 @@ impl App {
     }
 
     fn update_tray(&mut self, text: &str, recording: bool) {
+        // A meeting keeps the tray red until it stops, whatever dictation shows.
+        let meeting = self.meetings.is_recording() && !recording;
         if let Some(tray) = &mut self.tray {
-            tray.set_status(text, recording);
+            tray.set_status(
+                if meeting { "Recording a meeting" } else { text },
+                recording || meeting,
+            );
         }
     }
 
@@ -2621,6 +2633,7 @@ impl App {
                 }
                 self.workspace.dictating = false;
             }
+            Event::Meeting(update) => self.meeting_update(update),
             Event::Workspace(update) => self.workspace_event(update),
         }
         true

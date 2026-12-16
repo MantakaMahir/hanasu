@@ -1,0 +1,204 @@
+//! Private meeting notes: record a call or a conversation on this computer,
+//! transcribe it with the user's own speech service, and keep everything local.
+
+pub mod assist;
+pub mod capture;
+pub mod chunks;
+pub mod export;
+pub mod speakers;
+pub mod store;
+pub mod transcribe;
+pub mod wav;
+
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Meeting preferences, kept beside the meetings so the `mcp` command can read them.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Config {
+    /// The user has seen the reminder to ask everyone before recording.
+    pub consent_acknowledged: bool,
+    pub record_system_audio: bool,
+    /// Lets AI assistants read meetings through `hanasu-dictation mcp`.
+    pub ai_access: bool,
+    /// Tells remote speakers apart with a model on this computer.
+    pub separate_speakers: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            consent_acknowledged: false,
+            record_system_audio: true,
+            ai_access: false,
+            separate_speakers: false,
+        }
+    }
+}
+
+impl Config {
+    pub fn load(data_dir: &Path) -> Self {
+        std::fs::read(store::root(data_dir).join("settings.json"))
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, data_dir: &Path) -> Result<(), &'static str> {
+        let error = "Hanasu couldn't save your meeting settings.";
+        let root = store::root(data_dir);
+        std::fs::create_dir_all(&root).map_err(|_| error)?;
+        let mut file = tempfile::NamedTempFile::new_in(&root).map_err(|_| error)?;
+        serde_json::to_writer(&mut file, self).map_err(|_| error)?;
+        file.persist(root.join("settings.json"))
+            .map_err(|_| error)?;
+        Ok(())
+    }
+}
+
+/// What the Meetings view asks for.
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Request {
+    List,
+    Open {
+        id: u64,
+    },
+    /// Back to the list, so the open meeting stops being sent.
+    Close,
+    Start,
+    Stop,
+    AcknowledgeConsent,
+    SaveOptions {
+        record_system_audio: bool,
+        ai_access: bool,
+        separate_speakers: bool,
+    },
+    Rename {
+        id: u64,
+        title: String,
+    },
+    RenameSpeaker {
+        id: u64,
+        speaker: String,
+        name: String,
+    },
+    Delete {
+        id: u64,
+    },
+    Search {
+        query: String,
+    },
+    Export {
+        id: u64,
+        format: export::Format,
+    },
+    ShowExports,
+    Play {
+        id: u64,
+        start_ms: u64,
+    },
+    StopPlayback,
+    Transcribe {
+        id: u64,
+    },
+    SeparateSpeakers {
+        id: u64,
+    },
+    DownloadSpeakerModel,
+    CancelSpeakerModel,
+    Summarize {
+        id: u64,
+    },
+    Ask {
+        id: Option<u64>,
+        question: String,
+    },
+}
+
+/// Whether this computer can record its own sound next to the microphone.
+pub fn system_audio_supported() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos_version().is_some_and(|version| version >= (14, 6))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
+
+/// A sentence for the Meetings view about what gets recorded on this system.
+pub fn system_audio_note() -> &'static str {
+    if cfg!(windows) {
+        "Hanasu records your microphone and everything this computer plays, such as the other people on a call."
+    } else if cfg!(target_os = "linux") {
+        "Hanasu records your microphone and everything this computer plays, such as the other people on a call. This needs PulseAudio or PipeWire."
+    } else if system_audio_supported() {
+        "Hanasu records your microphone and everything this Mac plays. The first time, macOS asks you to allow Hanasu to record system audio."
+    } else {
+        "On this Mac, Hanasu records your microphone only. Recording the other people on a call needs macOS 14.6 or later."
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_version() -> Option<(u32, u32)> {
+    let mut buffer = [0_u8; 32];
+    let mut size = buffer.len();
+    let status = unsafe {
+        libc::sysctlbyname(
+            c"kern.osproductversion".as_ptr(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    let text = std::str::from_utf8(buffer.get(..size)?).ok()?;
+    let mut parts = text.trim_end_matches('\0').split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts
+        .next()
+        .and_then(|minor| minor.parse().ok())
+        .unwrap_or(0);
+    Some((major, minor))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meeting_settings_default_to_private_and_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config::load(dir.path());
+        assert!(!config.ai_access && !config.consent_acknowledged && config.record_system_audio);
+        Config {
+            ai_access: true,
+            ..config
+        }
+        .save(dir.path())
+        .unwrap();
+        assert!(Config::load(dir.path()).ai_access);
+    }
+
+    #[test]
+    fn dashboard_requests_use_an_action_tag() {
+        let request: Request =
+            serde_json::from_str(r#"{"action":"export","id":5,"format":"srt"}"#).unwrap();
+        assert!(matches!(
+            request,
+            Request::Export {
+                id: 5,
+                format: export::Format::Srt
+            }
+        ));
+        let request: Request =
+            serde_json::from_str(r#"{"action":"ask","id":null,"question":"What?"}"#).unwrap();
+        assert!(matches!(request, Request::Ask { id: None, .. }));
+    }
+}

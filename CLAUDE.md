@@ -108,6 +108,12 @@ On-device text models live in `textmodel.rs`: Qwen3 GGUF files from `assets/text
 
 `updater.rs` decides how the running copy was installed (`Package::current()`: Setup, Portable, or Deb) and returns `None` when self-update must stay off, such as for a Microsoft Store (MSIX) install. It reads `updates.json` from the project website and GitHub releases, and verifies SHA-256 before installing.
 
+### Meetings and MCP
+
+`src/meetings/` holds meeting notes: `capture.rs` records the microphone and the computer's sound (WASAPI loopback on Windows, the PulseAudio monitor of the default sink on Linux, a Core Audio tap on macOS 14.6+) into two 16 kHz WAV tracks that are written as they grow; `transcribe.rs` cuts them at pauses (`chunks.rs`) and transcribes with the same `Source` as dictation; `speakers.rs` optionally splits "Others" with the Sortformer diarization model through transcribe-cpp; `assist.rs` writes summaries and answers through one `(instructions, text) -> text` function backed by the cleanup endpoint. Meetings live in `<data>/meetings/<id>/`. `src/app/meetings_ui.rs` is the `App` glue (`Event::Meeting`, `Command::Meeting`), and `ui/meetings.js` is the view.
+
+`hanasu-dictation mcp` (`src/mcp.rs`) is a stdio MCP server with read-only meeting tools. It refuses every tool call unless "Let AI assistants read your meetings" is on, and it must never print anything but protocol messages to stdout.
+
 ## Legacy identifiers
 
 These keep existing installs working. Do not rename them:
