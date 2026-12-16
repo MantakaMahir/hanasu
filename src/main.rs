@@ -12,6 +12,8 @@ mod dashboard;
 #[cfg_attr(not(windows), path = "unix/delivery.rs")]
 mod delivery;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod file_dialogs;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod library;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod license;
