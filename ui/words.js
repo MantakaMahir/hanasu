@@ -212,9 +212,9 @@ $("entry-dialog").addEventListener("close", () => {
   setEntryEditing(false);
 });
 
-const appReceive = window.hanasuReceive;
+const receiveBeforeWords = window.hanasuReceive;
 window.hanasuReceive = (message) => {
-  appReceive(message);
+  receiveBeforeWords(message);
   const { type, data } = message;
   switch (type) {
     case "entry":

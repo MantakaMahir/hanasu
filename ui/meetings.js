@@ -328,7 +328,7 @@ function scrollToLine() {
   row?.scrollIntoView({ block: "center" });
 }
 
-const appReceive = window.hanasuReceive;
+const receiveBeforeMeetings = window.hanasuReceive;
 window.hanasuReceive = (message) => {
   const { type, data } = message;
   switch (type) {
@@ -371,7 +371,7 @@ window.hanasuReceive = (message) => {
       }
       break;
     }
-    default: appReceive?.(message);
+    default: receiveBeforeMeetings?.(message);
   }
 };
 
