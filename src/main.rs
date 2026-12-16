@@ -30,6 +30,8 @@ mod status;
 mod transcription;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod updater;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod workspace;
 
 #[cfg(windows)]
 fn main() {
