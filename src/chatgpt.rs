@@ -18,6 +18,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 pub const TRANSCRIPTION_URL: &str = "https://chatgpt.com/backend-api/transcribe";
+/// The text route that the Codex CLI uses with the same sign-in. It is undocumented.
+pub const RESPONSES_URL: &str = "https://chatgpt.com/backend-api/codex/responses";
+pub const TEXT_MODEL: &str = "gpt-6-luna";
 pub const SIGN_IN: &str = "Sign in with ChatGPT from Hanasu's setup screen.";
 
 const ISSUER: &str = "https://auth.openai.com";

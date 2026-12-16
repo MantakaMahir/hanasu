@@ -35,7 +35,7 @@ const icons = {
   play: '<path d="m8 5 11 7-11 7z"/>',
 };
 
-const promptNames = { verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
+const promptNames = { polish: "Polish", verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
 const shortcutText = {
   hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut."],
   toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop."],
@@ -320,7 +320,7 @@ function renderStyles() {
   $("cleanup-url-fields").hidden = reuse;
   $("cleanup-url").disabled = reuse;
   $("cleanup-key").disabled = reuse;
-  $("disconnect-cleanup").hidden = !state.can_clean_up;
+  $("disconnect-cleanup").hidden = !endpoint && !(canReuse && settings.custom_endpoint.cleanup_model);
   $("disconnect-cleanup").disabled = cleanupPending || phase !== "idle";
   $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
   $("cleanup-key").placeholder = $("remove-cleanup-key").hidden ? "" : "Leave blank to keep your saved key";
@@ -332,7 +332,9 @@ function renderStyles() {
   $("cleanup-shortcut-hint").textContent = state.shortcut_limit || (settings.cleanup_shortcut && !state.cleanup_shortcut_available
     ? "This shortcut is unavailable. Choose another shortcut."
     : "Press a key combination here. Press Delete to clear the shortcut.");
-  $("style-explanation").textContent = state.can_clean_up
+  $("style-explanation").textContent = settings.provider === "chatgpt" && !endpoint
+    ? "Cleanup uses your ChatGPT account, so you don’t need this. Fill it in only to use a different model."
+    : state.can_clean_up
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
   const selected = $("selected-prompt");

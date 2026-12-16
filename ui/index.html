@@ -140,13 +140,14 @@
         </section>
 
         <section id="styles" class="view" aria-labelledby="styles-title" hidden>
-          <header class="page-title"><h1 id="styles-title">Styles</h1><p>Clean up transcripts with a prompt and a chat model.</p></header>
+          <header class="page-title"><h1 id="styles-title">Styles</h1><p>Choose how Hanasu tidies your words before you paste them.</p></header>
           <div class="panel form-panel" aria-labelledby="prompt-title">
             <h2 id="prompt-title">Prompt</h2>
-            <p>Add <code>${output}</code> where the transcript goes. Choose Verbatim to skip cleanup.</p>
+            <p>Polish removes filler words, formats lists, and follows spoken edits such as “remove the previous thing”. Verbatim keeps every word.</p>
             <label class="field-label" for="selected-prompt">Selected prompt</label>
             <div class="field-row"><select id="selected-prompt"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
             <div class="form-actions" id="copy-prompt-row" hidden><button type="button" class="button outline" data-action="duplicate_prompt">Customize a copy</button></div>
+              <p class="helper">Add <code>${output}</code> where the transcript goes.</p>
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
               <label class="field-label" for="prompt-instructions">Instructions</label><textarea id="prompt-instructions" rows="10" maxlength="10000" spellcheck="false" required></textarea>

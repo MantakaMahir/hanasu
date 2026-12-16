@@ -441,6 +441,9 @@ impl Settings {
     pub fn style(&self) -> Style {
         self.style.unwrap_or(if self.cleanup {
             Style::Clean
+        } else if self.provider == Provider::ChatGpt {
+            // ChatGPT already receives the recording, so polishing the text shares nothing new.
+            Style::Polish
         } else {
             Style::Verbatim
         })
@@ -448,6 +451,7 @@ impl Settings {
 
     pub fn can_clean_up(&self) -> bool {
         self.cleanup_endpoint.is_some()
+            || self.provider == Provider::ChatGpt
             || (self.provider == Provider::Custom
                 && self
                     .custom_endpoint
@@ -885,6 +889,19 @@ mod tests {
         let local = load(r#"{"provider":"local","local_model":"whisper-small"}"#, false);
         assert!(local.provider == Provider::Local);
         assert_eq!(local.local_model.as_deref(), Some("whisper-small"));
+    }
+
+    #[test]
+    fn chatgpt_polishes_by_default_and_other_providers_do_not() {
+        let mut settings = Settings::default();
+        assert!(settings.active_style() == Style::Polish);
+        settings.style = Some(Style::Verbatim);
+        assert!(settings.active_style() == Style::Verbatim);
+        settings.style = None;
+        settings.provider = Provider::Local;
+        assert!(settings.active_style() == Style::Verbatim);
+        settings.style = Some(Style::Polish);
+        assert!(settings.active_style() == Style::Verbatim);
     }
 
     #[test]

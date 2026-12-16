@@ -16,7 +16,7 @@ People who dictate short bursts into desktop apps, including speakers who altern
 
 ## Capabilities and constraints
 
-Support ChatGPT browser sign-in, open-source models that run on the device, and a separate OpenAI-compatible custom endpoint. Models are downloaded only when the user asks, and on-device audio never leaves the computer. Store the ChatGPT sign-in and custom keys in Windows Credential Manager or the Linux Secret Service keyring. Save transcript history and vocabulary locally. Recordings are kept on disk only when the user opts in. Dictionary hints may travel with the recording. Snippets are applied locally, and cleanup styles send text to the selected chat endpoint. Use real local usage for dashboard metrics.
+Support ChatGPT browser sign-in, open-source models that run on the device, and a separate OpenAI-compatible custom endpoint. Models are downloaded only when the user asks, and on-device audio never leaves the computer. Store the ChatGPT sign-in and custom keys in Windows Credential Manager or the Linux Secret Service keyring. Save transcript history and vocabulary locally. Recordings are kept on disk only when the user opts in. Dictionary hints may travel with the recording. Snippets are applied locally, and cleanup styles send text to ChatGPT when it is the provider, or to the selected chat endpoint. Use real local usage for dashboard metrics.
 
 ## Brand commitments
 

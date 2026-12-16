@@ -71,7 +71,7 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 `cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
-Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
+Cleanup ("Styles") is a second request applied to the transcript text. It uses a separate OpenAI-compatible chat endpoint when one is saved. Otherwise, with the ChatGPT provider, it uses the undocumented Codex responses route with the same sign-in (`chatgpt::RESPONSES_URL`), and `Style::Polish` is the default. `cargo test --locked polishes_with_chatgpt -- --ignored --nocapture` runs it on sample dictations with your saved sign-in. If it fails, the original transcript is kept.
 
 ### Storage
 
