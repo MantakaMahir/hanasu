@@ -10,13 +10,9 @@ const icons = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M20 10l1-2-2-2-2 1-2-1-1-3h-4L9 6 7 7 5 6 3 8l1 2v4l-1 2 2 2 2-1 2 1 1 3h4l1-3 2-1 2 1 2-2-1-2z"/>',
   minimize: '<path d="M5 12h14"/>',
   maximize: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
-  chevron: '<path d="m9 6 6 6-6 6"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-  text: '<path d="M5 4h14M12 4v16m-4 0h8M5 4v4m14-4v4"/>',
-  speed: '<path d="M4 18a9 9 0 1 1 16 0M12 12l4-4M5 18h14"/><circle cx="12" cy="12" r="1"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   trash: '<path d="M4 7h16m-10-3h4m-8 3 1 13h10l1-13M10 10v7m4-7v7"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -24,8 +20,8 @@ const icons = {
   refresh: '<path d="M20 8a8 8 0 0 0-14-2L4 8m0-4v4h4m-4 8a8 8 0 0 0 14 2l2-2m0 4v-4h-4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M15 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
-  check: '<path d="m5 12 4 4L19 6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  logout: '<path d="M10 4H5v16h5m4-4 4-4-4-4m4 4H9"/>',
   terminal: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
   circle: '<circle cx="12" cy="12" r="8"/>',
   message: '<path d="M20 16a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8m-8 4h5"/>',
@@ -45,6 +41,8 @@ const shortcutText = {
 const $ = (id) => document.getElementById(id);
 const prettyNumber = new Intl.NumberFormat();
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const shortDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const shortTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 const navLinks = [...document.querySelectorAll("[data-view]")];
 const chatgptSetup = {
@@ -87,6 +85,62 @@ let promptQueued = false;
 let sentProviderKey = "";
 let sentCleanupKey = "";
 const rendered = {};
+
+// At rest the bars draw the Hanasu waveform. While recording they trace the microphone.
+// The extra bar waits past the right edge and shows the sound arriving now.
+const restingBars = [8, 13, 20, 29, 47, 65, 48, 33, 65, 82, 100, 73, 42, 29, 21, 14, 8, 0];
+const barStep = 50;
+const barPitch = 8;
+const bars = restingBars.map(() => document.createElement("i"));
+const strip = document.createElement("span");
+strip.append(...bars);
+$("signal").append(strip);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let levels = [];
+let level = 0;
+let peak = 0;
+let signalFrame;
+let clockTimer;
+
+function drawBars(heights, shift = 0) {
+  bars.forEach((bar, index) => { bar.style.height = `${heights[index]}%`; });
+  strip.style.transform = `translateX(${-shift}px)`;
+}
+
+function startSignal() {
+  const started = Date.now();
+  const tick = () => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    $("record-clock").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  };
+  let stepped = performance.now();
+  // The newest sound enters on the right and moves left, as in the pill.
+  const frame = (now) => {
+    // A hidden window draws no frames, so skip what was missed.
+    if (now - stepped > 1000) stepped = now;
+    while (now - stepped >= barStep) {
+      levels = [...levels.slice(1), level];
+      peak = level;
+      stepped += barStep;
+    }
+    levels[levels.length - 1] = peak;
+    drawBars(levels.map((value) => 5 + 95 * value), calm.matches ? 0 : barPitch * Math.max(0, now - stepped) / barStep);
+    signalFrame = requestAnimationFrame(frame);
+  };
+  levels = bars.map(() => 0);
+  level = peak = 0;
+  tick();
+  clockTimer = setInterval(tick, 250);
+  signalFrame = requestAnimationFrame(frame);
+}
+
+function stopSignal() {
+  clearInterval(clockTimer);
+  cancelAnimationFrame(signalFrame);
+  drawBars(restingBars);
+}
+
+drawBars(restingBars);
 
 // Rebuilding a list is the slow part of an update, so skip it when nothing changed.
 function changed(name, ...data) {
@@ -205,7 +259,18 @@ function entryRow(entry, full = false) {
     }
     actions.append(iconButton("trash", "Delete dictation", "delete_entry", { id: entry.id }));
   }
-  row.append(icon("text", "row-leading"), summary, actions);
+  row.append(summary, actions);
+  return row;
+}
+
+// Home shows only when it was said. Word count and length are in the popup and History.
+function recentRow(entry) {
+  const row = entryRow(entry);
+  const when = new Date(entry.created_at);
+  const today = when.toDateString() === new Date().toDateString();
+  const meta = row.querySelector(".helper");
+  if (!Number.isNaN(when.getTime())) meta.textContent = (today ? shortTime : shortDay).format(when);
+  row.lastChild.before(meta);
   return row;
 }
 
@@ -374,13 +439,18 @@ function renderChannels(selected = $("input-channel").value) {
   const select = $("input-channel");
   select.replaceChildren(new Option("Average all channels", ""), ...Array.from({ length: count }, (_, index) => new Option(`Channel ${index + 1}`, index + 1)));
   if (selected && Number(selected) <= count) select.value = selected;
-  select.disabled = count < 2;
+  showSetting("input-channel", count > 1);
 }
 
 function selectedLanguages() {
   return [...$("language-options").querySelectorAll("input:checked")].map((input) => input.value);
 }
 
+function showSetting(id, visible) {
+  $(id).closest(".setting-row").hidden = !visible;
+}
+
+// Settings that can't take effect right now are hidden. Their saved values stay.
 function syncSettingsControls() {
   $("behavior-hint").textContent = shortcutText[$("shortcut-behavior").value][2];
   const languages = selectedLanguages();
@@ -388,12 +458,23 @@ function syncSettingsControls() {
     ? state.languages.filter(([code]) => languages.includes(code)).map(([, name]) => name).join(", ")
     : "Automatic detection";
   $("language-options").querySelectorAll("input").forEach((input) => { input.disabled = !input.checked && languages.length >= 5; });
+  const shortcuts = !state.shortcut_limit;
+  const feedback = $("audio-feedback").checked;
   $("start-hidden").disabled = !state.can_show_tray || !$("show-tray").checked;
-  $("overlay-position").disabled = !state.can_float || !$("show-overlay").checked;
-  $("paste-shortcut").disabled = Boolean(state.shortcut_limit) || !$("auto-paste").checked;
-  $("feedback-volume").disabled = !$("audio-feedback").checked;
-  $("output-device").disabled = !$("audio-feedback").checked;
-  $("preview-sound").disabled = !$("audio-feedback").checked || phase !== "idle";
+  $("preview-sound").disabled = phase !== "idle";
+  $("shortcut").hidden = !shortcuts;
+  $("languages-group").hidden = state.settings.provider === "chatgpt";
+  showSetting("shortcut-behavior", shortcuts);
+  showSetting("cancel-shortcut", shortcuts);
+  showSetting("auto-paste", shortcuts);
+  showSetting("paste-shortcut", shortcuts && $("auto-paste").checked);
+  showSetting("output-device", feedback);
+  showSetting("feedback-volume", feedback);
+  showSetting("show-tray", state.can_show_tray);
+  showSetting("start-hidden", !$("start-hidden").disabled);
+  showSetting("show-overlay", state.can_float);
+  showSetting("overlay-position", state.can_float && $("show-overlay").checked);
+  showSetting("recording-days", $("save-recordings").checked || state.history.some((entry) => entry.has_recording));
   $("volume-label").textContent = `${$("feedback-volume").value}%`;
 }
 
@@ -406,18 +487,7 @@ function renderSettings() {
   populateDevices($("output-device"), outputs, editing ? $("output-device").value : dictation.output_device || "");
   renderChannels(editing ? $("input-channel").value : String(dictation.channel || ""));
   $("shortcut").placeholder = state.default_shortcut;
-  $("shortcut").disabled = Boolean(state.shortcut_limit);
-  $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
-  $("cancel-shortcut").disabled = Boolean(state.shortcut_limit);
-  $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Press a key combination or Escape. Press Delete to clear.";
   $("shortcut-help").textContent = state.shortcut_limit || "Hold Ctrl, Alt, Shift, or Win (one or more) and press one other key, such as Ctrl + Shift + Space.";
-  $("auto-paste").disabled = Boolean(state.shortcut_limit);
-  $("show-tray").disabled = !state.can_show_tray;
-  $("tray-hint").textContent = state.can_show_tray ? "Closing the window leaves Hanasu running when the tray icon is visible." : "A system tray isn’t available in this session.";
-  $("show-overlay").disabled = !state.can_float;
-  $("overlay-hint").textContent = state.can_float
-    ? "Display listening and processing status without taking focus."
-    : "Recording status appears on Home in this desktop session.";
   const options = $("language-options");
   if (!options.children.length) {
     for (const [code, name] of state.languages) {
@@ -552,9 +622,8 @@ function renderChatgptSetup() {
   const actionWasFocused = document.activeElement === primary;
   panel.hidden = !setup;
   $("dictation-hero").hidden = setup;
-  $("chatgpt-ready").hidden = !chatgpt || setup;
   $("first-dictation-hint").hidden = !chatgpt || setup || state.history.length > 0 || !$("dictation-preview").hidden;
-  document.querySelector(".metrics").hidden = setup && state.history.length === 0;
+  document.querySelector(".metrics").hidden = state.metrics.words === 0;
   $("recent-dictations").hidden = setup && state.history.length === 0;
   $("home-title").textContent = setup ? "Set up dictation" : "Home";
   if (!setup) {
@@ -723,12 +792,10 @@ function renderProvider() {
   chatgptButton.disabled = providerDirty || providerPending || busy;
   chatgptButton.dataset.action = step.action || "";
   chatgptButton.textContent = step.button || "";
-  $("check-chatgpt").hidden = !savedChatgpt || ["signing_in", "signing_out"].includes(state.chatgpt.status);
+  $("check-chatgpt").hidden = !savedChatgpt || ["signing_in", "signing_out", "signed_in"].includes(state.chatgpt.status);
   $("check-chatgpt").disabled = providerDirty || chatgptBusy || providerPending || busy;
   const signedIn = savedChatgpt && state.chatgpt.status === "signed_in";
   $("chatgpt-hint").hidden = signedIn;
-  $("chatgpt-account").hidden = !(signedIn && state.chatgpt_account?.email);
-  $("chatgpt-account-name").textContent = signedIn ? state.chatgpt_account?.email || "" : "";
   $("logout-chatgpt").hidden = !signedIn;
   $("logout-chatgpt").disabled = providerDirty || providerPending || chatgptBusy || busy;
   $("key-hint").textContent = sameEndpoint && state.has_key
@@ -740,17 +807,17 @@ function renderProvider() {
   $("profile-name").textContent = account?.name || { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
   $("profile-email").textContent = account?.email || status.label;
   $("connection-status").textContent = status.label;
+  $("profile-status").hidden = Boolean(status.ready);
   const profile = $("profile-button");
   const waiting = settings.provider === "chatgpt" && ["unchecked", "checking", "signing_in", "signing_out"].includes(state.chatgpt.status);
   document.querySelector(".sidebar-footer").dataset.connection = status.ready ? "ready" : waiting ? "waiting" : "action";
-  profile.title = [$("profile-name").textContent, account?.email, status.label, "Profile and settings"].filter(Boolean).join(" · ");
-  if (profile.getAttribute("aria-label") !== profile.title) profile.setAttribute("aria-label", profile.title);
+  profile.title = [$("profile-name").textContent, account?.email].filter(Boolean).join(" · ");
+  const profileLabel = `${profile.title} · ${status.label}`;
+  if (profile.getAttribute("aria-label") !== profileLabel) profile.setAttribute("aria-label", profileLabel);
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Not finished" : status.label;
-  if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
-  if (tag.getAttribute("aria-label") !== label) tag.setAttribute("aria-label", label);
-  $("provider-check").hidden = !(chatgpt || local) || !status.ready || providerDirty || providerPending;
-  tag.dataset.ready = String(!providerDirty && Boolean(status.ready));
+  tag.hidden = Boolean(status.ready) && !providerDirty && !providerPending;
+  if (tag.textContent !== label) tag.textContent = label;
 }
 
 function updateActionDisabled() {
@@ -799,7 +866,7 @@ function renderState(next) {
   $("hero-shortcut").hidden = !state.shortcut_available;
   $("hero-manual").hidden = state.shortcut_available;
   $("hero-manual").textContent = state.shortcut_limit ? "Record here and paste the transcript from your clipboard." : "Record here or choose an available shortcut in Settings.";
-  $("shortcut-link").textContent = state.shortcut_limit ? "Open settings" : "Change shortcut";
+  $("shortcut-link").hidden = Boolean(state.shortcut_limit);
   $("hotkey-label").textContent = shownShortcut(state.settings.shortcut).replaceAll("+", " + ");
   const [prefix, suffix] = shortcutText[state.settings.dictation.behavior];
   $("shortcut-prefix").textContent = prefix;
@@ -809,8 +876,8 @@ function renderState(next) {
   const minutes = state.metrics.saved_minutes;
   $("saved").textContent = minutes >= 60 ? `${(minutes / 60).toFixed(1)} hr` : minutes > 0 && minutes < 1 ? "<1 min" : `${Math.floor(minutes)} min`;
   const recent = $("recent-list");
-  const recentChanged = changed("recent", state.history.slice(0, 3), state.settings.save_history);
-  if (recentChanged) recent.replaceChildren(...state.history.slice(0, 3).map((entry) => entryRow(entry)));
+  const recentChanged = changed("recent", state.history.slice(0, 3), state.settings.save_history, new Date().toDateString());
+  if (recentChanged) recent.replaceChildren(...state.history.slice(0, 3).map(recentRow));
   if (recentChanged && !state.history.length) {
     recent.append(state.settings.save_history
       ? empty("wave", "Your dictations will appear here", "Try the microphone above, or use your shortcut in another app.")
@@ -848,14 +915,17 @@ function updateRecordButton() {
     : labels[phase];
   drawIcon(button.querySelector("[data-icon]"), phase === "recording" ? "stop" : "mic");
   document.querySelector(".hero").dataset.phase = phase;
+  document.querySelector(".hero").dataset.ready = String(Boolean(state && providerStatus().ready));
   $("cancel-recording").hidden = phase !== "recording" && phase !== "opening";
   document.querySelector('[data-action="transcribe_file"]').disabled = !state || phase !== "idle";
 }
 
 function updatePhase({ state: nextPhase, text, can_stop = true }) {
+  if (nextPhase === "recording" && phase !== "recording") startSignal();
+  if (nextPhase !== "recording" && phase === "recording") stopSignal();
   phase = nextPhase;
+  $("record-clock").hidden = phase !== "recording";
   if (phase === "opening") $("dictation-preview").hidden = true;
-  $("dictation-help").hidden = phase !== "idle" || !text || /^(Copied|Pasted|Recording cancelled|Transcript saved)/.test(text);
   canStopRecording = can_stop;
   if (state) {
     renderProvider();
@@ -866,15 +936,18 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   updateRecordButton();
   const message = $("record-message");
   const homeVisible = currentView === "home" && !$("dictation-hero").hidden;
-  const showOnHome = Boolean(text) && (phase !== "idle" || homeVisible);
+  const showOnHome = Boolean(text) && text !== $("try-label").textContent && (phase !== "idle" || homeVisible);
   message.hidden = !showOnHome;
   message.textContent = showOnHome ? text : "";
+  const needsHelp = showOnHome && phase === "idle" && !/^(Copied|Pasted|Recording cancelled|Transcript saved)/.test(text);
+  $("help-microphone").hidden = !needsHelp;
+  $("help-provider").hidden = !needsHelp || text.startsWith("No text");
   clearTimeout(recordMessageTimer);
   if (phase === "idle") {
     saveSettings();
     saveQueued();
     if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
-    recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
+    if (!needsHelp) recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
   $("history-status").hidden = phase === "idle" || !text;
   $("history-status").textContent = text;
@@ -927,7 +1000,11 @@ function handleAction(button) {
       askConfirmation("Delete this dictation?", "Its transcript and any saved recording will be removed from this device.", "Delete dictation", () => send(action, { id: Number(id) }));
       break;
     case "close_entry": $("entry-dialog").close(); break;
-    case "copy_open_entry": if (currentEntry) send("copy", { id: currentEntry.id }); break;
+    case "copy_open_entry":
+      if (currentEntry) send("copy", { id: currentEntry.id });
+      // The "Copied" message shows on the page behind.
+      $("entry-dialog").close();
+      break;
     case "delete_open_entry": {
       if (!currentEntry) break;
       const entryId = currentEntry.id;
@@ -1095,7 +1172,7 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
   const view = button.dataset.view || button.dataset.go;
-  if (view) $("profile-menu").hidePopover();
+  if (view || button.dataset.action) $("profile-menu").hidePopover();
   if (view && view !== currentView) focusAfterChatgptSetup = false;
   if (view && (currentView !== view || button.dataset.go)) showView(view);
   if (button.dataset.scroll) $(button.dataset.scroll).scrollIntoView({ block: "center" });
@@ -1207,6 +1284,12 @@ document.addEventListener("visibilitychange", () => { if (state && !document.hid
 $("automatic-update-checks").addEventListener("change", (event) => {
   send("set_automatic_update_checks", { enabled: event.target.checked });
 });
+// Press, not click: selecting text and letting go outside must not close the popup.
+document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("pointerdown", (event) => {
+  const box = dialog.getBoundingClientRect();
+  const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+  if (event.target === dialog && !inside) dialog.close();
+}));
 $("update-dialog").addEventListener("close", () => send("dismiss_update"));
 $("confirm-dialog").addEventListener("close", () => {
   if ($("confirm-dialog").returnValue === "confirm") confirmAction?.();
@@ -1219,10 +1302,15 @@ window.hanasuReceive = ({ type, data }) => {
     case "state": renderState(data); break;
     case "dictation_preview":
       $("dictation-preview-text").textContent = data;
-      $("dictation-preview").hidden = false;
+      // With history on, the transcript is already the first recent dictation.
+      $("dictation-preview").hidden = state.settings.save_history;
       $("first-dictation-hint").hidden = true;
       break;
     case "phase": updatePhase(data); break;
+    case "level":
+      level = data;
+      peak = Math.max(peak, level);
+      break;
     case "model_progress": {
       const model = state?.local_models.find((item) => item.id === data.id);
       if (state?.model_download) state.model_download.received = data.received;

@@ -84,7 +84,7 @@ Hanasu offers three separate providers in **Settings**.
 
 1. Open Hanasu and select **Sign in with ChatGPT**. There is nothing else to install.
 2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step.
-3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript.
+3. When the microphone on Home turns purple, select it and stop the recording to see and copy your transcript.
 
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 

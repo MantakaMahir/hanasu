@@ -25,17 +25,18 @@
         <button class="nav-link" data-view="history"><span data-icon="history"></span><span>History</span></button>
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="styles"><span data-icon="pen"></span><span>Styles</span></button>
+        <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
       </nav>
       <footer class="sidebar-footer">
-        <button type="button" class="profile-button" id="profile-button" popovertarget="profile-menu" aria-label="Profile and settings" title="Profile and settings">
+        <button type="button" class="profile-button" id="profile-button" popovertarget="profile-menu" aria-label="Profile" title="Profile">
           <span class="profile-avatar"><span data-icon="user"></span><span class="connection-light"></span></span>
           <span class="profile-identity"><strong id="profile-name">Transcription</strong><span id="profile-email">Loading…</span></span>
         </button>
         <div class="profile-menu" id="profile-menu" popover>
-          <p class="profile-status"><span class="connection-light"></span><span id="connection-status">Loading…</span></p>
-          <nav class="profile-links" aria-label="Profile and settings">
-            <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
+          <p class="profile-status" id="profile-status"><span class="connection-light"></span><span id="connection-status">Loading…</span></p>
+          <nav class="profile-links" aria-label="Profile">
             <button class="nav-link" data-view="about"><span data-icon="info"></span><span>About</span></button>
+            <button type="button" class="nav-link" id="logout-chatgpt" data-action="logout_chatgpt" hidden><span data-icon="logout"></span><span>Sign out</span></button>
           </nav>
         </div>
       </footer>
@@ -46,7 +47,14 @@
         <p class="inline-error" id="library-error" hidden></p>
 
         <section id="home" class="view" aria-labelledby="home-title">
-          <header class="page-title"><h1 id="home-title">Home</h1></header>
+          <header class="page-title home-title">
+            <h1 id="home-title">Home</h1>
+            <section class="metrics" aria-label="Usage from saved dictations" hidden>
+              <span><strong id="words">0</strong> words dictated</span>
+              <span>You speak <strong id="speed">—</strong> words per minute</span>
+              <span title="Estimated against typing at 40 words per minute"><strong id="saved">0 min</strong> faster than typing</span>
+            </section>
+          </header>
           <section id="chatgpt-setup" class="panel setup-panel" aria-labelledby="setup-title" hidden>
             <div class="setup-symbol" data-icon="terminal"></div>
             <div class="setup-copy" role="status" aria-atomic="true">
@@ -68,35 +76,24 @@
             </details>
           </section>
           <div class="hero" id="dictation-hero">
-            <svg class="hero-signal" viewBox="0 0 250 170" aria-hidden="true" fill="none">
-              <path d="M0 85h250" stroke="currentColor" opacity=".25"/>
-              <path d="M23 78v14m14-18v22m14-28v34m14-42v50m14-65v80m14-95v110m14-96v82m14-69v56m14-83v110m14-125v140m14-155v170m14-147v124m14-98v72m14-61v50m14-43v36m14-30v24m14-19v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-              <circle class="signal-point" cx="163" cy="85" r="5"/>
-            </svg>
+            <div class="hero-signal" id="signal" aria-hidden="true"></div>
             <div class="hero-inner">
-              <div class="hero-symbol" data-icon="mic"></div>
-              <h2 id="hero-title">Dictate</h2>
-               <p id="chatgpt-ready" class="ready-line" role="status" hidden><span data-icon="check"></span>ChatGPT connected. Ready to dictate.</p>
+              <button type="button" id="try-button" class="record-button" data-action="record" disabled><span class="record-symbol" data-icon="mic"></span><span id="try-label">Try dictation</span></button>
                <p id="first-dictation-hint" hidden>Try saying: “I’ll send the draft tomorrow.”</p>
-              <p id="hero-description"><span id="hero-shortcut"><span id="shortcut-prefix">Hold</span> <kbd id="hotkey-label">Ctrl + Shift + F9</kbd><span id="shortcut-suffix"> to record. Release to transcribe.</span></span><span id="hero-manual" hidden></span></p>
-              <div class="hero-actions">
-                <button id="try-button" class="button lavender" data-action="record" disabled><span data-icon="mic"></span><span id="try-label">Try dictation</span></button>
-                <button id="cancel-recording" class="hero-link" type="button" data-action="cancel_recording" hidden>Cancel recording</button>
-                <button class="hero-link" data-go="settings" data-scroll="shortcut"><span id="shortcut-link">Change shortcut</span> <span data-icon="arrow"></span></button>
+              <div class="hero-line">
+                <p id="hero-description"><span id="hero-shortcut"><span id="shortcut-prefix">Hold</span> <kbd id="hotkey-label">Ctrl + Shift + F9</kbd><span id="shortcut-suffix"> to record. Release to transcribe.</span></span><span id="hero-manual" hidden></span></p>
+                <p id="record-message" role="status" hidden></p>
+                <span id="record-clock" role="timer" hidden></span>
+                <button id="cancel-recording" class="hero-link" type="button" data-action="cancel_recording" hidden>Cancel</button>
+                <button class="hero-link" id="shortcut-link" data-go="settings" data-scroll="shortcut">Change shortcut <span data-icon="arrow"></span></button>
+                <button type="button" class="hero-link" id="help-microphone" data-go="settings" data-scroll="microphone" hidden>Check microphone <span data-icon="arrow"></span></button>
+                <button type="button" class="hero-link" id="help-provider" data-go="settings" hidden>Check provider <span data-icon="arrow"></span></button>
               </div>
-              <p class="hero-message" id="record-message" role="status" hidden></p>
             </div>
           </div>
           <section id="dictation-preview" class="panel form-panel" aria-labelledby="dictation-preview-title" hidden>
             <h2 id="dictation-preview-title">Your transcript</h2>
             <p id="dictation-preview-text" class="entry-text" role="status"></p>
-          </section>
-          <p id="dictation-help" class="helper" hidden><button type="button" class="text-button" data-go="settings" data-scroll="microphone">Check microphone settings</button> · <button type="button" class="text-button" data-go="settings">Check your provider</button></p>
-
-          <section class="metrics" aria-label="Usage from saved dictations">
-            <div class="metric"><div class="metric-icon green" data-icon="text"></div><div><strong id="words">0</strong><span>Words dictated</span></div></div>
-            <div class="metric"><div class="metric-icon lavender-bg" data-icon="speed"></div><div><strong id="speed">—</strong><span>Words per minute</span></div></div>
-            <div class="metric" title="Estimated from saved dictations against typing at 40 words per minute"><div class="metric-icon sun" data-icon="clock"></div><div><strong id="saved">0 min</strong><span>Estimated time saved</span></div></div>
           </section>
 
           <section id="recent-dictations" class="recent" aria-labelledby="recent-title">
@@ -147,10 +144,10 @@
             <label class="field-label" for="selected-prompt">Selected prompt</label>
             <div class="field-row"><select id="selected-prompt"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
             <div class="form-actions" id="copy-prompt-row" hidden><button type="button" class="button outline" data-action="duplicate_prompt">Customize a copy</button></div>
-              <p class="helper">Add <code>${output}</code> where the transcript goes.</p>
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
               <label class="field-label" for="prompt-instructions">Instructions</label><textarea id="prompt-instructions" rows="10" maxlength="10000" spellcheck="false" required></textarea>
+              <p class="helper">Add <code>${output}</code> where the transcript goes.</p>
               <p class="helper" id="prompt-hint" hidden>Enter a name and instructions. Hanasu saves the prompt when both are filled in.</p>
               <div class="form-actions"><button type="button" class="button quiet" id="delete-prompt" data-action="delete_prompt" hidden>Delete prompt</button><button type="button" class="button quiet" id="cancel-prompt" data-action="cancel_prompt" hidden>Cancel</button></div>
             </form>
@@ -179,7 +176,7 @@
         <section id="settings" class="view" aria-labelledby="settings-title" hidden>
           <header class="page-title"><h1 id="settings-title">Settings</h1></header>
           <form id="provider-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="provider-title">
-            <div class="panel-heading"><h2 id="provider-title">Transcription</h2><span class="tag" id="provider-status" role="status" aria-label="Loading…"><span id="provider-check" data-icon="check" hidden></span><span id="provider-status-text">Loading…</span></span></div>
+            <div class="panel-heading"><h2 id="provider-title">Transcription</h2><span class="tag" id="provider-status" role="status" data-ready="false">Loading…</span></div>
             <label class="field-label" for="provider">Provider</label>
             <select id="provider" disabled><option value="chatgpt">ChatGPT account</option><option value="local">On-device model (private, offline)</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div id="custom-fields" class="provider-fields">
@@ -194,7 +191,6 @@
             <div id="chatgpt-fields" class="provider-fields" hidden>
               <p class="helper detail" id="chatgpt-hint">Sign in with your ChatGPT account in your browser. You don’t need an API key.</p>
               <div id="chatgpt-code-help" role="status" hidden><p class="helper detail">Enter this code on the OpenAI page that opened in your browser. It works for 15 minutes. If the page says codes are turned off, turn on device code sign-in in ChatGPT under Settings → Security.</p><p class="sign-in-code" data-sign-in-code></p></div>
-              <p class="helper detail" id="chatgpt-account" hidden>Signed in as <strong id="chatgpt-account-name"></strong></p>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
               <p class="helper detail">Audio never leaves this computer. If you turn on cleanup in Styles, the transcript text still goes to the endpoint you chose there. Models are stored in the Hugging Face cache, which Handy also uses.</p>
@@ -202,18 +198,20 @@
               <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
             </div>
             <p id="provider-message" class="helper detail" role="status" hidden></p>
-            <div class="form-actions"><button id="provider-chatgpt-action" type="button" class="button outline" hidden></button><button id="check-chatgpt" type="button" class="button outline" data-action="check_chatgpt" hidden>Check sign-in</button><button id="logout-chatgpt" type="button" class="button outline" data-action="logout_chatgpt" hidden>Sign out</button></div>
+            <div class="form-actions"><button id="provider-chatgpt-action" type="button" class="button outline" hidden></button><button id="check-chatgpt" type="button" class="button outline" data-action="check_chatgpt" hidden>Check sign-in</button></div>
           </form>
           <form id="settings-form">
             <h2 class="group-heading" id="dictation-settings-title">Dictation controls</h2>
             <div class="panel settings-group" aria-labelledby="dictation-settings-title">
               <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
-              <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Active only while recording.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>
+              <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Press a key combination or Escape. Press Delete to clear.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>
             </div>
+            <div id="languages-group" hidden>
             <h2 class="group-heading" id="languages-title">Languages</h2>
             <div class="panel settings-group" aria-labelledby="languages-title">
-              <div class="setting-row path-row"><strong id="preferred-label">Preferred languages</strong><p class="helper" id="languages-help">Choose up to five language hints for an OpenAI-compatible endpoint. ChatGPT detects the spoken language automatically.</p><details class="language-picker"><summary id="selected-languages">Automatic detection</summary><div id="language-options" class="language-options" role="group" aria-labelledby="preferred-label"></div></details></div>
+              <div class="setting-row path-row"><strong id="preferred-label">Preferred languages</strong><p class="helper" id="languages-help">Choose up to five hints. On-device models use the hint only when you choose one language.</p><details class="language-picker"><summary id="selected-languages">Automatic detection</summary><div id="language-options" class="language-options" role="group" aria-labelledby="preferred-label"></div></details></div>
+            </div>
             </div>
             <h2 class="group-heading" id="sound-title">Sound</h2>
             <div class="panel settings-group" aria-labelledby="sound-title">
@@ -230,8 +228,8 @@
               <div class="panel settings-group" aria-labelledby="advanced-app-title">
                 <label class="switch-row setting-row"><span><strong>Start hidden</strong><small>Open Hanasu from the tray or your app launcher.</small></span><input id="start-hidden" type="checkbox" role="switch"></label>
                 <label class="switch-row setting-row"><span><strong>Launch at login</strong></span><input id="launch-at-login" type="checkbox" role="switch"></label>
-                <label class="switch-row setting-row"><span><strong>Show tray icon</strong><small id="tray-hint">Closing the window leaves Hanasu in the tray.</small></span><input id="show-tray" type="checkbox" role="switch"></label>
-                <label class="switch-row setting-row"><span><strong>Show the floating indicator</strong><small id="overlay-hint">Display recording and processing without taking focus.</small></span><input id="show-overlay" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Show tray icon</strong><small>Closing the window leaves Hanasu running in the tray.</small></span><input id="show-tray" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Show the floating indicator</strong><small>Display recording and processing without taking focus.</small></span><input id="show-overlay" type="checkbox" role="switch"></label>
                 <div class="setting-row"><label for="overlay-position">Indicator position</label><select id="overlay-position"><option value="bottom">Bottom</option><option value="top">Top</option></select></div>
               </div>
               <h2 class="group-heading" id="advanced-output-title">Output</h2>
@@ -280,7 +278,7 @@
   </div>
   <div id="toast" class="toast" role="status" hidden></div>
   <dialog id="entry-dialog" aria-labelledby="entry-title">
-    <div class="dialog-top"><div><h2 id="entry-title">Dictation</h2><p class="helper" id="entry-meta"></p></div><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
+    <div class="dialog-top"><h2 id="entry-title" class="sr-only">Dictation</h2><p class="helper" id="entry-meta"></p><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
     <div id="entry-text" class="entry-text"></div>
     <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
   </dialog>

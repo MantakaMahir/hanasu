@@ -369,6 +369,7 @@ struct App {
     waker: Waker,
     level: Arc<AtomicU32>,
     loudness: audio::Loudness,
+    dashboard_level: f32,
     registered: [Option<HotKey>; 2],
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
@@ -454,6 +455,7 @@ impl App {
             waker,
             level,
             loudness: audio::Loudness::new(),
+            dashboard_level: 0.0,
             registered: [registered, cleanup_hotkey],
             capturing_shortcut: false,
             registered_cancel: None,
@@ -2149,7 +2151,7 @@ impl App {
             .map(|prompt| prompt.instructions.as_str())
             .or_else(|| style.instructions());
         let cleanup = instructions.and_then(|instructions| {
-            let (url, model, key) = if let Some(endpoint) = &self.settings.cleanup_endpoint {
+            let model = if let Some(endpoint) = &self.settings.cleanup_endpoint {
                 let url = endpoint.url().ok()?;
                 let key = self.settings.endpoint_key(url.as_str()).ok()?;
                 CleanupModel::Endpoint {
@@ -2169,9 +2171,7 @@ impl App {
                 return None;
             };
             Some(PostProcess {
-                url,
                 model,
-                key,
                 instructions: instructions.into(),
             })
         });
@@ -2301,7 +2301,7 @@ impl App {
             Some(ShortcutBehavior::Toggle | ShortcutBehavior::Auto) => {
                 "Recording… Press the shortcut to finish"
             }
-            None => "Recording… Select Stop recording to finish",
+            None => "Recording…",
         };
         self.show_status(text, true, None);
     }
@@ -2311,6 +2311,13 @@ impl App {
         self.advance_playback(now);
         let level = self.loudness.next(self.level.load(Ordering::Relaxed));
         self.status.meter(level);
+        if self.dashboard_ready
+            && self.dashboard_level != level
+            && matches!(self.phase, Phase::Listening { .. })
+        {
+            self.dashboard_level = level;
+            self.dashboard.event("level", level);
+        }
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
