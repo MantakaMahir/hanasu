@@ -1,0 +1,61 @@
+{
+ "source": "Official Qwen3 GGUF releases on Hugging Face (Apache-2.0), pinned to a revision with SHA-256",
+ "models": [
+  {
+   "id": "qwen3-0.6b",
+   "name": "Qwen3 0.6B",
+   "description": "Fastest. Good with fillers and punctuation, less careful with the rest",
+   "repository": "Qwen/Qwen3-0.6B-GGUF",
+   "revision": "23749fefcc72300e3a2ad315e1317431b06b590a",
+   "license": "apache-2.0",
+   "parameters": "0.6B",
+   "languages": [],
+   "recommended": false,
+   "filename": "Qwen3-0.6B-Q8_0.gguf",
+   "size": 639446688,
+   "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
+  },
+  {
+   "id": "qwen3-1.7b",
+   "name": "Qwen3 1.7B",
+   "description": "Balanced. Applies corrections and makes lists well with 8 GB of memory",
+   "repository": "Qwen/Qwen3-1.7B-GGUF",
+   "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+   "license": "apache-2.0",
+   "parameters": "1.7B",
+   "languages": [],
+   "recommended": false,
+   "filename": "Qwen3-1.7B-Q8_0.gguf",
+   "size": 1834426016,
+   "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"
+  },
+  {
+   "id": "qwen3-4b",
+   "name": "Qwen3 4B",
+   "description": "Most careful edits. Best with 16 GB of memory or more",
+   "repository": "Qwen/Qwen3-4B-GGUF",
+   "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+   "license": "apache-2.0",
+   "parameters": "4B",
+   "languages": [],
+   "recommended": false,
+   "filename": "Qwen3-4B-Q4_K_M.gguf",
+   "size": 2497280256,
+   "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+  },
+  {
+   "id": "qwen3-8b",
+   "name": "Qwen3 8B",
+   "description": "Highest quality. Slow without a fast processor and 32 GB of memory",
+   "repository": "Qwen/Qwen3-8B-GGUF",
+   "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+   "license": "apache-2.0",
+   "parameters": "8B",
+   "languages": [],
+   "recommended": false,
+   "filename": "Qwen3-8B-Q4_K_M.gguf",
+   "size": 5027783488,
+   "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+  }
+ ]
+}

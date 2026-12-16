@@ -173,7 +173,6 @@ fn fetch(
 /// Removes a downloaded model. When the cache entry is a link to a blob, the blob
 /// goes too, so the space is actually freed.
 pub fn delete(model: &CatalogModel) -> Result<(), &'static str> {
-    let error = "Couldn't delete the model file.";
     {
         // A cancelled dictation can still be running; don't freeze the window on it.
         let mut cache = match LOADED.try_lock() {
@@ -187,6 +186,12 @@ pub fn delete(model: &CatalogModel) -> Result<(), &'static str> {
             *cache = None;
         }
     }
+    delete_file(model)
+}
+
+/// Removes a downloaded model's file without touching a loaded copy.
+pub fn delete_file(model: &CatalogModel) -> Result<(), &'static str> {
+    let error = "Couldn't delete the model file.";
     let Some(path) = model_path(model) else {
         return Ok(());
     };

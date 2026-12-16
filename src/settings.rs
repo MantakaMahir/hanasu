@@ -1,3 +1,4 @@
+use crate::cleanup::Strength;
 use crate::library::Style;
 use crate::license::{self, License};
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
@@ -247,6 +248,18 @@ pub enum Provider {
     Local,
 }
 
+/// Where cleanup runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CleanupEngine {
+    /// The OpenAI-compatible chat endpoint in `cleanup_endpoint`, or the one derived
+    /// from the transcription endpoint.
+    #[default]
+    Endpoint,
+    /// The text model in `text_model`, running on this computer.
+    OnDevice,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct CustomEndpoint {
     pub url: String,
@@ -339,6 +352,10 @@ pub struct Settings {
     pub local_model: Option<String>,
     pub dictation: DictationOptions,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
+    pub cleanup_engine: CleanupEngine,
+    /// Catalog id of the on-device text model, from `textmodel::catalog()`.
+    pub text_model: Option<String>,
+    pub cleanup_strength: Strength,
     pub cleanup_shortcut: String,
     pub cleanup_prompt: Option<u32>,
     pub cleanup_prompts: Vec<CleanupPrompt>,
@@ -373,6 +390,9 @@ impl Default for Settings {
             local_model: None,
             dictation: DictationOptions::default(),
             cleanup_endpoint: None,
+            cleanup_engine: CleanupEngine::default(),
+            text_model: None,
+            cleanup_strength: Strength::default(),
             cleanup_shortcut: String::new(),
             cleanup_prompt: None,
             cleanup_prompts: Vec::new(),
@@ -468,6 +488,9 @@ impl Settings {
     }
 
     pub fn can_clean_up(&self) -> bool {
+        if self.cleanup_engine == CleanupEngine::OnDevice {
+            return self.text_model.is_some();
+        }
         self.cleanup_endpoint.is_some()
             || (self.provider == Provider::Custom
                 && self
@@ -925,6 +948,25 @@ mod tests {
         assert!(load(r#"{"theme":"light"}"#) == Theme::Dark);
         assert!(load(r#"{"color_theme":"light"}"#) == Theme::Light);
         assert!(load(r#"{"color_theme":"system"}"#) == Theme::System);
+    }
+
+    #[test]
+    fn cleanup_engine_defaults_to_the_endpoint_and_on_device_needs_a_model() {
+        let load = |json| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| false)
+                .unwrap()
+        };
+        let old = load(r#"{"cleanup_endpoint":{"base_url":"https://example.com/v1","model":"m"}}"#);
+        assert!(old.cleanup_engine == CleanupEngine::Endpoint);
+        assert!(old.cleanup_strength == Strength::Standard);
+        assert!(old.can_clean_up());
+        let on_device = load(r#"{"cleanup_engine":"on_device","cleanup_strength":"light"}"#);
+        assert!(!on_device.can_clean_up());
+        assert!(on_device.cleanup_strength == Strength::Light);
+        let ready = load(r#"{"cleanup_engine":"on_device","text_model":"qwen3-0.6b"}"#);
+        assert!(ready.can_clean_up());
     }
 
     #[test]
