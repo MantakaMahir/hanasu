@@ -94,7 +94,7 @@ fn release_notes() -> &'static [&'static str] {
             "The floating indicator, tray icon, and app icon use the new colors.",
         ],
         "0.5.0" => &[
-            "Transcribe on your own computer with 78 open-source speech models. Download one in Setup.",
+            "Transcribe on your own computer with 78 open-source speech models. Download one in Settings.",
             "A new dictation pill shows your voice live, with cancel and finish buttons.",
             "Every change saves automatically, and the window has a cleaner title bar.",
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
@@ -157,9 +157,9 @@ enum Event {
     OpenDashboard,
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
-    ChatGptChecked(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptChecked(Result<chatgpt::Account, chatgpt::SetupError>),
     ChatGptSignInPage(chatgpt::SignInPage),
-    ChatGptSignedIn(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptSignedIn(Result<chatgpt::Account, chatgpt::SetupError>),
     ChatGptLogout(Result<(), chatgpt::SetupError>),
     ModelProgress {
         id: &'static str,
@@ -360,7 +360,7 @@ struct App {
     playback_event_at: Option<Instant>,
     output_mute: Option<OutputMute>,
     chatgpt_connection: ChatGptConnection,
-    chatgpt_account: Option<String>,
+    chatgpt_account: Option<chatgpt::Account>,
     chatgpt_sign_in: Option<chatgpt::SignIn>,
     /// The code to type into the sign-in page, when it needs one.
     chatgpt_code: Option<String>,
@@ -748,7 +748,7 @@ impl App {
             return Err("Wait for the Hanasu update to finish before signing out.");
         }
         if self.settings.provider != Provider::ChatGpt {
-            return Err("Choose ChatGPT in Setup before signing out.");
+            return Err("Choose ChatGPT in Settings before signing out.");
         }
         if !matches!(self.phase, Phase::Idle) {
             return Err("Wait for the current dictation before signing out of ChatGPT.");
@@ -770,7 +770,7 @@ impl App {
             return Err("Wait for the Hanasu update to finish before signing in.");
         }
         if self.settings.provider != Provider::ChatGpt {
-            return Err("Choose ChatGPT in Setup first.");
+            return Err("Choose ChatGPT in Settings first.");
         }
         if !matches!(self.phase, Phase::Idle) || self.chatgpt_sign_in.is_some() {
             return Err("Wait for Hanasu to finish before signing in.");
@@ -894,7 +894,7 @@ impl App {
                 .custom_endpoint
                 .as_ref()
                 .filter(|_| settings.provider == Provider::Custom)
-                .ok_or("Connect an OpenAI-compatible transcription endpoint in Setup first.")?;
+                .ok_or("Connect an OpenAI-compatible transcription endpoint in Settings first.")?;
             settings.custom_endpoint =
                 Some(CustomEndpoint::new(&endpoint.url, &endpoint.model, model)?);
             settings.cleanup_endpoint = None;
@@ -1697,7 +1697,7 @@ impl App {
     fn provider_issue(&self) -> Option<&'static str> {
         match self.settings.provider {
             Provider::ChatGpt => match self.chatgpt_connection {
-                ChatGptConnection::Unchecked => Some("Check your ChatGPT sign-in in Setup."),
+                ChatGptConnection::Unchecked => Some("Check your ChatGPT sign-in in Settings."),
                 ChatGptConnection::Checking => Some("Checking ChatGPT sign-in…"),
                 ChatGptConnection::SignInRequired => Some(chatgpt::SIGN_IN),
                 ChatGptConnection::SigningIn => Some("Finish signing in to ChatGPT in your browser."),
@@ -1875,7 +1875,7 @@ impl App {
             Event::ChatGptChecked(result) => {
                 let connection = match result {
                     Ok(account) => {
-                        self.chatgpt_account = account;
+                        self.chatgpt_account = Some(account);
                         ChatGptConnection::SignedIn
                     }
                     Err(error) => error.into(),
@@ -1898,7 +1898,7 @@ impl App {
                 if self.chatgpt_sign_in.take().is_some() {
                     match result {
                         Ok(account) => {
-                            self.chatgpt_account = account;
+                            self.chatgpt_account = Some(account);
                             self.set_chatgpt_connection(ChatGptConnection::SignedIn);
                             self.dashboard.show();
                         }

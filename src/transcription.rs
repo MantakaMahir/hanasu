@@ -315,14 +315,14 @@ fn custom_error(response: Response) -> &'static str {
             "This key can't use the selected transcription model. Check your model and key policy."
         }
         (401, _) | (_, Some("api_key_disabled")) => {
-            "The endpoint rejected the API key. Check it in Setup."
+            "The endpoint rejected the API key. Check it in Settings."
         }
         (403, _) => "The endpoint denied access. Check the key and transcription permissions.",
-        (404, _) => "The endpoint couldn't find the transcription route or model. Check Setup.",
+        (404, _) => "The endpoint couldn't find the transcription route or model. Check Settings.",
         (413, _) => "The endpoint rejected the audio size. Try a shorter recording.",
         (500..=599, _) => "The transcription endpoint is unavailable. Try again shortly.",
         _ => {
-            "The endpoint returned an unexpected transcription response. Check its URL and model in Setup."
+            "The endpoint returned an unexpected transcription response. Check its URL and model in Settings."
         }
     }
 }
@@ -331,7 +331,7 @@ fn network_error(error: reqwest::Error) -> &'static str {
     if error.is_timeout() {
         "Transcription timed out. Try another recording."
     } else {
-        "Couldn't reach the transcription service. Check your connection and Setup."
+        "Couldn't reach the transcription service. Check your connection and Settings."
     }
 }
 

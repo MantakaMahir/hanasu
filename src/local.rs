@@ -15,8 +15,8 @@ use transcribe_cpp::{Feature, Model, RunOptions, Session};
 
 /// The rate-limit key and destination label for on-device transcription.
 pub const DESTINATION: &str = "on-device";
-pub const CHOOSE_MODEL: &str = "Choose an on-device model in Setup.";
-pub const DOWNLOAD_MODEL: &str = "Download the selected on-device model in Setup.";
+pub const CHOOSE_MODEL: &str = "Choose an on-device model in Settings.";
+pub const DOWNLOAD_MODEL: &str = "Download the selected on-device model in Settings.";
 const FOLDER_ERROR: &str = "Hanasu couldn't create the folder for downloaded models.";
 const NETWORK_ERROR: &str = "Couldn't download the model. Check your internet connection and try again.";
 const VERIFY_ERROR: &str = "The downloaded model didn't match its published checksum. Try again.";
@@ -235,7 +235,7 @@ fn load(
         .ok_or(DOWNLOAD_MODEL)?;
     let session = Model::load(&path)
         .and_then(|loaded| loaded.session())
-        .map_err(|_| "Couldn't load the on-device model. Delete it in Setup and download it again.")?;
+        .map_err(|_| "Couldn't load the on-device model. Delete it in Settings and download it again.")?;
     *cache = Some((model.id.clone(), session));
     Ok(())
 }

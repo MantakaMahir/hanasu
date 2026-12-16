@@ -25,6 +25,7 @@ const icons = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M15 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   terminal: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
   circle: '<circle cx="12" cy="12" r="8"/>',
   message: '<path d="M20 16a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8m-8 4h5"/>',
@@ -286,7 +287,6 @@ function renderDictionary() {
 function resetSnippetForm() {
   editingSnippet = null;
   $("snippet-form").reset();
-  $("snippet-form-title").textContent = "Create a snippet";
   $("save-snippet").textContent = "Add snippet";
   $("cancel-snippet").hidden = true;
 }
@@ -724,8 +724,9 @@ function renderProvider() {
   $("check-chatgpt").hidden = !savedChatgpt || ["signing_in", "signing_out"].includes(state.chatgpt.status);
   $("check-chatgpt").disabled = providerDirty || chatgptBusy || providerPending || busy;
   const signedIn = savedChatgpt && state.chatgpt.status === "signed_in";
-  $("chatgpt-account").hidden = !(signedIn && state.chatgpt_account);
-  $("chatgpt-account-name").textContent = signedIn ? state.chatgpt_account || "" : "";
+  $("chatgpt-hint").hidden = signedIn;
+  $("chatgpt-account").hidden = !(signedIn && state.chatgpt_account?.email);
+  $("chatgpt-account-name").textContent = signedIn ? state.chatgpt_account?.email || "" : "";
   $("logout-chatgpt").hidden = !signedIn;
   $("logout-chatgpt").disabled = providerDirty || providerPending || chatgptBusy || busy;
   $("key-hint").textContent = sameEndpoint && state.has_key
@@ -733,9 +734,15 @@ function renderProvider() {
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
 
   const status = providerStatus();
-  $("connection-provider").textContent = { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
+  const account = state.chatgpt_account;
+  $("profile-name").textContent = account?.name || { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
+  $("profile-email").textContent = account?.email || "";
+  $("profile-email").hidden = !account?.email;
   $("connection-status").textContent = status.label;
-  document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
+  const profile = $("profile-button");
+  profile.dataset.connected = String(Boolean(status.ready));
+  profile.title = `Profile and settings. ${status.label}`;
+  if (profile.getAttribute("aria-label") !== profile.title) profile.setAttribute("aria-label", profile.title);
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Not finished" : status.label;
   if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
@@ -787,7 +794,6 @@ function renderState(next) {
   state = next;
   $("library-error").hidden = !state.library_error;
   $("library-error").textContent = state.library_error || "";
-  $("platform-label").textContent = `Hanasu for ${state.platform}`;
   $("hero-shortcut").hidden = !state.shortcut_available;
   $("hero-manual").hidden = state.shortcut_available;
   $("hero-manual").textContent = state.shortcut_limit ? "Record here and paste the transcript from your clipboard." : "Record here or choose an available shortcut in Settings.";
@@ -894,7 +900,7 @@ function handleAction(button) {
   switch (action) {
     case "record":
       if (phase === "idle" && !providerStatus().ready) {
-        showView("setup");
+        showView("settings");
         $("provider").focus();
       }
       else send("toggle_recording");
@@ -944,7 +950,6 @@ function handleAction(button) {
       editingSnippet = snippet.trigger;
       $("snippet-trigger").value = snippet.trigger;
       $("snippet-text").value = snippet.expansion;
-      $("snippet-form-title").textContent = "Edit snippet";
       $("save-snippet").textContent = "Update snippet";
       $("cancel-snippet").hidden = false;
       $("snippet-trigger").focus();
@@ -1088,8 +1093,10 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
   const view = button.dataset.view || button.dataset.go;
+  if (view) $("profile-menu").hidePopover();
   if (view && view !== currentView) focusAfterChatgptSetup = false;
   if (view && (currentView !== view || button.dataset.go)) showView(view);
+  if (button.dataset.scroll) $(button.dataset.scroll).scrollIntoView({ block: "center" });
   if (button.id === "setup-alternative") {
     $("provider").value = "custom";
     $("provider").dispatchEvent(new Event("input", { bubbles: true }));

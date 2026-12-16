@@ -78,7 +78,7 @@ Hanasu supports auto-paste in editor and chat fields, including in VS Code and C
 
 ## Set up transcription
 
-Hanasu offers three separate providers in **Setup**.
+Hanasu offers three separate providers in **Settings**.
 
 ### ChatGPT account
 
@@ -90,13 +90,13 @@ Hanasu offers three separate providers in **Setup**.
 
 This mode is an unofficial integration. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
 
-![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
+![Hanasu on Ubuntu: the provider panel shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ### On-device model (private, offline)
 
 > On-device models were added after v0.4.8. Until the next release, build from source to use them.
 
-1. In **Setup**, choose **On-device model (private, offline)**.
+1. In **Settings**, choose **On-device model (private, offline)**.
 2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
 3. Select the downloaded model and save. Dictation then works without an internet connection.
 
@@ -106,7 +106,7 @@ Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`).
 
 ### OpenAI-compatible endpoint
 
-Choose **OpenAI-compatible endpoint** in Setup and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
+Choose **OpenAI-compatible endpoint** in Settings and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
 
 A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose.
 
@@ -120,7 +120,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 - **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
-- **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
+- **Snippets (in Dictionary):** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
 
 ## Hanasu vs. Wispr Flow
@@ -134,7 +134,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). Linux is not supported. |
 | **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
-| **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
+| **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Settings, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
 | **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
 | **Dictionary and snippets** | Custom dictionary hints and snippets that expand locally. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
@@ -156,7 +156,7 @@ ChatGPT mode does. To transcribe offline, download an [on-device model](#on-devi
 
 ## Where do my recordings and transcripts go?
 
-With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
+With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Settings removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
 

@@ -31,7 +31,7 @@ const LEGACY_ENDPOINT: &str = "https://codex.gotiq.co/v1/audio/transcriptions";
 const LEGACY_CREDENTIAL: &str = "DesktopDictation/codex.gotiq.co";
 #[cfg(any(windows, test))]
 pub const DEFAULT_MODEL: &str = "gpt-4o-transcribe";
-pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Setup to start dictating.";
+pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Settings to start dictating.";
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F9";
 #[cfg(windows)]
 pub const KEY_STORE: &str = "Windows Credential Manager";

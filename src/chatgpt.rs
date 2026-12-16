@@ -8,7 +8,7 @@
 use crate::settings;
 use reqwest::blocking::Client;
 use reqwest::{StatusCode, Url};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -62,10 +62,17 @@ impl From<&'static str> for SetupError {
     }
 }
 
+/// Who is signed in, as far as ChatGPT provides it.
+#[derive(Clone, Serialize)]
+pub struct Account {
+    name: Option<String>,
+    email: Option<String>,
+}
+
 struct Session {
     token: Zeroizing<String>,
     account_id: String,
-    email: Option<String>,
+    account: Account,
     expires: u64,
 }
 
@@ -84,9 +91,9 @@ fn now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Returns the signed-in account's email, when ChatGPT provides one.
-pub fn check_login() -> Result<Option<String>, SetupError> {
-    current(false).map(|(_, email)| email)
+/// Returns the signed-in account.
+pub fn check_login() -> Result<Account, SetupError> {
+    current(false).map(|(_, account)| account)
 }
 
 /// Returns a token for the transcription request. `refresh` forces a new one.
@@ -94,7 +101,7 @@ pub fn credentials(refresh: bool) -> Result<Credentials, SetupError> {
     current(refresh).map(|(credentials, _)| credentials)
 }
 
-fn current(refresh: bool) -> Result<(Credentials, Option<String>), SetupError> {
+fn current(refresh: bool) -> Result<(Credentials, Account), SetupError> {
     let mut session = session();
     if !refresh
         && let Some(active) = session.as_ref()
@@ -155,13 +162,13 @@ pub fn logout() -> Result<(), SetupError> {
 }
 
 impl Session {
-    fn credentials(&self) -> (Credentials, Option<String>) {
+    fn credentials(&self) -> (Credentials, Account) {
         (
             Credentials {
                 token: self.token.clone(),
                 workspace_id: self.account_id.clone(),
             },
-            self.email.clone(),
+            self.account.clone(),
         )
     }
 }
@@ -195,16 +202,19 @@ impl Tokens {
             .chatgpt_account_id
             .filter(|id| valid_header(id))
             .ok_or("This ChatGPT account has no workspace Hanasu can use. Try another account.")?;
-        let email = claims
-            .profile
-            .email
-            .or_else(|| {
-                self.id_token
-                    .as_deref()
-                    .and_then(|token| read_claims(token))
-                    .and_then(|claims| claims.email)
-            })
-            .filter(|email| !email.trim().is_empty());
+        let (name, id_email) = self
+            .id_token
+            .as_deref()
+            .and_then(|token| read_claims(token))
+            .map_or((None, None), |claims| (claims.name, claims.email));
+        let account = Account {
+            name: name.filter(|name| !name.trim().is_empty()),
+            email: claims
+                .profile
+                .email
+                .or(id_email)
+                .filter(|email| !email.trim().is_empty()),
+        };
         match self.refresh_token {
             Some(replacement) if previous != Some(replacement.as_str()) => {
                 settings::save_secret(STORED_SESSION, &replacement).map_err(|_| STORE_ERROR)?;
@@ -215,7 +225,7 @@ impl Tokens {
         Ok(Session {
             token,
             account_id,
-            email,
+            account,
             expires: claims.exp,
         })
     }
@@ -228,6 +238,8 @@ struct Claims {
     auth: AuthClaims,
     #[serde(rename = "https://api.openai.com/profile", default)]
     profile: ProfileClaims,
+    #[serde(default)]
+    name: Option<String>,
     #[serde(default)]
     email: Option<String>,
 }
@@ -290,7 +302,7 @@ pub struct SignInPage {
 /// then `done` the outcome. Neither runs once the sign-in is dropped.
 pub fn sign_in(
     open: impl FnOnce(SignInPage) + Send + 'static,
-    done: impl FnOnce(Result<Option<String>, SetupError>) + Send + 'static,
+    done: impl FnOnce(Result<Account, SetupError>) + Send + 'static,
 ) -> Result<SignIn, &'static str> {
     let cancelled = Arc::new(AtomicBool::new(false));
     let stop = cancelled.clone();
@@ -352,7 +364,7 @@ fn browser_sign_in(
     port: u16,
     open: impl FnOnce(SignInPage),
     cancelled: &AtomicBool,
-) -> Option<Result<Option<String>, SetupError>> {
+) -> Option<Result<Account, SetupError>> {
     let (Ok(()), Some(verifier), Some(state)) = (
         listener.set_nonblocking(true),
         random_token(),
@@ -390,7 +402,7 @@ struct DeviceGrant {
 fn code_sign_in(
     open: impl FnOnce(SignInPage),
     cancelled: &AtomicBool,
-) -> Option<Result<Option<String>, SetupError>> {
+) -> Option<Result<Account, SetupError>> {
     let client = match client() {
         Ok(client) => client,
         Err(error) => return Some(Err(error.into())),
@@ -495,7 +507,7 @@ fn wait_for_browser(
     verifier: &str,
     state: &str,
     cancelled: &AtomicBool,
-) -> Option<Result<Option<String>, SetupError>> {
+) -> Option<Result<Account, SetupError>> {
     let until = Instant::now() + SIGN_IN_TIMEOUT;
     loop {
         if cancelled.load(Ordering::Relaxed) {
@@ -604,7 +616,7 @@ fn respond(stream: &mut TcpStream, status: &str, message: &str) {
     let _ = stream.flush();
 }
 
-fn exchange(code: &str, redirect: &str, verifier: &str) -> Result<Option<String>, SetupError> {
+fn exchange(code: &str, redirect: &str, verifier: &str) -> Result<Account, SetupError> {
     let response = client()?
         .post(format!("{ISSUER}/oauth/token"))
         .form(&[
@@ -622,9 +634,9 @@ fn exchange(code: &str, redirect: &str, verifier: &str) -> Result<Option<String>
     let tokens: Tokens = response.json().map_err(|_| EXCHANGE_ERROR)?;
     let mut session = session();
     let active = tokens.into_session(None)?;
-    let email = active.email.clone();
+    let account = active.account.clone();
     *session = Some(active);
-    Ok(email)
+    Ok(account)
 }
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -738,12 +750,13 @@ mod tests {
     }
 
     #[test]
-    fn claims_provide_the_workspace_expiry_and_email() {
+    fn claims_provide_the_workspace_expiry_name_and_email() {
         let payload = encode_base64url(
-            br#"{"exp":1234,"https://api.openai.com/auth":{"chatgpt_account_id":"workspace-1"},"https://api.openai.com/profile":{"email":"person@example.com"}}"#,
+            br#"{"exp":1234,"name":"Example Person","https://api.openai.com/auth":{"chatgpt_account_id":"workspace-1"},"https://api.openai.com/profile":{"email":"person@example.com"}}"#,
         );
         let claims = read_claims(&format!("header.{payload}.signature")).unwrap();
         assert_eq!(claims.exp, 1234);
+        assert_eq!(claims.name.as_deref(), Some("Example Person"));
         assert_eq!(claims.auth.chatgpt_account_id.as_deref(), Some("workspace-1"));
         assert_eq!(claims.profile.email.as_deref(), Some("person@example.com"));
         assert!(read_claims("not a token").is_none());

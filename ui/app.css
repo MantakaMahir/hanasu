@@ -124,19 +124,17 @@ svg { display: block; }
 .nav-link:hover { background: var(--surface); color: var(--foreground); }
 .nav-link[aria-current="page"] { color: var(--foreground); background: var(--surface-raised); }
 .nav-link[aria-current="page"] [data-icon] { color: var(--accent-text); }
-.settings-link { margin-top: .875rem; }
 .sidebar-footer { margin-top: auto; padding-top: 1.5rem; }
-.connection { display: flex; align-items: center; text-align: left; gap: .625rem; width: 100%; padding: .625rem; background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; transition: border-color .15s var(--ease-out); }
-.connection:hover { border-color: var(--border-strong); }
-.connection > span:nth-child(2) { min-width: 0; }
-.connection strong, .connection small { display: block; }
-.connection strong { font-size: .8125rem; font-weight: 500; }
-.connection small { color: var(--secondary); font-size: .75rem; }
-.connection [data-icon="chevron"] { margin-left: auto; color: var(--secondary); }
-.connection [data-icon="chevron"] svg { width: .875rem; height: .875rem; }
-.connection-light { display: inline-block; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
-.connection[data-connected="true"] .connection-light { background: var(--success); }
-.sidebar-footer > p { padding: .625rem 0 0 .5rem; color: var(--secondary); font-size: .75rem; }
+.profile-button { position: relative; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--secondary); transition: border-color .15s var(--ease-out), color .15s var(--ease-out); }
+.profile-button:hover, .sidebar-footer:has([aria-current="page"]) .profile-button { border-color: var(--border-strong); color: var(--foreground); }
+.profile-menu { position: fixed; inset: auto auto 3.5rem .625rem; width: 15rem; margin: 0; padding: .375rem; background: var(--surface); color: var(--foreground); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.profile-details { display: grid; gap: .125rem; padding: .5rem .5rem .75rem; margin-bottom: .375rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.profile-details strong { font-size: .8125rem; font-weight: 600; }
+.profile-details span { color: var(--secondary); font-size: .75rem; }
+.profile-links { display: grid; gap: .125rem; }
+.profile-links .nav-link:hover { background: var(--surface-raised); }
+.connection-light { position: absolute; right: 0; bottom: 0; width: .625rem; height: .625rem; border: 2px solid var(--canvas); border-radius: 50%; background: var(--muted); }
+.profile-button[data-connected="true"] .connection-light { background: var(--success); }
 
 .main { overflow: auto; min-width: 0; }
 .titlebar { display: none; }
@@ -222,6 +220,7 @@ h3 { font-size: .875rem; line-height: 1.35; font-weight: 600; }
 
 .recent { margin-top: 2rem; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .625rem; }
+.list + .section-heading { margin-top: 2rem; }
 .list { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: clip; }
 .row { display: flex; align-items: center; gap: .75rem; padding: .625rem .875rem; min-width: 0; transition: background-color .15s var(--ease-out); }
 .row + .row { border-top: 1px solid var(--border); }
@@ -349,8 +348,8 @@ dialog p { margin-top: .5rem; color: var(--secondary); }
   .shell { grid-template-columns: 3.25rem minmax(0, 1fr); }
   .sidebar { padding: .875rem .375rem .5rem; }
   .wordmark { justify-content: center; margin: 0 0 1rem; }
-  .wordmark > span:last-child, .nav-link > span:last-child, .sidebar-footer { display: none; }
-  .nav-link { justify-content: center; padding: .375rem; }
+  .wordmark > span:last-child, .navigation .nav-link > span:last-child { display: none; }
+  .navigation .nav-link { justify-content: center; padding: .375rem; }
   .workspace { padding: 1rem .875rem 2rem; }
   .hero-inner, .setup-panel { padding: 1.125rem; }
   .hero-signal { display: none; }
