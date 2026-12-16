@@ -7,7 +7,9 @@
   <title>Hanasu</title>
   <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="words.css">
   <script defer src="app.js"></script>
+  <script defer src="words.js"></script>
 </head>
 <body>
   <div class="titlebar" id="titlebar">
@@ -23,6 +25,7 @@
       <nav class="navigation" aria-label="Main navigation">
         <button class="nav-link" data-view="home" aria-current="page"><span data-icon="home"></span><span>Home</span></button>
         <button class="nav-link" data-view="history"><span data-icon="history"></span><span>History</span></button>
+        <button class="nav-link" data-view="stats"><span data-icon="speed"></span><span>Stats</span></button>
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="snippets"><span data-icon="scissors"></span><span>Snippets</span></button>
         <button class="nav-link" data-view="styles"><span data-icon="pen"></span><span>Styles</span></button>
@@ -76,6 +79,7 @@
                <p id="chatgpt-ready" class="ready-line" role="status" hidden><span data-icon="check"></span>ChatGPT connected. Ready to dictate.</p>
                <p id="first-dictation-hint" hidden>Try saying: “I’ll send the draft tomorrow.”</p>
               <p id="hero-description"><span id="hero-shortcut"><span id="shortcut-prefix">Hold</span> <kbd id="hotkey-label">Ctrl + Shift + F9</kbd><span id="shortcut-suffix"> to record. Release to transcribe.</span></span><span id="hero-manual" hidden></span></p>
+              <div class="language-switch" id="language-switch" hidden><label for="active-language">Language</label><select id="active-language"></select></div>
               <div class="hero-actions">
                 <button id="try-button" class="button lavender" data-action="record" disabled><span data-icon="mic"></span><span id="try-label">Try dictation</span></button>
                 <button id="cancel-recording" class="hero-link" type="button" data-action="cancel_recording" hidden>Cancel recording</button>
@@ -90,10 +94,10 @@
           </section>
           <p id="dictation-help" class="helper" hidden><button type="button" class="text-button" data-go="settings">Check microphone settings</button> · <button type="button" class="text-button" data-go="setup">Check your provider</button></p>
 
-          <section class="metrics" aria-label="Usage from saved dictations">
+          <section class="metrics" aria-label="Your dictation usage">
             <div class="metric"><div class="metric-icon green" data-icon="text"></div><div><strong id="words">0</strong><span>Words dictated</span></div></div>
             <div class="metric"><div class="metric-icon lavender-bg" data-icon="speed"></div><div><strong id="speed">—</strong><span>Words per minute</span></div></div>
-            <div class="metric" title="Estimated from saved dictations against typing at 40 words per minute"><div class="metric-icon sun" data-icon="clock"></div><div><strong id="saved">0 min</strong><span>Estimated time saved</span></div></div>
+            <div class="metric" title="Estimated against typing at 40 words per minute"><div class="metric-icon sun" data-icon="clock"></div><div><strong id="saved">0 min</strong><span>Estimated time saved</span></div></div>
           </section>
 
           <section id="recent-dictations" class="recent" aria-labelledby="recent-title">
@@ -118,25 +122,53 @@
           <div id="history-list" class="history-list"></div>
         </section>
 
+        <section id="stats" class="view" aria-labelledby="stats-title" hidden>
+          <header class="page-title"><h1 id="stats-title">Stats</h1><p>Counted on this device from every dictation, including ones you don’t keep in History.</p></header>
+          <section class="metrics" aria-label="Streaks and totals">
+            <div class="metric"><div class="metric-icon" data-icon="star"></div><div><strong id="stats-streak">0 days</strong><span>Day streak</span></div></div>
+            <div class="metric"><div class="metric-icon" data-icon="history"></div><div><strong id="stats-longest">0 days</strong><span>Longest streak</span></div></div>
+            <div class="metric"><div class="metric-icon" data-icon="mic"></div><div><strong id="stats-dictations">0</strong><span>Dictations</span></div></div>
+          </section>
+          <section class="metrics" aria-label="Words and time">
+            <div class="metric"><div class="metric-icon" data-icon="text"></div><div><strong id="stats-words">0</strong><span id="stats-words-label">Words dictated</span></div></div>
+            <div class="metric"><div class="metric-icon" data-icon="speed"></div><div><strong id="stats-speed">—</strong><span>Words per minute</span></div></div>
+            <div class="metric" title="Estimated against typing at 40 words per minute"><div class="metric-icon" data-icon="clock"></div><div><strong id="stats-saved">0 min</strong><span>Estimated time saved</span></div></div>
+          </section>
+          <div class="section-heading stats-heading"><h2>Apps you dictate into</h2></div>
+          <p class="helper stats-note" id="stats-apps-note"></p>
+          <div id="stats-apps" class="list"></div>
+          <div class="form-actions"><button type="button" class="button outline" data-action="clear_stats" id="clear-stats"><span data-icon="trash"></span>Clear stats</button><p class="helper">Clearing stats keeps your History.</p></div>
+        </section>
+
         <section id="dictionary" class="view" aria-labelledby="dictionary-title" hidden>
           <header class="page-title"><h1 id="dictionary-title">Dictionary</h1><p>Add hints for names, acronyms, and words you use often.</p></header>
           <form id="dictionary-form" class="panel form-panel">
             <h2>Add a word or phrase</h2><p>Hanasu sends these hints to your transcription provider alongside your audio.</p>
             <div class="field-row"><label class="sr-only" for="dictionary-word">Word or phrase</label><input id="dictionary-word" maxlength="100" placeholder="e.g. Nabila or Shadhin" required><button class="button primary" type="submit"><span data-icon="plus"></span>Add to dictionary</button></div>
           </form>
-          <div class="section-heading"><h2>Saved words</h2><span class="helper" id="dictionary-count"></span></div>
+          <div class="section-heading"><h2>Saved words</h2><div class="inline-controls"><span class="helper" id="dictionary-count"></span><label class="sr-only" for="dictionary-sort">Sort words</label><select id="dictionary-sort" class="compact-select"><option value="added">Order added</option><option value="starred">Starred first</option><option value="used">Most used</option><option value="name">A to Z</option></select></div></div>
           <div id="dictionary-list" class="list"></div>
+          <form id="replacement-form" class="panel form-panel replacement-panel">
+            <h2 id="replacement-title">Replace words automatically</h2><p>Hanasu fixes these on your device after every transcription, such as “hana sue” to “Hanasu.” Matches ignore case and only replace whole words.</p>
+            <div class="field-row"><label class="sr-only" for="replacement-from">Words to replace</label><input id="replacement-from" maxlength="100" placeholder="Heard as, e.g. hana sue" required><label class="sr-only" for="replacement-to">Replace with</label><input id="replacement-to" maxlength="200" placeholder="Write as, e.g. Hanasu" required><button class="button primary" type="submit" id="save-replacement"><span data-icon="plus"></span>Add</button><button type="button" class="button quiet" id="cancel-replacement" data-action="cancel_replacement" hidden>Cancel edit</button></div>
+          </form>
+          <div class="section-heading"><h2>Replacements</h2><span class="helper" id="replacement-count"></span></div>
+          <div id="replacement-list" class="list"></div>
+          <div class="form-actions transfer-actions"><button type="button" class="button outline" data-action="import_words"><span data-icon="plus"></span>Import</button><button type="button" class="button outline" data-action="export_words"><span data-icon="copy"></span>Export</button><p class="helper">Move words, replacements, and snippets between computers or from another app. Import reads JSON, CSV, or a text file with one word per line.</p></div>
         </section>
 
         <section id="snippets" class="view" aria-labelledby="snippets-title" hidden>
           <header class="page-title"><h1 id="snippets-title">Snippets</h1><p>Say a short phrase to insert text you use again and again.</p></header>
           <form id="snippet-form" class="panel form-panel">
-            <h2 id="snippet-form-title">Create a snippet</h2><p>Say the trigger by itself. Hanasu replaces the whole dictation on your device.</p>
+            <h2 id="snippet-form-title">Create a snippet</h2><p>Say the trigger by itself and Hanasu replaces the whole dictation on your device. Turn on expansion inside sentences to use it anywhere.</p>
             <label class="field-label" for="snippet-trigger">Spoken phrase</label><input id="snippet-trigger" maxlength="100" required placeholder="e.g. my email">
             <label class="field-label" for="snippet-text">Insert this text</label><textarea id="snippet-text" rows="3" maxlength="2000" required placeholder="e.g. hello@example.com"></textarea>
+            <label class="switch-row"><span><strong>Expand inside sentences</strong><small>Replace the phrase wherever you say it, such as “send it to my address.” Use at least two words so it doesn’t fire by accident.</small></span><input id="snippet-inline" type="checkbox" role="switch"></label>
+            <label class="switch-row"><span><strong>Keep formatting</strong><small>Write **bold**, *italic*, [links](https://example.com), and lists that start with - or 1. Apps that accept formatting get it, and others get plain text.</small></span><input id="snippet-rich" type="checkbox" role="switch"></label>
             <div class="form-actions"><button type="submit" class="button primary" id="save-snippet">Add snippet</button><button type="button" class="button quiet" id="cancel-snippet" data-action="cancel_snippet" hidden>Cancel edit</button></div>
           </form>
           <div class="section-heading"><h2>Saved snippets</h2></div><div id="snippet-list" class="list"></div>
+          <div class="form-actions transfer-actions"><button type="button" class="button outline" data-action="import_words"><span data-icon="plus"></span>Import</button><button type="button" class="button outline" data-action="export_words"><span data-icon="copy"></span>Export</button><p class="helper">Export saves your snippets with your dictionary in one file.</p></div>
         </section>
 
         <section id="styles" class="view" aria-labelledby="styles-title" hidden>
@@ -306,7 +338,14 @@
   <dialog id="entry-dialog" aria-labelledby="entry-title">
     <div class="dialog-top"><div><h2 id="entry-title">Dictation</h2><p class="helper" id="entry-meta"></p></div><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
     <div id="entry-text" class="entry-text"></div>
-    <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
+    <label class="sr-only" for="entry-edit">Corrected transcript</label><textarea id="entry-edit" class="entry-edit" rows="8" maxlength="20000" hidden></textarea>
+    <section id="entry-suggestions" class="entry-suggestions" aria-labelledby="entry-suggestions-title" hidden>
+      <h3 id="entry-suggestions-title">Teach Hanasu your corrections</h3>
+      <p class="helper">Add a word to your dictionary, or fix it automatically next time. Nothing is saved until you choose.</p>
+      <div id="entry-suggestion-list" class="list"></div>
+    </section>
+    <footer class="dialog-actions" id="entry-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><button type="button" class="button outline" data-action="edit_open_entry"><span data-icon="pen"></span>Edit</button><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
+    <footer class="dialog-actions" id="entry-edit-actions" hidden><button type="button" class="button quiet" data-action="cancel_entry_edit">Cancel</button><button type="button" class="button primary" data-action="save_entry_edit"><span data-icon="check"></span>Save correction</button></footer>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
     <h2 id="confirm-title"></h2><p id="confirm-description"></p>
