@@ -323,7 +323,8 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                 return Err(audio::SILENT);
             }
             let saved_audio = keep_audio.then(|| clip::wav(&pcm)).transpose()?;
-            clip::apply_gain(&mut pcm, clip::speech_gain(&pcm));
+            let gain = clip::speech_gain(&pcm);
+            clip::apply_gain(&mut pcm, gain);
             let pieces = clip::pieces(&pcm);
             let mut texts = Vec::with_capacity(pieces.len());
             for (index, piece) in pieces.iter().enumerate() {

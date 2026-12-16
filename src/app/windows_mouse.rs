@@ -73,8 +73,8 @@ pub(super) fn set(button: Option<MouseButton>, waker: &Waker) -> Result<(), &'st
 unsafe extern "system" fn mouse(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 && data != 0 {
         let info = unsafe { &*(data as *const MSLLHOOKSTRUCT) };
-        let message = message as u32;
-        let button = match message {
+        let kind = message as u32;
+        let button = match kind {
             WM_MBUTTONDOWN | WM_MBUTTONUP => 1,
             WM_XBUTTONDOWN | WM_XBUTTONUP => match (info.mouseData >> 16) as u16 {
                 XBUTTON1 => 2,
@@ -93,7 +93,7 @@ unsafe extern "system" fn mouse(code: i32, message: WPARAM, data: LPARAM) -> LRE
                 .unwrap_or_else(PoisonError::into_inner)
                 .as_ref()
             {
-                waker.post(match message {
+                waker.post(match kind {
                     WM_MBUTTONDOWN | WM_XBUTTONDOWN => Event::HotkeyPressed { id: MOUSE_SHORTCUT },
                     _ => Event::HotkeyReleased {
                         id: MOUSE_SHORTCUT,
