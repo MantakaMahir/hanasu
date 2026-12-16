@@ -35,6 +35,8 @@ There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
 
 Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. ChatGPT sign-in checks, update checks, and device enumeration follow the same post-an-event pattern.
 
+Audio and video files have their own thread, so dictation keeps working while they transcribe. `media.rs` decodes with symphonia (plus symphonia-opus), resamples to 16 kHz mono, and cuts chunks of 45–90 s at the quietest moment, so a long file never sits in memory whole. It posts `Event::Workspace` updates. `src/app/workspace.rs` (a child module of `app`) owns the queue, Notes, and the Notes shortcut; `workspace.rs` holds their dashboard commands and the TXT, Markdown, and SRT export. Timestamps live in the transcript text as `[HH:MM:SS]` markers, and the exports read them back. Dashboard commands from `workspace::Command` reach `App` through the `#[serde(untagged)]` last variant of `dashboard::Command`.
+
 Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
 
 ### Platform split
@@ -62,7 +64,7 @@ On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Way
 - JS → Rust: `send(type, attrs)` in `ui/app.js` posts JSON that deserializes into the `Command` enum (`serde` tag `type`, snake_case). `App::dashboard_command` handles it. Messages over 16 KB are dropped.
 - Rust → JS: `Dashboard::event(kind, data)` calls `window.hanasuReceive({type, data})`.
 
-Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. `ui/words.js` loads after `app.js`, reuses its helpers, and wraps `hanasuReceive` for the Stats view, replacements, transcript corrections, and the language switch.
+Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. Notes and the file queue live in `ui/notes.js` and `ui/files.js`, loaded after `app.js` (they share its globals and wrap `window.hanasuReceive`). Files dropped on the window arrive through wry's drag-and-drop handler in `dashboard.rs`. `ui/words.js` also loads after `app.js` the same way, for the Stats view, replacements, transcript corrections, and the language switch.
 
 ### Transcription providers
 
@@ -87,6 +89,7 @@ Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the 
 - `words.rs`: text rules run in `worker()` after transcription and cleanup: replacement rules and inline snippets matched as whole phrases, Markdown snippets rendered to HTML (pasted next to plain text by each `delivery` module), and suggestions from a corrected transcript.
 - `stats.rs`: per-day totals and words per app. Days follow the time zone the dashboard reports. App names are recorded only while history is on.
 - `transfer.rs`: export of the dictionary, rules, and snippets as JSON, and import of JSON, CSV, or text word lists.
+- `notes.rs`: notes in `notes.json` under the data directory. The dashboard sends note text in parts (`notes::Draft`) to stay under the 16 KB message limit.
 
 ### Updater
 

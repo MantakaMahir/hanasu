@@ -12,11 +12,17 @@ mod dashboard;
 #[cfg_attr(not(windows), path = "unix/delivery.rs")]
 mod delivery;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod file_dialogs;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod library;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod license;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod local;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod media;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod notes;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -32,6 +38,8 @@ mod transfer;
 mod updater;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod words;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod workspace;
 
 #[cfg(windows)]
 fn main() {
