@@ -35,6 +35,12 @@ There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
 
 Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. ChatGPT sign-in checks, update checks, and device enumeration follow the same post-an-event pattern.
 
+Recording audio is resampled to 16 kHz mono as it arrives (`audio::Recording::collect`, called from the worker every 100 ms), so a 30-minute recording (`MAX_RECORDING`) holds about 58 MB, not its native-rate audio. `clip.rs` holds the pure audio logic: quiet-speech gain, silence detection, splitting recordings over 60 seconds into 30–60 second pieces at pauses, and joining the pieces' text. Each piece is a separate request, and request timeouts grow with the audio length.
+
+`recovery.rs` writes the recording to `unfinished/<id>.pcm` in the data directory while it records. `App::settle_spool` deletes it once the text is pasted, copied, or saved to History, and keeps it after a failure or crash; History lists kept files under Unfinished dictations.
+
+Double-tapping the dictation shortcut sets `ShortcutPress::hands_free`. In Hold mode a quick tap waits `DOUBLE_TAP` (`App::tap_stop`) before it stops recording, to see whether a second tap follows. A chosen mouse button posts the same hotkey events with the id `MOUSE_SHORTCUT`: through a low-level mouse hook in `src/app/windows_mouse.rs`, and a passive X11 button grab in `src/app/linux_mouse.rs`. macOS and Wayland hide the option.
+
 Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
 
 ### Platform split

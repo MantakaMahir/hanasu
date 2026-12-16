@@ -122,6 +122,11 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
 - **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
+- **Long dictation:** Record for up to 30 minutes, or transcribe a WAV file of the same length. Hanasu splits long audio at pauses, transcribes the pieces in order, and joins the text.
+- **Hands-free:** Double-tap the dictation shortcut to keep recording without holding it. Press the shortcut again to finish.
+- **Mouse button:** On Windows and Linux X11, choose the middle, back, or forward mouse button in Settings to start dictation.
+- **Nothing lost:** If Hanasu quits or a transcription fails, the recording waits under Unfinished dictations in History, so you can transcribe it again.
+- **Microphone help:** Hanasu falls back to the system default when the chosen microphone is unplugged, warns when it hears only silence, and raises whispered speech to a normal level before transcribing it.
 
 ## Hanasu vs. Wispr Flow
 
@@ -156,7 +161,7 @@ ChatGPT mode does. To transcribe offline, download an [on-device model](#on-devi
 
 ## Where do my recordings and transcripts go?
 
-With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
+With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. While you dictate, it writes the audio to its local data folder and deletes it once the text is pasted, copied, or saved in History; audio from an interrupted or failed dictation stays there until you transcribe or delete it. Recordings are kept after that only if you opt in to saving them. If you enable cleanup, the selected chat endpoint receives the transcript as text. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
 
