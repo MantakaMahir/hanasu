@@ -12,7 +12,7 @@ const status = document.getElementById("buy-status");
 if (window.Paddle) {
   Paddle.Initialize({
     token: TOKEN,
-    checkout: { settings: { displayMode: "overlay", variant: "one-page", theme: "dark", locale: "en" } },
+    checkout: { settings: { displayMode: "overlay", variant: "one-page", theme: "light", locale: "en" } },
     eventCallback(event) {
       if (event.name === "checkout.completed") {
         status.textContent = "Thank you. Your payment went through, and Paddle is emailing your receipt.";
