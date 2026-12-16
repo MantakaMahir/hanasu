@@ -111,7 +111,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 ## Styles, history, and updates
 
 - **Styles:** With ChatGPT, **Polish** is on by default. It removes filler words, formats lists, and follows spoken edits such as “no wait, 6” or “remove the previous thing”, using your ChatGPT account. Choose **Verbatim** to keep every word. With other providers, connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. You can also write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
-- **History:** Search, edit, copy, and star transcripts. Transcribe a local WAV file. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
+- **History:** Search, edit, copy, and star transcripts. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
 - **About:** See the installed version and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 
 ## Features
@@ -120,6 +120,8 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 - **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
+- **Audio and video files:** Transcribe MP3, M4A, WAV, FLAC, OGG, and Opus files, or the sound from MP4, MOV, MKV, and WebM videos. Choose them on History or drop them on the window; several files wait in a queue. Long recordings (hours) are sent in short parts split at pauses, with progress and a Cancel button. Each transcript has a timestamp per part and goes to Notes or History. Export it as text, Markdown, or SRT subtitles.
+- **Notes:** Write and dictate notes that stay on your computer. Use the microphone button, or your dictation shortcut while a note is open. Markdown shortcuts (Ctrl+B, Ctrl+I, lists, checklists), search, pinning, and export. Notes save as you type. You can set a shortcut in Settings to open Notes from any app; it's off by default.
 - **Snippets (in Dictionary):** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
 

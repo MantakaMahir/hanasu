@@ -26,7 +26,7 @@ fn upload_timeout(wav: &[u8]) -> Duration {
 fn cleanup_timeout(text: &str) -> Duration {
     CLEANUP_TIMEOUT + Duration::from_secs(text.chars().count() as u64 / 100)
 }
-const RATE_LIMITED: &str =
+pub(crate) const RATE_LIMITED: &str =
     "The transcription service is rate-limiting requests. Try again shortly.";
 const INVALID_TRANSCRIPT: &str = "The transcription service returned an invalid transcript.";
 
@@ -67,6 +67,7 @@ pub struct TranscriptionClient {
     https: Client,
     local_http: Client,
     retry_at: HashMap<String, Instant>,
+    request_timeout: Option<Duration>,
 }
 
 impl TranscriptionClient {
@@ -91,7 +92,14 @@ impl TranscriptionClient {
             https,
             local_http,
             retry_at: HashMap::new(),
+            request_timeout: None,
         })
+    }
+
+    /// Gives each upload longer than a dictation needs, for the larger chunks of a file.
+    pub fn with_request_timeout(mut self, timeout: Duration) -> Self {
+        self.request_timeout = Some(timeout);
+        self
     }
 
     pub fn ready(&mut self, url: &str) -> Result<(), &'static str> {
@@ -142,7 +150,7 @@ impl TranscriptionClient {
         languages: &[String],
     ) -> Result<Option<String>, &'static str> {
         let url = endpoint.parsed_url()?;
-        let timeout = upload_timeout(&wav);
+        let timeout = self.request_timeout.unwrap_or_else(|| upload_timeout(&wav));
         let mut form = audio_form(wav)?.text("model", endpoint.model.clone());
         let mut prompt = keywords.join(", ");
         match languages {
@@ -227,7 +235,7 @@ impl TranscriptionClient {
         wav: Vec<u8>,
         keywords: &[String],
     ) -> Result<RequestBuilder, &'static str> {
-        let timeout = upload_timeout(&wav);
+        let timeout = self.request_timeout.unwrap_or_else(|| upload_timeout(&wav));
         let mut form = audio_form(wav)?;
         // The ChatGPT route accepts dictionary hints as repeated multipart fields.
         for keyword in keywords {

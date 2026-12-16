@@ -586,6 +586,7 @@ function syncSettingsControls() {
   $("languages-group").hidden = state.settings.provider === "chatgpt";
   showSetting("shortcut-behavior", shortcuts);
   showSetting("cancel-shortcut", shortcuts);
+  showSetting("notes-shortcut", shortcuts);
   showSetting("auto-paste", shortcuts);
   showSetting("paste-shortcut", shortcuts && $("auto-paste").checked);
   showSetting("output-device", feedback);
@@ -1065,14 +1066,14 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   const showOnHome = Boolean(text) && text !== $("try-label").textContent && (phase !== "idle" || homeVisible);
   message.hidden = !showOnHome;
   message.textContent = showOnHome ? text : "";
-  const needsHelp = showOnHome && phase === "idle" && !/^(Copied|Pasted|Recording cancelled|Transcript saved)/.test(text);
+  const needsHelp = showOnHome && phase === "idle" && !/^(Copied|Pasted|Recording cancelled|Transcript saved|Added to your note)/.test(text);
   $("help-microphone").hidden = !needsHelp;
   $("help-provider").hidden = !needsHelp || text.startsWith("No text");
   clearTimeout(recordMessageTimer);
   if (phase === "idle") {
     saveSettings();
     saveQueued();
-    if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved)/.test(text));
+    if (text && !homeVisible) showToast(text, !/^(Copied|Pasted|No text|Recording cancelled|Transcript saved|Added to your note)/.test(text));
     if (!needsHelp) recordMessageTimer = setTimeout(() => { message.hidden = true; }, 4600);
   }
   $("history-status").hidden = phase === "idle" || !text;

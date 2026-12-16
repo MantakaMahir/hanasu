@@ -8,6 +8,8 @@
   <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
+  <script defer src="notes.js"></script>
+  <script defer src="files.js"></script>
 </head>
 <body>
   <div class="titlebar" id="titlebar">
@@ -23,6 +25,7 @@
       <nav class="navigation" aria-label="Main navigation">
         <button class="nav-link" data-view="home" aria-current="page"><span data-icon="home"></span><span>Home</span></button>
         <button class="nav-link" data-view="history"><span data-icon="history"></span><span>History</span></button>
+        <button class="nav-link" data-view="notes"><span data-icon="note"></span><span>Notes</span></button>
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="styles"><span data-icon="type"></span><span>Styles</span></button>
         <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
@@ -108,9 +111,17 @@
             <div class="page-actions">
               <button type="button" id="clear-history" class="button quiet" data-action="clear_history">Clear history</button>
               <button type="button" id="open-recordings" class="button outline" data-action="open_recordings" hidden><span data-icon="folder"></span>Recordings folder</button>
-              <button type="button" class="button outline" data-action="transcribe_file"><span data-icon="plus"></span>Transcribe a WAV file</button>
+              <button type="button" class="button outline" data-action="transcribe_file"><span data-icon="plus"></span>Transcribe files</button>
             </div>
           </header>
+          <section id="file-queue" class="panel file-queue" aria-labelledby="file-queue-title">
+            <div class="file-queue-top">
+              <div><h2 id="file-queue-title">Audio and video files</h2><p class="helper" id="file-queue-help">Choose files or drop them on this window. MP3, M4A, WAV, FLAC, OGG, Opus, and the sound from MP4, MOV, MKV, and WebM videos.</p></div>
+              <label class="file-destination"><span>Save to</span><select id="file-destination"><option value="notes">Notes</option><option value="history">History</option></select></label>
+            </div>
+            <div id="file-list" class="file-list" hidden></div>
+            <div class="file-queue-actions" id="file-queue-actions" hidden><button type="button" class="button quiet" data-action="clear_files">Clear finished</button></div>
+          </section>
           <div class="toolbar history-toolbar">
             <label class="search-field"><span data-icon="search"></span><input type="search" id="history-search" aria-label="Search dictations" placeholder="Search dictations" maxlength="128" autocomplete="off"></label>
             <button type="button" id="history-favorites" class="button outline" aria-pressed="false" data-action="history_favorites"><span data-icon="star"></span>Favorites</button>
@@ -118,6 +129,41 @@
           <p id="history-status" class="helper" role="status" hidden></p>
           <p class="helper" id="history-count" role="status" hidden></p>
           <div id="history-list" class="history-list"></div>
+        </section>
+
+        <section id="notes" class="view notes-view" aria-labelledby="notes-title" hidden>
+          <header class="page-title"><h1 id="notes-title">Notes</h1><p>Write or dictate notes. They stay on this computer.</p></header>
+          <p class="inline-error" id="notes-error" hidden></p>
+          <div class="notes-layout" id="notes-layout" data-pane="list">
+            <div class="notes-index">
+              <div class="toolbar notes-toolbar">
+                <label class="search-field"><span data-icon="search"></span><input type="search" id="notes-search" aria-label="Search notes" placeholder="Search notes" maxlength="128" autocomplete="off"></label>
+                <button type="button" class="button primary" data-action="new_note"><span data-icon="plus"></span>New</button>
+              </div>
+              <div id="notes-list" class="list notes-list"></div>
+            </div>
+            <div class="panel note-editor" id="note-editor">
+              <div class="note-empty" id="note-empty"></div>
+              <div class="note-body" id="note-body" hidden>
+                <div class="note-tools" role="toolbar" aria-label="Note tools">
+                  <button type="button" class="icon-button note-back" data-action="notes_back" aria-label="Back to notes" title="Back to notes"><span data-icon="back"></span></button>
+                  <button type="button" class="icon-button" id="note-mic" data-action="dictate_note" aria-label="Dictate into this note" title="Dictate into this note"><span data-icon="mic"></span></button>
+                  <span class="note-tool-divider" aria-hidden="true"></span>
+                  <button type="button" class="icon-button" data-format="bold" aria-label="Bold (Ctrl+B)" title="Bold (Ctrl+B)"><span data-icon="bold"></span></button>
+                  <button type="button" class="icon-button" data-format="italic" aria-label="Italic (Ctrl+I)" title="Italic (Ctrl+I)"><span data-icon="italic"></span></button>
+                  <button type="button" class="icon-button" data-format="heading" aria-label="Heading (Ctrl+Alt+1)" title="Heading (Ctrl+Alt+1)"><span data-icon="heading"></span></button>
+                  <button type="button" class="icon-button" data-format="list" aria-label="Bulleted list (Ctrl+Shift+8)" title="Bulleted list (Ctrl+Shift+8)"><span data-icon="list"></span></button>
+                  <button type="button" class="icon-button" data-format="check" aria-label="Checklist (Ctrl+Shift+9)" title="Checklist (Ctrl+Shift+9)"><span data-icon="checklist"></span></button>
+                  <span class="note-tool-space"></span>
+                  <button type="button" class="icon-button" id="note-pin" data-action="pin_note" aria-pressed="false" aria-label="Pin note" title="Pin note"><span data-icon="pin"></span></button>
+                  <select id="note-export" class="export-select" aria-label="Export note"><option value="">Export</option><option value="txt">Text (.txt)</option><option value="md">Markdown (.md)</option><option value="srt">Subtitles (.srt)</option></select>
+                  <button type="button" class="icon-button" data-action="delete_note" aria-label="Delete note" title="Delete note"><span data-icon="trash"></span></button>
+                </div>
+                <textarea id="note-text" class="note-text" aria-label="Note" placeholder="Start typing, or press the microphone to dictate." spellcheck="true"></textarea>
+                <p class="helper note-status" id="note-status" role="status"></p>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section id="dictionary" class="view" aria-labelledby="dictionary-title" hidden>
@@ -227,6 +273,7 @@
               <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
               <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Press a key combination or Escape. Press Delete to clear.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>
+              <div class="setting-row"><div><label for="notes-shortcut">Open Notes shortcut</label><p class="helper" id="notes-shortcut-hint">Opens Notes from any app. Press Delete to remove it.</p></div><input id="notes-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="notes-shortcut-hint"></div>
               <div class="setting-row"><label for="microphone">Microphone</label><div class="inline-controls"><select id="microphone"><option value="">System default</option></select><button class="icon-button" type="button" data-action="refresh_microphones" aria-label="Refresh audio devices" title="Refresh audio devices"><span data-icon="refresh"></span></button></div></div>
               <div class="setting-row"><label for="input-channel">Input channel</label><select id="input-channel"><option value="">Average all channels</option></select></div>
               <label class="switch-row setting-row"><span><strong>Mute other audio while recording</strong></span><input id="mute-while-recording" type="checkbox" role="switch"></label>
@@ -299,7 +346,7 @@
   <dialog id="entry-dialog" aria-labelledby="entry-title">
     <div class="dialog-top"><h2 id="entry-title" class="sr-only">Dictation</h2><p class="helper" id="entry-meta"></p><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
     <textarea id="entry-text" class="entry-text" rows="1" aria-label="Dictation text"></textarea>
-    <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
+    <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><select id="entry-export" class="export-select" aria-label="Export transcript"><option value="">Export</option><option value="txt">Text (.txt)</option><option value="md">Markdown (.md)</option><option value="srt">Subtitles (.srt)</option></select><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
     <h2 id="confirm-title"></h2><p id="confirm-description"></p>
