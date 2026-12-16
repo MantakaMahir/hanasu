@@ -44,6 +44,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>Hanasu records your voice while you dictate and turns it into text.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>Hanasu records the other people on a call when you record a meeting.</string>
     <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict>
 </plist>
