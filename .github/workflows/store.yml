@@ -1,0 +1,75 @@
+name: Microsoft Store
+
+# Wraps the released portable EXE in an MSIX. Publishing a GitHub release also
+# submits it to the Store. A manual run only builds it unless "publish" is ticked.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v0.5.0
+        required: true
+      publish:
+        description: Submit the package to the Microsoft Store
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: microsoft-store
+
+jobs:
+  store:
+    if: github.repository == 'MantakaMahir/hanasu'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          persist-credentials: false
+      - name: Download and verify the released EXE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir release --pattern Hanasu-Windows-x64.exe --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "Could not download $env:TAG." }
+          $line = Get-Content release/SHA256SUMS.txt | Where-Object { $_ -match '\s\*?Hanasu-Windows-x64\.exe$' }
+          if (-not $line) { throw 'SHA256SUMS.txt does not list Hanasu-Windows-x64.exe.' }
+          $hash = (Get-FileHash release/Hanasu-Windows-x64.exe -Algorithm SHA256).Hash
+          if ($hash -ne ($line -split '\s')[0]) { throw 'The released EXE does not match SHA256SUMS.txt.' }
+          New-Item -ItemType Directory -Force target/release | Out-Null
+          Move-Item release/Hanasu-Windows-x64.exe target/release/hanasu-dictation.exe
+      - name: Package MSIX
+        run: |
+          ./scripts/package-store.ps1 -IdentityName Gotiq.Hanasu -Publisher 'CN=E217977F-3040-4CCC-B830-4EF03506CF62' -PublisherDisplayName Gotiq
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Hanasu-Windows-x64.msix
+          path: target/packages/Hanasu-Windows-x64.msix
+          if-no-files-found: error
+          compression-level: 0
+      - name: Install the Microsoft Store CLI
+        if: github.event_name == 'release' || inputs.publish
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
+      - name: Submit to the Microsoft Store
+        if: github.event_name == 'release' || inputs.publish
+        env:
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_SELLER_ID: ${{ secrets.STORE_SELLER_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          foreach ($name in 'STORE_TENANT_ID', 'STORE_SELLER_ID', 'STORE_CLIENT_ID', 'STORE_CLIENT_SECRET') {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Set the $name secret. See docs/microsoft-store.md." }
+          }
+          msstore reconfigure --tenantId $env:STORE_TENANT_ID --sellerId $env:STORE_SELLER_ID --clientId $env:STORE_CLIENT_ID --clientSecret $env:STORE_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw 'The Microsoft Store rejected the credentials.' }
+          msstore publish "$PWD/target/packages/Hanasu-Windows-x64.msix" --appId 9MXHQFZ6VMS3 --replacePackages --uploadTimeout 600
+          if ($LASTEXITCODE -ne 0) { throw 'The Microsoft Store submission failed.' }

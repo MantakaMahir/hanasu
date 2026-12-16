@@ -4,6 +4,9 @@
 # with AVX2 (CPUs from about 2013 on); the x86 options are ignored on ARM64.
 TRANSCRIBE_CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
 
+# The oldest macOS that Hanasu supports. scripts/package-macos.sh uses the same version.
+MACOSX_DEPLOYMENT_TARGET = "13.0"
+
 # Link the Visual C++ runtime statically, so Hanasu starts on PCs that don't have the
 # redistributable installed. CMAKE_MSVC_RUNTIME_LIBRARY above must match this.
 [target.x86_64-pc-windows-msvc]

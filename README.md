@@ -2,23 +2,23 @@
 
 **Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, run an open-source model on your own computer, or bring your own OpenAI-compatible speech-to-text endpoint.
 
-Hanasu has no subscription of its own. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
+The app is free, including at work, with no subscription. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
-[Website](https://mantakamahir.github.io/hanasu/) · [Setup and troubleshooting](https://mantakamahir.github.io/hanasu/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
+[Website](https://hanasu.gotiq.co/) · [Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
-![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
+![Animated demo: hold Ctrl+Shift+F9, speak, and let go. The words appear in a message, then in a code editor. Speech models can also run offline on your own computer.](docs/demo.gif)
 
 ## Download Hanasu
 
 | Platform | Download | How to run |
 | --- | --- | --- |
-| Windows 10 / 11, x64 | **[Get it from Microsoft Store](https://apps.microsoft.com/detail/9MXHQFZ6VMS3)** · [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Windows-x64.exe) | Install from the Store or run Setup, then open **Hanasu** from the Start menu. The portable version runs directly. |
-| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
-| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
+| Windows 10 / 11, x64 | **[Get it from Microsoft Store](https://apps.microsoft.com/detail/9MXHQFZ6VMS3)** · [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64.exe) | Install from the Store or run Setup, then open **Hanasu** from the Start menu. The portable version runs directly. |
+| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
+| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
 The Microsoft Store package is free and signed. The direct Setup and portable EXEs are unsigned preview builds, so Windows may show a SmartScreen warning. Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**.
 
-Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.4.8 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.4.8) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
+Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.5.0 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.5.0) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
 
 ### Install and open with one paste
 
@@ -31,7 +31,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
     $ErrorActionPreference = 'Stop'
     $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
     try {
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
         $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
         if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
         Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
@@ -54,7 +54,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
     command -v curl >/dev/null || sudo apt install -y curl
     download=$(mktemp -d)
     trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
-    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.4.8/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
     chmod 755 "$download"
     sudo apt install -y "$download/hanasu.deb"
     nohup hanasu-dictation >/dev/null 2>&1 &
@@ -83,7 +83,7 @@ Hanasu offers three separate providers in **Settings**.
 ### ChatGPT account
 
 1. Open Hanasu and select **Sign in with ChatGPT**. There is nothing else to install.
-2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step.
+2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step. If another app is using the sign-in ports, Hanasu shows a code to enter on the page instead.
 3. When the microphone on Home turns purple, select it and stop the recording to see and copy your transcript.
 
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
@@ -94,11 +94,9 @@ This mode is an unofficial integration. Hanasu signs in with the same browser fl
 
 ### On-device model (private, offline)
 
-> On-device models were added after v0.4.8. Until the next release, build from source to use them.
-
 1. In **Settings**, choose **On-device model (private, offline)**.
 2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
-3. Select the downloaded model and save. Dictation then works without an internet connection.
+3. Select the downloaded model. Dictation then works without an internet connection.
 
 The list has 78 open-source speech models from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral. They run on your CPU through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), so larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
 
@@ -118,6 +116,8 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 ## Features
 
+![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
+
 - **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
 - **Snippets (in Dictionary):** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
@@ -131,7 +131,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | --- | --- | --- |
 | **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
 | **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
-| **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). Linux is not supported. |
+| **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. A Mac test build is available. | [macOS, Windows, Linux (x86_64 only), iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). |
 | **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Settings, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
@@ -142,7 +142,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
 | **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
 
-Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://mantakamahir.github.io/hanasu/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://mantakamahir.github.io/hanasu/compare/) covering Handy, OpenWhispr, and Voquill.
+Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://hanasu.gotiq.co/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://hanasu.gotiq.co/compare/) covering Handy, OpenWhispr, and Voquill.
 
 ### Can I dictate into ChatGPT or Claude?
 
@@ -159,6 +159,10 @@ ChatGPT mode does. To transcribe offline, download an [on-device model](#on-devi
 With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. With ChatGPT, Polish also sends the transcript text to ChatGPT; choose Verbatim to turn that off. If you connect a cleanup endpoint, it receives the text instead. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Settings removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
+
+## Hanasu for Business
+
+[Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) costs $29 per person per year. It adds a commercial license on record, an invoice, priority email support, and written help setting up on-device-only dictation. It uses the same open-source app, and buying it helps fund development.
 
 ## Build from source
 

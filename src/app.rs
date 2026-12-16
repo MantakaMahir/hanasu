@@ -1,11 +1,13 @@
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::chatgpt;
 use crate::dashboard::{Command, Dashboard, ProviderUpdate};
-use crate::delivery::{Delivery, PendingDelivery};
+use crate::delivery::{self, Delivery, PendingDelivery};
 use crate::library::{self, Library, Snippet, Style};
+use crate::license;
 use crate::local;
 use crate::settings::{
-    self, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings, ShortcutBehavior,
+    self, AppStyle, CleanupEndpoint, CleanupPrompt, CustomEndpoint, Provider, Settings,
+    ShortcutBehavior,
 };
 use crate::status::StatusWindow;
 use crate::transcription::{CleanupModel, PostProcess, Source, TranscriptionClient};
@@ -39,6 +41,7 @@ const RELEASES_URL: &str = concat!(
 );
 const LICENSE_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICENSE");
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
+const PRO_URL: &str = "https://hanasu.gotiq.co/pricing/#pro";
 const TAP_TIME: Duration = Duration::from_millis(250);
 
 fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
@@ -587,6 +590,8 @@ impl App {
     }
 
     fn refresh_dashboard(&self) {
+        #[cfg(target_os = "macos")]
+        self.dashboard.set_theme(self.settings.theme);
         if self.dashboard_ready {
             let custom_key = self
                 .settings
@@ -600,6 +605,12 @@ impl App {
                 serde_json::json!({
                     "settings": self.settings,
                     "style": self.settings.style(),
+                    "license": self.settings.license().map(|license| serde_json::json!({
+                        "plan": license.plan,
+                        "order": license.order,
+                        "expires": license.expires,
+                        "active": license.active(),
+                    })),
                     "can_clean_up": self.settings.can_clean_up(),
                     "has_cleanup_key": self.settings.cleanup_endpoint.as_ref().and_then(|endpoint| endpoint.url().ok()).is_some_and(|url| !matches!(self.settings.endpoint_key(url.as_str()), Ok(None))),
                     "has_key": matches!(custom_key, Ok(Some(Some(_)))),
@@ -620,7 +631,7 @@ impl App {
                     })).collect::<Vec<_>>(),
                     "model_download": self.model_download.as_ref().map(|(id, received, _)| serde_json::json!({"id": id, "received": received})),
                     "key_store": settings::KEY_STORE,
-                    "platform": if cfg!(windows) { "Windows" } else { "Linux" },
+                    "platform": if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "Mac" } else { "Linux" },
                     "max_recording_seconds": MAX_RECORDING.as_secs(),
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
                     "shortcut_available": self.registered[0].is_some(),
@@ -1273,11 +1284,7 @@ impl App {
             } => self.save_prompt(id, label, instructions)?,
             Command::DeletePrompt { id } => {
                 let mut settings = self.settings.clone();
-                settings.cleanup_prompts.retain(|prompt| prompt.id != id);
-                if settings.cleanup_prompt == Some(id) {
-                    settings.cleanup_prompt = None;
-                    settings.style = Some(Style::Verbatim);
-                }
+                settings.delete_prompt(id);
                 self.update_settings(settings)?;
                 self.refresh_dashboard();
                 self.notice("Prompt deleted.", false);
@@ -1301,6 +1308,59 @@ impl App {
                 self.refresh_dashboard();
                 self.notice("Style changed.", false);
             }
+            Command::ListApps => self
+                .dashboard
+                .event("open_apps", serde_json::json!(delivery::open_apps())),
+            Command::SaveAppStyle {
+                app,
+                style,
+                custom_id,
+            } => {
+                if !self
+                    .settings
+                    .license()
+                    .is_some_and(|license| license.active())
+                {
+                    return Err("A style for each app is part of Hanasu Pro.");
+                }
+                let mut settings = self.settings.clone();
+                settings.set_app_style(AppStyle {
+                    app,
+                    style,
+                    prompt: custom_id.filter(|_| style == Style::Custom),
+                })?;
+                self.update_settings(settings)?;
+                self.refresh_dashboard();
+                self.notice("App style saved.", false);
+            }
+            Command::DeleteAppStyle { app } => {
+                let mut settings = self.settings.clone();
+                settings.app_styles.retain(|rule| rule.app != app);
+                self.update_settings(settings)?;
+                self.refresh_dashboard();
+                self.notice("App style removed.", false);
+            }
+            Command::ActivateLicense { key } => {
+                let key = license::normalize(&key);
+                if !license::read(&key)?.active() {
+                    return Err("That license has expired. Renew it to use Hanasu Pro.");
+                }
+                self.update_settings(Settings {
+                    license: Some(key),
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
+                self.notice("License activated. Thank you for supporting Hanasu.", false);
+            }
+            Command::RemoveLicense => {
+                self.update_settings(Settings {
+                    license: None,
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
+                self.notice("License removed from this computer.", false);
+            }
+            Command::OpenPro => self.dashboard.open_link(PRO_URL)?,
             Command::RemoveKey { endpoint } => {
                 self.ensure_key_endpoint(&endpoint)?;
                 self.settings.set_endpoint_key(&endpoint, None)?;
@@ -1729,7 +1789,9 @@ impl App {
                 ChatGptConnection::Unchecked => Some("Check your ChatGPT sign-in in Settings."),
                 ChatGptConnection::Checking => Some("Checking ChatGPT sign-in…"),
                 ChatGptConnection::SignInRequired => Some(chatgpt::SIGN_IN),
-                ChatGptConnection::SigningIn => Some("Finish signing in to ChatGPT in your browser."),
+                ChatGptConnection::SigningIn => {
+                    Some("Finish signing in to ChatGPT in your browser.")
+                }
                 ChatGptConnection::SigningOut => Some("Signing out of ChatGPT…"),
                 ChatGptConnection::Failed(error) => Some(error),
                 ChatGptConnection::SignedIn => None,
@@ -1789,7 +1851,11 @@ impl App {
             return Err("Wait for the current dictation before deleting a model.");
         }
         let model = local::find(id).ok_or("Choose one of the listed models.")?;
-        if self.model_download.as_ref().is_some_and(|(active, ..)| *active == model.id) {
+        if self
+            .model_download
+            .as_ref()
+            .is_some_and(|(active, ..)| *active == model.id)
+        {
             return Err("Cancel the download before deleting this model.");
         }
         local::delete(model)?;
@@ -1870,6 +1936,9 @@ impl App {
             }
             Event::UpdateDownloaded(result) => match result {
                 Err(error) => self.update_failed(error),
+                #[cfg(target_os = "macos")]
+                Ok(_) => {}
+                #[cfg(not(target_os = "macos"))]
                 Ok(download) => {
                     #[cfg(windows)]
                     match download.launch() {
@@ -2162,18 +2231,28 @@ impl App {
     fn job(
         &self,
         input: Input,
+        app: Option<&str>,
         cleanup_shortcut: bool,
         keep_audio: bool,
     ) -> Result<Job, &'static str> {
         let source = self.transcription_source()?;
-        let style = if cleanup_shortcut {
-            self.settings.style()
-        } else {
-            self.settings.active_style()
+        // The post-processing shortcut always uses the selected prompt, whatever the app.
+        let rule = app
+            .filter(|_| !cleanup_shortcut)
+            .and_then(|app| self.settings.app_style(app))
+            .filter(|_| {
+                self.settings
+                    .license()
+                    .is_some_and(|license| license.active())
+            });
+        let (style, prompt) = match rule {
+            Some(rule) => (rule.style, rule.prompt),
+            None if cleanup_shortcut => (self.settings.style(), self.settings.cleanup_prompt),
+            None => (self.settings.active_style(), self.settings.cleanup_prompt),
         };
         let instructions = self
             .settings
-            .selected_prompt()
+            .prompt(prompt)
             .filter(|_| style == Style::Custom)
             .map(|prompt| prompt.instructions.as_str())
             .or_else(|| style.instructions());
@@ -2227,7 +2306,7 @@ impl App {
         }
         let keep_audio =
             self.settings.save_recordings && matches!(destination, JobDestination::Import);
-        let job = self.job(Input::File(path), false, keep_audio)?;
+        let job = self.job(Input::File(path), None, false, keep_audio)?;
         self.stop_playback();
         self.worker
             .send(job)
@@ -2249,8 +2328,10 @@ impl App {
             channel: self.settings.dictation.channel,
             stop: receiver,
         };
+        let app = shortcut.as_ref().and_then(|_| delivery::focused_app());
         let job = self.job(
             input,
+            app.as_deref(),
             cleanup_shortcut,
             self.settings.save_history && self.settings.save_recordings,
         )?;

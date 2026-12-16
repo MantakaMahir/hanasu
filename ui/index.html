@@ -177,6 +177,17 @@
             <div class="form-actions"><button type="button" class="button quiet" data-action="disconnect_cleanup" id="disconnect-cleanup" hidden>Disconnect</button></div>
           </form>
           </details>
+          <h2 class="group-heading" id="app-style-title">Style for each app <span class="plan-label">Pro</span></h2>
+          <form id="app-style-form" class="panel form-panel" aria-labelledby="app-style-title">
+            <p id="app-style-hint"></p>
+            <div class="form-actions" id="app-style-locked"><button type="button" class="button outline" data-action="open_pro">About Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" data-action="enter_license">Enter a license key</button></div>
+            <div class="field-row app-style-add" id="app-style-add" hidden>
+              <select id="app-style-app" aria-label="App"></select>
+              <select id="app-style-style" aria-label="Style"></select>
+              <button type="submit" class="button outline"><span data-icon="plus"></span>Add</button>
+            </div>
+            <div id="app-style-list" class="list app-style-list" hidden></div>
+          </form>
         </section>
 
         <section id="settings" class="view" aria-labelledby="settings-title" hidden>
@@ -263,6 +274,11 @@
             <label class="switch-row setting-row" id="automatic-update-row" hidden><span><strong>Check for updates automatically</strong><small>Check GitHub when Hanasu starts.</small></span><input id="automatic-update-checks" type="checkbox" role="switch"></label>
             <div class="setting-row" id="app-update-row" hidden><div><strong>App updates</strong><p id="app-update-status" class="helper" role="status"></p></div><button type="button" id="app-update-action" class="button outline" data-action="check_for_updates">Check for updates</button></div>
           </div>
+          <h2 class="group-heading" id="pro-title">Hanasu Pro</h2>
+          <form id="license-form" class="panel settings-group" aria-labelledby="pro-title">
+            <div class="setting-row"><div><strong id="license-plan"></strong><p id="license-detail" class="helper"></p></div><button type="button" class="button outline" id="license-pro" data-action="open_pro">About Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" id="license-remove" data-action="remove_license" hidden>Remove license</button></div>
+            <div class="setting-row path-row" id="license-entry"><div><label for="license-key">License key</label><p class="helper">Checked on this computer, without an account or internet connection.</p></div><div class="field-row"><input id="license-key" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="HANASU-…" required><button type="submit" class="button outline">Activate</button></div></div>
+          </form>
           <h2 class="group-heading">Project</h2>
           <div class="panel settings-group" role="group" aria-label="Project">
             <div class="setting-row"><strong>Release notes</strong><button type="button" class="button outline" data-action="open_releases">What’s new <span data-icon="external"></span></button></div>

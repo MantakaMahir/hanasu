@@ -1,28 +1,30 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod app;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod audio;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod chatgpt;
-#[cfg(any(windows, target_os = "linux"))]
-mod local;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod dashboard;
-#[cfg(any(windows, target_os = "linux"))]
-#[cfg_attr(target_os = "linux", path = "unix/delivery.rs")]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg_attr(not(windows), path = "unix/delivery.rs")]
 mod delivery;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod library;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod license;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod local;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;
-#[cfg(any(windows, target_os = "linux"))]
-#[cfg_attr(target_os = "linux", path = "unix/status.rs")]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg_attr(not(windows), path = "unix/status.rs")]
 mod status;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transcription;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod updater;
 
 #[cfg(windows)]
@@ -32,7 +34,7 @@ fn main() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
     if let Err(message) = app::run() {
         eprintln!("Hanasu: {message}");
@@ -41,8 +43,8 @@ fn main() {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {
-    eprintln!("Hanasu requires Windows or Linux.");
+    eprintln!("Hanasu requires Windows, macOS, or Linux.");
     std::process::exit(1);
 }

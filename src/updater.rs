@@ -6,11 +6,12 @@ use std::io::{Read, Write};
 use std::path::Path;
 #[cfg(windows)]
 use std::path::PathBuf;
+#[cfg(not(target_os = "macos"))]
 use std::process::Command;
 use std::time::Duration;
 
 const API: &str = "https://api.github.com/repos/MantakaMahir/hanasu/releases?per_page=20";
-const RELEASE_FEED: &str = "https://mantakamahir.github.io/hanasu/updates.json";
+const RELEASE_FEED: &str = "https://hanasu.gotiq.co/updates.json";
 const DOWNLOADS: &str = "https://github.com/MantakaMahir/hanasu/releases/download";
 const MAX_ASSET: u64 = 100 * 1024 * 1024;
 const NETWORK_ERROR: &str = "Couldn't reach GitHub for the update. Try again later.";
@@ -24,9 +25,19 @@ pub enum Package {
     Portable,
     #[cfg(target_os = "linux")]
     Deb,
+    // Mac builds are still replaced by hand; see `current`.
+    #[cfg(target_os = "macos")]
+    #[cfg_attr(not(test), expect(dead_code))]
+    Dmg,
 }
 
 impl Package {
+    #[cfg(target_os = "macos")]
+    pub fn current() -> Option<Self> {
+        None
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn current() -> Option<Self> {
         let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
         #[cfg(windows)]
@@ -66,6 +77,8 @@ impl Package {
             Self::Deb if cfg!(target_arch = "aarch64") => "Hanasu-Linux-arm64.deb",
             #[cfg(target_os = "linux")]
             Self::Deb => "Hanasu-Linux-x64.deb",
+            #[cfg(target_os = "macos")]
+            Self::Dmg => "Hanasu-macOS-arm64.dmg",
         }
     }
 }
@@ -230,6 +243,7 @@ fn fetch_releases(client: &Client, url: &str) -> Result<Vec<Release>, &'static s
         .map_err(|_| "The update server returned invalid release information.")
 }
 
+#[cfg_attr(target_os = "macos", expect(dead_code))]
 pub struct Download {
     directory: tempfile::TempDir,
     package: Package,
@@ -383,6 +397,8 @@ mod tests {
         let package = Package::Portable;
         #[cfg(target_os = "linux")]
         let package = Package::Deb;
+        #[cfg(target_os = "macos")]
+        let package = Package::Dmg;
         let update = Update {
             tag: "v0.4.5".into(),
             package,
@@ -406,6 +422,8 @@ mod tests {
         let package = Package::Setup;
         #[cfg(target_os = "linux")]
         let package = Package::Deb;
+        #[cfg(target_os = "macos")]
+        let package = Package::Dmg;
         let release = |tag: &str, draft, name: &str, verified| Release {
             tag_name: tag.into(),
             draft,

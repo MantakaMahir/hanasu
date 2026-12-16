@@ -1,11 +1,16 @@
-#[path = "delivery_linux.rs"]
+#[cfg_attr(target_os = "linux", path = "delivery_linux.rs")]
+#[cfg_attr(target_os = "macos", path = "delivery_macos.rs")]
 mod native;
 
 use crate::settings::PasteShortcut;
 use native::Clipboard;
 use std::time::{Duration, Instant};
 
-pub(crate) use native::{Target, x11_available, x11_display};
+#[cfg(target_os = "macos")]
+pub(crate) use native::request_paste_access;
+#[cfg(target_os = "linux")]
+pub(crate) use native::{x11_available, x11_display};
+pub(crate) use native::{Target, focused_app, open_apps};
 
 pub enum Delivery {
     Pasted,

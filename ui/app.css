@@ -302,7 +302,7 @@ select:disabled, input:disabled { opacity: .55; }
 textarea { display: block; resize: vertical; line-height: 1.5; }
 input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1; }
 .field-label { display: block; margin: 1rem 0 .375rem; font-size: .8125rem; font-weight: 500; }
-.field-label + .field-row { margin-top: 0; }
+.field-label + .field-row, .setting-row .field-row { margin-top: 0; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.25rem; }
 .form-actions:not(:has(> :not([hidden]))) { display: none; }
 .switch-row { display: flex; min-height: 3.25rem; justify-content: space-between; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--border); cursor: pointer; }
@@ -342,6 +342,9 @@ select option { background: var(--surface); color: var(--foreground); }
 #prompt-form { margin: 0; padding: 1rem; border-top: 1px solid var(--border); }
 #prompt-form .field-label:first-child { margin-top: 0; }
 #prompt-form .helper { margin-top: .375rem; }
+.plan-label { margin-inline-start: .375rem; padding: .0625rem .4375rem; border-radius: 99rem; background: var(--accent-wash); color: var(--accent-text); font-size: .75rem; font-weight: 500; vertical-align: .0625rem; }
+.app-style-list { margin-top: .75rem; }
+.app-style-list select { width: 13rem; }
 
 /* Settings */
 .group-heading { margin: 1.75rem 0 .625rem; font-size: .875rem; }

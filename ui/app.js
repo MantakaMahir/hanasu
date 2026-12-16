@@ -86,6 +86,7 @@ let searchTimer;
 let confirmAction;
 let providerQueued = false;
 let cleanupQueued = false;
+let openApps = [];
 let promptQueued = false;
 let sentProviderKey = "";
 let sentCleanupKey = "";
@@ -158,9 +159,11 @@ function changed(name, ...data) {
 }
 
 // Settings store the Win key as "Super", its name on Linux.
-const superName = navigator.userAgent.includes("Windows") ? "Win" : "Super";
-const shownShortcut = (text) => text.replace(/\bSuper\b/, superName);
-const savedShortcut = (id) => $(id).value.replace(/\bWin\b/, "Super");
+const isMac = navigator.userAgent.includes("Macintosh");
+const superName = navigator.userAgent.includes("Windows") ? "Win" : isMac ? "Cmd" : "Super";
+const altName = isMac ? "Option" : "Alt";
+const shownShortcut = (text) => text.replace(/\bSuper\b/, superName).replace(/\bAlt\b/, altName);
+const savedShortcut = (id) => $(id).value.replace(/\b(Win|Cmd)\b/, "Super").replace(/\bOption\b/, "Alt");
 
 function send(type, attributes = {}) {
   window.ipc?.postMessage(JSON.stringify({ type, ...attributes }));
@@ -213,6 +216,7 @@ function showView(view, focus = true) {
   });
   document.querySelectorAll(".view").forEach((section) => { section.hidden = section.id !== view; });
   $("content").scrollTop = 0;
+  if (view === "styles") send("list_apps");
   if (focus) $("content").focus({ preventScroll: true });
 }
 
@@ -439,6 +443,84 @@ function renderStyles() {
     radio.disabled = phase !== "idle";
   });
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
+  renderAppStyles();
+}
+
+function styleOptions() {
+  return [...Object.keys(styleText).map((key) => new Option(promptNames[key], key)),
+    ...state.settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`))];
+}
+
+function sendAppStyle(app, value) {
+  const [style, id] = value.split(":");
+  send("save_app_style", { app, style, custom_id: id ? Number(id) : null });
+}
+
+// Windows reports "slack.exe" and X11 reports "slack".
+function appLabel(app) {
+  const name = app.replace(/\.exe$/, "");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function renderAppStyles() {
+  const rules = state.settings.app_styles;
+  const unlocked = Boolean(state.license?.active);
+  const supported = !state.shortcut_limit;
+  $("app-style-title").hidden = $("app-style-form").hidden = !supported;
+  $("app-style-hint").textContent = !unlocked ? "Use one style in your chat app and another in your email. Hanasu picks it from the app you dictate into."
+    : state.can_clean_up ? "These styles apply when you use the main shortcut. Websites use the style you set for your browser."
+      : "Connect a cleanup endpoint above to use these styles. Until then, Hanasu keeps the original transcript.";
+  $("app-style-locked").hidden = unlocked;
+  $("app-style-add").hidden = !unlocked;
+  const picker = $("app-style-style");
+  const chosen = picker.value;
+  picker.replaceChildren(...styleOptions());
+  picker.value = chosen;
+  if (!picker.value) picker.value = "polish";
+  renderOpenApps();
+  const list = $("app-style-list");
+  list.hidden = !rules.length;
+  if (list.contains(document.activeElement) && document.activeElement.matches("select")) return;
+  list.replaceChildren(...rules.map(({ app, style, prompt }) => {
+    const row = el("div", "row");
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `Style for ${appLabel(app)}`);
+    select.append(...styleOptions());
+    // Earlier styles are no longer offered but still apply.
+    if (style !== "custom" && !styleText[style]) select.append(new Option(promptNames[style], style));
+    select.value = style === "custom" ? `custom:${prompt}` : style;
+    select.disabled = !unlocked || phase !== "idle";
+    select.addEventListener("change", () => { select.blur(); sendAppStyle(app, select.value); });
+    const text = el("div", "row-text");
+    text.append(el("h3", "", appLabel(app)));
+    const actions = el("div", "row-actions");
+    actions.append(select, iconButton("trash", `Remove the style for ${appLabel(app)}`, "delete_app_style", { app }));
+    row.append(text, actions);
+    return row;
+  }));
+}
+
+function renderOpenApps() {
+  const used = new Set(state.settings.app_styles.map(({ app }) => app));
+  const apps = openApps.filter((app) => !used.has(app));
+  const select = $("app-style-app");
+  const chosen = select.value;
+  select.replaceChildren(new Option(apps.length ? "Choose an open app" : "Open an app to add it here", ""), ...apps.map((app) => new Option(appLabel(app), app)));
+  select.value = apps.includes(chosen) ? chosen : "";
+  document.querySelector("#app-style-add button").disabled = !select.value || phase !== "idle";
+}
+
+function renderLicense() {
+  const license = state.license;
+  const names = { pro: "Hanasu Pro", business: "Hanasu for Business" };
+  const day = license?.expires && new Date(license.expires * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
+  $("license-plan").textContent = license ? names[license.plan] : "Not activated";
+  $("license-detail").textContent = !license ? "Everything else in Hanasu stays free."
+    : !license.active ? `This license expired on ${day}.`
+      : day ? `Active until ${day}. Order ${license.order}.` : `Active. Order ${license.order}.`;
+  $("license-pro").hidden = Boolean(license?.active);
+  $("license-remove").hidden = !license;
+  $("license-entry").hidden = Boolean(license?.active);
 }
 
 function showPrompt(prompt, editing = false) {
@@ -936,6 +1018,7 @@ function renderState(next) {
   renderSettings();
   renderProvider();
   renderAbout();
+  renderLicense();
   if (!providerDirty && !providerPending) {
     const error = providerStatus().error;
     showProviderMessage(error, Boolean(error));
@@ -1027,7 +1110,7 @@ function askConfirmation(title, description, buttonLabel, action) {
 }
 
 function handleAction(button) {
-  const { action, id, word, trigger } = button.dataset;
+  const { action, id, word, trigger, app } = button.dataset;
   switch (action) {
     case "record":
       if (phase === "idle" && !providerStatus().ready) {
@@ -1123,6 +1206,14 @@ function handleAction(button) {
     case "disconnect_cleanup":
       askConfirmation("Disconnect the cleanup endpoint?", "Your prompts will stay saved. Dictation will use the original transcript.", "Disconnect", () => submitCleanup(true));
       break;
+    case "remove_license":
+      askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
+      break;
+    case "delete_app_style": send(action, { app }); break;
+    case "enter_license":
+      showView("about", false);
+      $("license-key").focus();
+      break;
     case "dismiss_update": $("update-dialog").close(); break;
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
@@ -1134,6 +1225,7 @@ function handleAction(button) {
     case "open_releases":
     case "open_license":
     case "open_issues":
+    case "open_pro":
     case "open_app_data":
     case "open_logs":
     case "open_recordings":
@@ -1174,7 +1266,7 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
   });
   field.addEventListener("keydown", (event) => {
     const { code, key, ctrlKey, altKey, shiftKey, metaKey } = event;
-    const modifiers = [ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", metaKey && superName].filter(Boolean);
+    const modifiers = [ctrlKey && "Ctrl", altKey && altName, shiftKey && "Shift", metaKey && superName].filter(Boolean);
     if (key === "Tab" && !ctrlKey && !altKey && !metaKey) return;
     event.preventDefault();
     if (event.repeat || event.isComposing) return;
@@ -1189,7 +1281,7 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
       return;
     }
     if (capturedKey) {
-      showToast("A shortcut can use Ctrl, Alt, Shift, and Win with only one other key.", true);
+      showToast(`A shortcut can use Ctrl, ${altName}, Shift, and ${superName} with only one other key.`, true);
       return;
     }
     if (!modifiers.length && (key === "Delete" || key === "Backspace") && kind) {
@@ -1336,6 +1428,15 @@ $("style-options").addEventListener("change", (event) => {
   const [style, id] = event.target.value.split(":");
   send("select_prompt", { style, custom_id: id ? Number(id) : null });
 });
+$("app-style-app").addEventListener("change", renderOpenApps);
+$("app-style-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if ($("app-style-app").value) sendAppStyle($("app-style-app").value, $("app-style-style").value);
+});
+$("license-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  send("activate_license", { key: $("license-key").value });
+});
 $("prompt-form").addEventListener("input", () => { editingPrompt = true; });
 $("prompt-form").addEventListener("change", savePrompt);
 $("prompt-form").addEventListener("submit", (event) => event.preventDefault());
@@ -1344,6 +1445,7 @@ for (const id of ["app-theme", "show-whats-new"]) {
     send("save_appearance", { theme: $("app-theme").value, show_whats_new: $("show-whats-new").checked });
   });
 }
+window.addEventListener("focus", () => { if (currentView === "styles") send("list_apps"); });
 document.addEventListener("visibilitychange", () => { if (state && !document.hidden) renderAbout(); });
 $("automatic-update-checks").addEventListener("change", (event) => {
   send("set_automatic_update_checks", { enabled: event.target.checked });
@@ -1393,6 +1495,10 @@ window.hanasuReceive = ({ type, data }) => {
     case "history_results":
       if (data.query === $("history-search").value) renderHistory(data.rows, data.query);
       break;
+    case "open_apps":
+      openApps = data;
+      if (state) renderOpenApps();
+      break;
     case "playback":
       playback = data.playing ? data : null;
       document.querySelectorAll(`.recording-controls:has(input[data-recording="${data.id}"])`).forEach((controls) => updatePlaybackControls(controls, data));
@@ -1429,6 +1535,7 @@ window.hanasuReceive = ({ type, data }) => {
     case "notice":
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
       if (data.text === "Snippet saved.") resetSnippetForm();
+      if (data.text.startsWith("License activated.")) $("license-form").reset();
       // A rejected shortcut goes back to the saved one.
       if (data.failed && state) renderStyles();
       if (["Prompt saved.", "Prompt deleted.", "Style changed."].includes(data.text)) {
@@ -1450,6 +1557,13 @@ if (navigator.userAgent.includes("Windows")) {
     const action = event.target.id === "titlebar-resize" ? "resize_top" : event.detail === 2 ? "toggle_maximize" : "drag";
     send("window", { action });
   });
+}
+
+if (isMac) {
+  const [paste, plain, insert] = $("paste-shortcut").options;
+  paste.textContent = "Cmd+V";
+  plain.textContent = "Cmd+Shift+V";
+  insert.hidden = true;
 }
 
 updateRecordButton();

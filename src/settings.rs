@@ -1,4 +1,5 @@
 use crate::library::Style;
+use crate::license::{self, License};
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -32,11 +33,17 @@ const LEGACY_CREDENTIAL: &str = "DesktopDictation/codex.gotiq.co";
 #[cfg(any(windows, test))]
 pub const DEFAULT_MODEL: &str = "gpt-4o-transcribe";
 pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Settings to start dictating.";
+// The F keys on a Mac control brightness and sound by default.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+Space";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F9";
 #[cfg(windows)]
 pub const KEY_STORE: &str = "Windows Credential Manager";
 #[cfg(target_os = "linux")]
 pub const KEY_STORE: &str = "the desktop keyring";
+#[cfg(target_os = "macos")]
+pub const KEY_STORE: &str = "your Mac’s Keychain";
 const MAX_KEY: usize = 512;
 const MAX_HOTKEY: usize = 64;
 #[cfg(windows)]
@@ -161,6 +168,16 @@ pub struct CleanupPrompt {
     pub id: u32,
     pub label: String,
     pub instructions: String,
+}
+
+/// The cleanup to use when dictating into one app. Part of Hanasu Pro.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct AppStyle {
+    /// The app's name from `delivery::focused_app()`.
+    pub app: String,
+    pub style: Style,
+    /// The custom prompt to use with `Style::Custom`.
+    pub prompt: Option<u32>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -326,6 +343,8 @@ pub struct Settings {
     pub cleanup_prompt: Option<u32>,
     pub cleanup_prompts: Vec<CleanupPrompt>,
     pub clean_regular_dictation: bool,
+    pub app_styles: Vec<AppStyle>,
+    pub license: Option<String>,
     pub advanced: AdvancedOptions,
     /// Saved under a new name so installs that kept the old light default move to dark once.
     #[serde(rename = "color_theme")]
@@ -358,6 +377,8 @@ impl Default for Settings {
             cleanup_prompt: None,
             cleanup_prompts: Vec::new(),
             clean_regular_dictation: true,
+            app_styles: Vec::new(),
+            license: None,
             advanced: AdvancedOptions::default(),
             theme: Theme::default(),
             show_whats_new: true,
@@ -467,9 +488,48 @@ impl Settings {
         }
     }
 
-    pub fn selected_prompt(&self) -> Option<&CleanupPrompt> {
-        let id = self.cleanup_prompt?;
+    pub fn prompt(&self, id: Option<u32>) -> Option<&CleanupPrompt> {
+        let id = id?;
         self.cleanup_prompts.iter().find(|prompt| prompt.id == id)
+    }
+
+    pub fn license(&self) -> Option<License> {
+        license::read(self.license.as_deref()?).ok()
+    }
+
+    pub fn app_style(&self, app: &str) -> Option<&AppStyle> {
+        self.app_styles.iter().find(|rule| rule.app == app)
+    }
+
+    /// Sets the style for one app, replacing the one it had.
+    pub fn set_app_style(&mut self, rule: AppStyle) -> Result<(), &'static str> {
+        if rule.app.is_empty() || rule.app.len() > 255 || rule.app.chars().any(char::is_control) {
+            return Err("Choose an app from the list.");
+        }
+        if rule.style == Style::Custom && self.prompt(rule.prompt).is_none() {
+            return Err("Choose a saved prompt.");
+        }
+        if let Some(saved) = self
+            .app_styles
+            .iter_mut()
+            .find(|saved| saved.app == rule.app)
+        {
+            *saved = rule;
+        } else if self.app_styles.len() < 50 {
+            self.app_styles.push(rule);
+        } else {
+            return Err("You can set a style for up to 50 apps.");
+        }
+        Ok(())
+    }
+
+    pub fn delete_prompt(&mut self, id: u32) {
+        self.cleanup_prompts.retain(|prompt| prompt.id != id);
+        self.app_styles.retain(|rule| rule.prompt != Some(id));
+        if self.cleanup_prompt == Some(id) {
+            self.cleanup_prompt = None;
+            self.style = Some(Style::Verbatim);
+        }
     }
 
     pub fn endpoint_key(&self, endpoint: &str) -> Result<Option<Zeroizing<String>>, &'static str> {
@@ -680,14 +740,22 @@ pub fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'st
     }
     let paste = (hotkey.key == Code::KeyV
         && [Modifiers::CONTROL, Modifiers::CONTROL | Modifiers::SHIFT].contains(&hotkey.mods))
-        || (hotkey.key == Code::Insert && hotkey.mods == Modifiers::SHIFT);
+        || (hotkey.key == Code::Insert && hotkey.mods == Modifiers::SHIFT)
+        || (cfg!(target_os = "macos")
+            && hotkey.key == Code::KeyV
+            && hotkey.mods.contains(Modifiers::META));
     if paste {
         return Err("That shortcut is used to paste. Choose another shortcut.");
     }
     Ok(hotkey)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn settings_file() -> Result<std::path::PathBuf, &'static str> {
+    Ok(crate::library::data_dir()?.join("settings.json"))
+}
+
+#[cfg(target_os = "linux")]
 fn settings_file() -> Result<std::path::PathBuf, &'static str> {
     // Keep the configuration path used by the Flow preview.
     dirs::config_dir()
@@ -886,7 +954,10 @@ mod tests {
         assert!(codex.provider == Provider::ChatGpt);
         assert_eq!(codex.custom_endpoint.unwrap().model, "whisper-1");
         assert!(load(r#"{"provider":"custom"}"#, false).provider == Provider::Custom);
-        let local = load(r#"{"provider":"local","local_model":"whisper-small"}"#, false);
+        let local = load(
+            r#"{"provider":"local","local_model":"whisper-small"}"#,
+            false,
+        );
         assert!(local.provider == Provider::Local);
         assert_eq!(local.local_model.as_deref(), Some("whisper-small"));
     }
@@ -902,6 +973,47 @@ mod tests {
         assert!(settings.active_style() == Style::Verbatim);
         settings.style = Some(Style::Polish);
         assert!(settings.active_style() == Style::Verbatim);
+    }
+
+    #[test]
+    fn app_styles_replace_earlier_rules_and_go_away_with_their_prompt() {
+        let rule = |app: &str, style, prompt| AppStyle {
+            app: app.into(),
+            style,
+            prompt,
+        };
+        let mut settings = Settings::default();
+        settings.cleanup_prompts.push(CleanupPrompt {
+            id: 7,
+            label: "Bullets".into(),
+            instructions: "Use bullets.".into(),
+        });
+        settings
+            .set_app_style(rule("slack.exe", Style::Casual, None))
+            .unwrap();
+        settings
+            .set_app_style(rule("slack.exe", Style::Custom, Some(7)))
+            .unwrap();
+        settings
+            .set_app_style(rule("code.exe", Style::Verbatim, None))
+            .unwrap();
+        assert_eq!(settings.app_styles.len(), 2);
+        assert!(settings.app_style("slack.exe").unwrap().style == Style::Custom);
+        assert!(settings.app_style("chrome.exe").is_none());
+        assert!(
+            settings
+                .set_app_style(rule("", Style::Clean, None))
+                .is_err()
+        );
+        assert!(
+            settings
+                .set_app_style(rule("mail.exe", Style::Custom, Some(8)))
+                .is_err()
+        );
+
+        settings.delete_prompt(7);
+        assert!(settings.app_style("slack.exe").is_none());
+        assert!(settings.app_style("code.exe").is_some());
     }
 
     #[test]

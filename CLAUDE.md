@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Hanasu is a push-to-talk dictation app for Windows and Linux: one Rust binary (`hanasu-dictation`) that embeds an HTML/CSS/JS dashboard and shows it in the system WebView (WebView2 on Windows, WebKitGTK on Linux). It was previously called "Flow"; several on-disk and OS identifiers still use the old names on purpose (see "Legacy identifiers").
+Hanasu is a push-to-talk dictation app for Windows, Linux, and Apple Silicon Macs: one Rust binary (`hanasu-dictation`) that embeds an HTML/CSS/JS dashboard and shows it in the system WebView (WebView2 on Windows, WebKitGTK on Linux, WebKit on macOS). It was previously called "Flow"; several on-disk and OS identifiers still use the old names on purpose (see "Legacy identifiers").
 
 ## Commands
 
@@ -21,8 +21,9 @@ cargo clippy --locked --all-targets -- -D warnings   # CI fails on any warning
 - Packaging runs after a release build and writes to `target/packages/`:
   - `./scripts/package-windows.ps1` builds the Inno Setup installer and the portable EXE.
   - `bash scripts/package-linux.sh` builds the `.deb`.
+  - `bash scripts/package-macos.sh` builds `Hanasu.app` in a `.dmg` with an ad-hoc signature.
   - `./scripts/package-store.ps1 -IdentityName … -Publisher … -PublisherDisplayName …` builds the Microsoft Store MSIX.
-- CI (`.github/workflows/desktop.yml`) runs test, clippy, and packaging on Windows x64, Ubuntu x64, and Ubuntu ARM64. Code behind `#[cfg(target_os = "linux")]` is not compiled on a Windows machine, so a local build only checks one platform's half.
+- CI (`.github/workflows/desktop.yml`) runs test, clippy, and packaging on Windows x64, Ubuntu x64, Ubuntu ARM64, and Apple Silicon. A manual run can build only macOS (`gh workflow run desktop.yml -f platform=macOS`); it also opens the app and saves a screenshot. Code behind `#[cfg(target_os = "linux")]` is not compiled on a Windows machine, so a local build only checks one platform's half.
 
 There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
 
@@ -50,7 +51,9 @@ The top-level `src/delivery.rs` and `src/status.rs` are the Windows implementati
 
 On Windows, `RegisterHotKey` refuses combinations the system reserves, such as Ctrl+Win+Space. `src/app/windows_hook.rs` handles those with a low-level keyboard hook that runs only while such a shortcut is set or a shortcut field has focus.
 
-On Linux, global shortcuts and auto-paste work only under X11. The pill is an XWayland window on Wayland, where an app can't place its own window. On Wayland, GNOME can hold a start/stop shortcut for the app: `set_system_shortcut` in `src/app/unix.rs` writes a custom keybinding that runs `gapplication action … toggle-recording`. Transcripts are copied through XWayland, because Wayland only lets the focused app set the clipboard. Other Wayland desktops record from Home.
+macOS shares the Linux `tao` files. Only `src/app/{linux,macos}.rs` and `src/unix/delivery_{linux,macos}.rs` differ, plus `#[cfg]` blocks in `src/unix/status.rs`. Pasting on a Mac needs the Accessibility permission, the pill has no buttons there, and self-update is off.
+
+On Linux, global shortcuts and auto-paste work only under X11. The pill is an XWayland window on Wayland, where an app can't place its own window. On Wayland, GNOME can hold a start/stop shortcut for the app: `set_system_shortcut` in `src/app/linux.rs` writes a custom keybinding that runs `gapplication action … toggle-recording`. Transcripts are copied through XWayland, because Wayland only lets the focused app set the clipboard. Other Wayland desktops record from Home.
 
 ### Dashboard ↔ Rust
 
@@ -72,6 +75,10 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 `cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
 Cleanup ("Styles") is a second request applied to the transcript text. It uses a separate OpenAI-compatible chat endpoint when one is saved. Otherwise, with the ChatGPT provider, it uses the undocumented Codex responses route with the same sign-in (`chatgpt::RESPONSES_URL`), and `Style::Polish` is the default. `cargo test --locked polishes_with_chatgpt -- --ignored --nocapture` runs it on sample dictations with your saved sign-in. If it fails, the original transcript is kept.
+
+### Hanasu Pro
+
+`license.rs` checks license keys offline against an Ed25519 public key. `scripts/license.mjs` issues them with a private key that stays outside the repository. Pro features must run on the user's computer or their own provider: Hanasu never hosts transcription or cleanup. Features that are free today stay free. The first Pro feature is a cleanup style per app (`Settings::app_styles`, matched by `delivery::focused_app()` when recording starts).
 
 ### Storage
 
