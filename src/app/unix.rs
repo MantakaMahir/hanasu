@@ -98,7 +98,8 @@ pub fn run() -> Result<(), &'static str> {
     let waker = Waker(event_loop.create_proxy());
     bind_events(&waker);
     let mut app = None;
-    let mut session = None;
+    // Held until the app quits.
+    let mut _session = None;
     let mut error = None;
     let mut next_tick = Instant::now();
     let code = event_loop.run_return(|event, target, control| {
@@ -107,7 +108,7 @@ pub fn run() -> Result<(), &'static str> {
         }
         match (event, app.as_mut()) {
             (NativeEvent::NewEvents(StartCause::Init), None) => {
-                session = Some(os::started());
+                _session = Some(os::started());
                 match start(target, waker.clone(), data_dir.clone()) {
                     Ok(started) => app = Some(started),
                     Err(message) => {
@@ -161,7 +162,6 @@ pub fn run() -> Result<(), &'static str> {
     #[cfg(target_os = "linux")]
     let restart = app.as_ref().is_some_and(|app| app.restart_after_update);
     drop(app);
-    drop(session);
     drop(_instance);
     #[cfg(target_os = "linux")]
     if restart {
