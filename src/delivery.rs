@@ -472,6 +472,140 @@ fn key(vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
+/// The title of the focused window, unless it is Hanasu's.
+pub fn focused_title() -> Option<String> {
+    let window = unsafe { GetForegroundWindow() };
+    process_name(window)?;
+    let mut title = [0_u16; 512];
+    let len = unsafe { GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32) };
+    (len > 0).then(|| String::from_utf16_lossy(&title[..len as usize]))
+}
+
+/// Reads the selection in the focused app with Ctrl+C, then puts the clipboard back.
+pub struct Grab {
+    target: Target,
+    started: Instant,
+    copied: Option<Copied>,
+}
+
+struct Copied {
+    sequence: u32,
+    saved: Option<Vec<u16>>,
+    at: Instant,
+}
+
+impl Grab {
+    pub fn new(target: Target) -> Self {
+        Self {
+            target,
+            started: Instant::now(),
+            copied: None,
+        }
+    }
+
+    /// `None` while waiting. Then the selected text, or `Some(None)` when nothing was
+    /// selected or the app can't be read safely.
+    pub fn advance(&mut self, owner: HWND) -> Option<Option<String>> {
+        let waiting_too_long = self.started.elapsed() >= Duration::from_secs(1);
+        let Some(copied) = &self.copied else {
+            // Ctrl+C would mix with shortcut keys that are still held.
+            if paste_keys_down() || unsafe { GetAsyncKeyState(i32::from(VK_C)) } < 0 {
+                return waiting_too_long.then_some(None);
+            }
+            // Never copy from a password box, a terminal, or an elevated app.
+            if !self.target.is_foreground() || !self.target.safe_to_paste() {
+                return Some(None);
+            }
+            let Ok(saved) = read_clipboard(owner) else {
+                return waiting_too_long.then_some(None);
+            };
+            let sequence = unsafe { GetClipboardSequenceNumber() };
+            if !press_keys(&[VK_CONTROL, VK_C]) {
+                return Some(None);
+            }
+            self.copied = Some(Copied {
+                sequence,
+                saved,
+                at: Instant::now(),
+            });
+            return None;
+        };
+        let waited = copied.at.elapsed();
+        if unsafe { GetClipboardSequenceNumber() } == copied.sequence {
+            // Apps leave the clipboard alone when nothing is selected.
+            return (waited >= Duration::from_millis(400)).then_some(None);
+        }
+        let text = match read_clipboard(owner) {
+            Ok(text) => text,
+            // The app may still be writing to the clipboard.
+            Err(()) if waited < Duration::from_millis(800) => return None,
+            Err(()) => None,
+        };
+        restore_clipboard(owner, copied.saved.as_deref());
+        Some(text.map(|mut text| {
+            text.pop();
+            String::from_utf16_lossy(&text)
+        }))
+    }
+}
+
+/// The clipboard text with its terminating zero, or `Err` while another app has it open.
+fn read_clipboard(owner: HWND) -> Result<Option<Vec<u16>>, ()> {
+    unsafe {
+        if OpenClipboard(owner) == 0 {
+            return Err(());
+        }
+        let data = GetClipboardData(u32::from(CF_UNICODETEXT));
+        let mut text = None;
+        if !data.is_null() {
+            let size = GlobalSize(data) / 2;
+            let locked = GlobalLock(data).cast::<u16>();
+            if !locked.is_null() {
+                let all = std::slice::from_raw_parts(locked, size);
+                let len = all.iter().position(|&unit| unit == 0).unwrap_or(all.len());
+                let mut copy = all[..len].to_vec();
+                copy.push(0);
+                text = Some(copy);
+                GlobalUnlock(data);
+            }
+        }
+        CloseClipboard();
+        Ok(text)
+    }
+}
+
+/// Puts back the text that was on the clipboard. Other formats, such as images, can't be kept.
+fn restore_clipboard(owner: HWND, saved: Option<&[u16]>) {
+    match saved {
+        Some(text) => {
+            let _ = copy_to_clipboard(owner, text, None);
+        }
+        None => unsafe {
+            if OpenClipboard(owner) != 0 {
+                EmptyClipboard();
+                CloseClipboard();
+            }
+        },
+    }
+}
+
+fn press_keys(keys: &[VIRTUAL_KEY]) -> bool {
+    let inputs: Vec<_> = keys
+        .iter()
+        .map(|&vk| key(vk, 0))
+        .chain(keys.iter().rev().map(|&vk| key(vk, KEYEVENTF_KEYUP)))
+        .collect();
+    let size = size_of::<INPUT>() as i32;
+    let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size) };
+    if sent > 0 && sent < inputs.len() as u32 {
+        let released = &inputs[keys.len()..];
+        unsafe {
+            SendInput(released.len() as u32, released.as_ptr(), size);
+        }
+    }
+    sent == inputs.len() as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

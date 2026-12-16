@@ -134,6 +134,11 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 - **Nothing lost:** If Hanasu quits or a transcription fails, the recording waits under Unfinished dictations in History, so you can transcribe it again.
 - **Microphone help:** Hanasu falls back to the system default when the chosen microphone is unplugged, warns when it hears only silence, and raises whispered speech to a normal level before transcribing it.
 - **Polish:** An opt-in style that carries out spoken corrections such as “scratch that” or “no wait, six,” removes filler words, and puts spoken lists on separate lines. It runs through your ChatGPT sign-in or a connected cleanup endpoint.
+- **Edit by voice:** Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it. A quick edit shortcut applies **Polish**, **Shorter**, **Fix grammar**, or one of your own prompts without speaking. Set the shortcuts in **Styles**.
+- **Assistant:** Hold the assistant shortcut and ask a question. The answer appears on Home and is copied to the clipboard, never typed into the app.
+- **Context, code, and languages:** Optionally let cleanup see the app name, window title, and selected text so names are spelled right (off by default; password fields are never read). In code editors and terminals, cleanup keeps identifiers and turns “camel case user name” into `userName`. Spoken file names such as “main dot rs” become `main.rs` on every dictation. **Write in** delivers your dictation in another language. A style can also target a website by words in its window title, such as Gmail.
+
+These features send text to the cleanup connection you set up in **Styles**. Hanasu never runs them on a server of its own.
 
 ## Hanasu vs. Wispr Flow
 

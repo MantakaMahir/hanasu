@@ -84,6 +84,12 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 Cleanup ("Styles") runs on a `CleanupModel`: a separate OpenAI-compatible chat endpoint, or, with the ChatGPT provider and no endpoint, the undocumented ChatGPT responses route (`chatgpt::RESPONSES_URL`) through the same sign-in. If it fails, the original transcript is kept. `Settings::style()` defaults to Verbatim, so a style such as Polish applies only after the user picks it. `cargo test --locked polishes_with_chatgpt -- --ignored` runs `tests/fixtures/polish.txt` through the saved sign-in.
 
+### Edit by voice, quick edits, and the assistant
+
+`assist.rs` holds the shared logic: `AssistOptions` (saved as `Settings::assist`), the instruction builders, `spoken_file_names()`, `is_code_app()`, and `rewrite(client, backend, instructions, text)`, the one function that sends text to the cleanup backend (`assist::Backend`). A new cleanup backend, such as an on-device model, is another `Backend` variant handled in `rewrite()`.
+
+`src/app/assist_flow.rs` drives the flows from `App` (it is a child module, so it uses `App`'s private fields). Shortcut slots 2 to 4 in `App::registered` and `Settings::hotkeys()` are edit, assistant, and quick edit (`assist::Mode::for_slot`). Edit and the assistant record like dictation, but the worker returns the plain transcript; `assist_transcript()` takes it before `handle_transcript()` and a `rewrite` thread posts `Event::Rewritten`. The selection is read on the UI thread by a `delivery::Grab` (copy keystroke after the shortcut keys are released, then the clipboard text is put back) advanced from `tick()`. Dictation context, code rules, and **Write in** ride on the `Job` as `JobAssist`; the worker waits up to two seconds for the selection before cleanup, and `tick()` holds any paste while a grab is running so the two never share the clipboard. Dictation context skips the selection in code editors and terminals, where Ctrl+C with nothing selected copies a line or stops a command.
+
 ### Hanasu Pro
 
 `license.rs` checks license keys offline against an Ed25519 public key. `scripts/license.mjs` issues them with a private key that stays outside the repository. Pro features must run on the user's computer or their own provider: Hanasu never hosts transcription or cleanup. Features that are free today stay free. The first Pro feature is a cleanup style per app (`Settings::app_styles`, matched by `delivery::focused_app()` when recording starts).

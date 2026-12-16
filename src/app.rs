@@ -1,3 +1,4 @@
+use crate::assist::{self, JobAssist};
 use crate::audio::{self, Clip, Devices, MAX_RECORDING, OutputMute, Playback, Recording};
 use crate::chatgpt;
 use crate::clip;
@@ -12,7 +13,7 @@ use crate::settings::{
     ShortcutBehavior,
 };
 use crate::status::StatusWindow;
-use crate::transcription::{CleanupModel, PostProcess, Source, TranscriptionClient};
+use crate::transcription::{PostProcess, Source, TranscriptionClient};
 use crate::updater::{self, Download, Package, Update};
 use crate::{transfer, words};
 use global_hotkey::hotkey::HotKey;
@@ -32,6 +33,8 @@ use zeroize::Zeroizing;
 #[cfg_attr(not(windows), path = "app/unix.rs")]
 mod platform;
 mod workspace;
+
+mod assist_flow;
 
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
@@ -234,6 +237,8 @@ enum Event {
         piece: usize,
         pieces: usize,
     },
+    /// The cleanup backend's answer for edit by voice, a quick edit, or the assistant.
+    Rewritten(Result<String, &'static str>),
     Processing,
     Finished {
         result: Feedback,
@@ -253,6 +258,7 @@ struct Job {
     replacements: Vec<Replacement>,
     input: Input,
     keep_audio: bool,
+    assist: Option<JobAssist>,
 }
 
 enum Input {
@@ -285,6 +291,7 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
         replacements,
         input,
         keep_audio,
+        mut assist,
     }) = jobs.recv()
     {
         let mut cancelled = false;
@@ -354,7 +361,7 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
             }
             drop(pcm);
             Ok(clip::join(texts).map(|text| {
-                let expanded = library::apply_snippets(text, &snippets);
+                let mut expanded = library::apply_snippets(text, &snippets);
                 if expanded.matched {
                     return Transcript {
                         style: Style::Verbatim,
@@ -364,9 +371,14 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                         wav: saved_audio,
                     };
                 }
-                let cleaned = cleanup
-                    .as_ref()
-                    .and_then(|cleanup| client.clean_up(cleanup, &expanded.text));
+                expanded.text = assist::spoken_file_names(&expanded.text);
+                let cleaned = if let Some(assist) = &mut assist {
+                    assist::clean(client, assist, &expanded.text, false)
+                } else {
+                    cleanup
+                        .as_ref()
+                        .and_then(|cleanup| client.clean_up(cleanup, &expanded.text))
+                };
                 let style = if cleaned.is_some() {
                     style
                 } else {
@@ -491,7 +503,7 @@ struct App {
     loudness: audio::Loudness,
     /// The last microphone level sent to Home's waveform.
     dashboard_level: f32,
-    registered: [Option<HotKey>; 2],
+    registered: [Option<HotKey>; 5],
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
     worker: Sender<Job>,
@@ -518,6 +530,8 @@ struct App {
     /// The unfinished dictation whose audio the current job writes or reads.
     spool: Option<u64>,
     unfinished: Vec<Unfinished>,
+    /// Edit by voice, a quick edit, or the assistant in progress.
+    flow: assist_flow::Flow,
     desktop: Desktop,
     /// Notes and the file transcription queue.
     workspace: workspace::Workspace,
@@ -566,6 +580,20 @@ impl App {
             .flatten()
             .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
         let unfinished = recovery::list(&data_dir);
+        let mut registered = [registered, cleanup_hotkey, None, None, None];
+        for (slot, key) in settings
+            .assist_hotkeys()
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(key) = key
+                && !registered.contains(&Some(key))
+                && desktop.register(key).is_ok()
+            {
+                registered[slot + 2] = Some(key);
+            }
+        }
         let workspace = workspace::Workspace::load(&data_dir);
         let mut app = Self {
             tray,
@@ -589,7 +617,7 @@ impl App {
             level,
             loudness: audio::Loudness::new(),
             dashboard_level: 0.0,
-            registered: [registered, cleanup_hotkey],
+            registered,
             capturing_shortcut: false,
             registered_cancel: None,
             worker: commands,
@@ -612,6 +640,7 @@ impl App {
             tap_stop: None,
             spool: None,
             unfinished,
+            flow: assist_flow::Flow::default(),
             desktop,
             workspace,
         };
@@ -801,6 +830,7 @@ impl App {
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
+                    "assist": assist_flow::dashboard_state(&self.registered),
                     "shortcut_limit": self.desktop.shortcut_limit(),
                     "system_shortcut": platform::system_shortcut(),
                     "can_show_tray": self.tray.is_some(),
@@ -1489,6 +1519,7 @@ impl App {
                 app,
                 style,
                 custom_id,
+                site,
             } => {
                 if !self
                     .settings
@@ -1502,14 +1533,17 @@ impl App {
                     app,
                     style,
                     prompt: custom_id.filter(|_| style == Style::Custom),
+                    site,
                 })?;
                 self.update_settings(settings)?;
                 self.refresh_dashboard();
                 self.notice("App style saved.", false);
             }
-            Command::DeleteAppStyle { app } => {
+            Command::DeleteAppStyle { app, site } => {
                 let mut settings = self.settings.clone();
-                settings.app_styles.retain(|rule| rule.app != app);
+                settings
+                    .app_styles
+                    .retain(|rule| rule.app != app || rule.site != site);
                 self.update_settings(settings)?;
                 self.refresh_dashboard();
                 self.notice("App style removed.", false);
@@ -1534,6 +1568,7 @@ impl App {
                 self.refresh_dashboard();
                 self.notice("License removed from this computer.", false);
             }
+            Command::SaveAssist { assist } => self.save_assist(assist)?,
             Command::OpenPro => self.dashboard.open_link(PRO_URL)?,
             Command::RemoveKey { endpoint } => {
                 self.ensure_key_endpoint(&endpoint)?;
@@ -2452,6 +2487,7 @@ impl App {
                 self.refresh_ready_status();
                 self.refresh_dashboard();
             }
+            Event::Rewritten(result) => self.rewritten(result),
             Event::Started { fell_back } => {
                 if matches!(self.phase, Phase::Listening { .. }) {
                     self.show_recording_status();
@@ -2511,6 +2547,17 @@ impl App {
     }
 
     fn handle_transcript(&mut self, result: Feedback) -> AudioFate {
+        let assisting = self.flow.assisting();
+        let result = match self.assist_transcript(result) {
+            Some(result) if !assisting => result,
+            // A spoken instruction isn't a dictation, so there is nothing to recover.
+            Some(Err(error)) => {
+                self.log(error);
+                self.complete(error);
+                return AudioFate::Discard;
+            }
+            _ => return AudioFate::Discard,
+        };
         let destination = std::mem::replace(&mut self.destination, JobDestination::Dictation);
         match result {
             Ok(Some(transcript)) => {
@@ -2650,7 +2697,11 @@ impl App {
                     released: None,
                     hands_free: false,
                 };
-                if let Err(error) = self.start(Some(press), key == 1) {
+                let started = match key {
+                    0 | 1 => self.start(Some(press), key == 1),
+                    _ => self.start_assist(press, assist::Mode::for_slot(key)),
+                };
+                if let Err(error) = started {
                     self.complete(error);
                 }
             }
@@ -2710,6 +2761,7 @@ impl App {
                 self.released_at = Some(at);
             }
             self.transcribing();
+            self.after_release();
         }
     }
 
@@ -2760,10 +2812,11 @@ impl App {
         keep_audio: bool,
     ) -> Result<Job, &'static str> {
         let source = self.transcription_source()?;
+        let title = app.and_then(|_| delivery::focused_title());
         // The post-processing shortcut always uses the selected prompt, whatever the app.
         let rule = app
             .filter(|_| !cleanup_shortcut)
-            .and_then(|app| self.settings.app_style(app))
+            .and_then(|app| self.settings.app_style(app, title.as_deref()))
             .filter(|_| {
                 self.settings
                     .license()
@@ -2781,27 +2834,8 @@ impl App {
             .map(|prompt| prompt.instructions.as_str())
             .or_else(|| style.instructions());
         let cleanup = instructions.and_then(|instructions| {
-            let model = if let Some(endpoint) = &self.settings.cleanup_endpoint {
-                let url = endpoint.url().ok()?;
-                let key = self.settings.endpoint_key(url.as_str()).ok()?;
-                CleanupModel::Endpoint {
-                    url,
-                    model: endpoint.model.clone(),
-                    key,
-                }
-            } else if let Source::Custom { endpoint, key } = &source {
-                CleanupModel::Endpoint {
-                    url: endpoint.cleanup_url()?,
-                    model: endpoint.cleanup_model.clone()?,
-                    key: key.clone(),
-                }
-            } else if matches!(source, Source::ChatGpt) {
-                CleanupModel::ChatGpt
-            } else {
-                return None;
-            };
             Some(PostProcess {
-                model,
+                backend: self.settings.text_backend()?,
                 instructions: instructions.into(),
             })
         });
@@ -2828,6 +2862,7 @@ impl App {
             replacements: self.library.replacements.clone(),
             input,
             keep_audio,
+            assist: None,
         })
     }
 
@@ -2872,6 +2907,7 @@ impl App {
             cleanup_shortcut,
             self.settings.save_history && self.settings.save_recordings,
         )?;
+        let job = self.assist_job(job, app.as_deref())?;
         self.dictation_app = app;
         self.released_at = None;
         self.microphone_open = false;
@@ -2959,6 +2995,7 @@ impl App {
     }
 
     fn tick(&mut self) {
+        self.advance_grab();
         let now = Instant::now();
         self.advance_playback(now);
         let level = self.loudness.next(self.level.load(Ordering::Relaxed));
@@ -2976,7 +3013,9 @@ impl App {
             self.dashboard_level = level;
             self.dashboard.event("level", level);
         }
+        // Pasting waits until reading the selection has put the clipboard back.
         if let Phase::Delivering(pending) = &mut self.phase
+            && !self.flow.reading()
             && let Some(delivery) = self.desktop.deliver(pending)
         {
             self.settle_spool(matches!(delivery, Delivery::Failed(_)));
@@ -3010,6 +3049,7 @@ impl App {
         self.tap_stop = None;
         self.paste_dictation = false;
         self.overlay_until = None;
+        self.flow.reset();
     }
 
     fn show_status(&mut self, text: &str, recording: bool, for_time: Option<Duration>) {
@@ -3055,6 +3095,7 @@ impl App {
         !matches!(self.phase, Phase::Idle)
             || self.overlay_until.is_some()
             || self.playback.is_some()
+            || self.flow.reading()
     }
 }
 
