@@ -61,8 +61,13 @@ pub(super) fn shortcut_limit() -> Option<&'static str> {
     None
 }
 
-pub(super) fn can_float() -> bool {
-    true
+/// macOS listens for the main shortcut itself, so the system never holds one for Hanasu.
+pub fn system_shortcut() -> Option<String> {
+    None
+}
+
+pub fn set_system_shortcut(_: &str) -> Result<(), &'static str> {
+    Err("Choose the shortcut in Settings.")
 }
 
 pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {

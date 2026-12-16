@@ -61,7 +61,7 @@ On Windows, `RegisterHotKey` refuses combinations the system reserves, such as C
 
 macOS shares the Linux `tao` files. Only `src/app/{linux,macos}.rs` and `src/unix/delivery_{linux,macos}.rs` differ, plus `#[cfg]` blocks in `src/unix/status.rs`. Pasting on a Mac needs the Accessibility permission, the pill has no buttons there, and self-update is off.
 
-On Linux, global shortcuts, auto-paste, and the pill work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard.
+On Linux, global shortcuts and auto-paste work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard. `delivery::x11_display()` opens XWayland there, so the pill can still place itself and the clipboard can be set from the background. On GNOME under Wayland, `set_system_shortcut()` in `src/app/linux.rs` adds a custom keybinding that runs the `toggle-recording` GApplication action; `system_shortcut` in the dashboard state is `null` where that isn't possible.
 
 ### Dashboard ↔ Rust
 
@@ -82,7 +82,7 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 `cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
-Cleanup ("Styles") is a separate OpenAI-compatible chat endpoint applied to the transcript text. If it fails, the original transcript is kept.
+Cleanup ("Styles") runs on a `CleanupModel`: a separate OpenAI-compatible chat endpoint, or, with the ChatGPT provider and no endpoint, the undocumented ChatGPT responses route (`chatgpt::RESPONSES_URL`) through the same sign-in. If it fails, the original transcript is kept. `Settings::style()` defaults to Verbatim, so a style such as Polish applies only after the user picks it. `cargo test --locked polishes_with_chatgpt -- --ignored` runs `tests/fixtures/polish.txt` through the saved sign-in.
 
 ### Hanasu Pro
 

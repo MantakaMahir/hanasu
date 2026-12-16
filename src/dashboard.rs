@@ -102,6 +102,9 @@ pub enum Command {
         use_transcription_endpoint: bool,
     },
     RemoveCleanupKey,
+    SetSystemShortcut {
+        shortcut: String,
+    },
     SaveCleanupShortcut {
         shortcut: String,
         apply_to_regular: bool,

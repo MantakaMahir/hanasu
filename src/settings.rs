@@ -488,6 +488,7 @@ impl Settings {
 
     pub fn can_clean_up(&self) -> bool {
         self.cleanup_endpoint.is_some()
+            || self.provider == Provider::ChatGpt
             || (self.provider == Provider::Custom
                 && self
                     .custom_endpoint
@@ -767,7 +768,7 @@ fn optional_shortcut(shortcut: &str, allow_escape: bool) -> Result<Option<HotKey
         .transpose()
 }
 
-fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static str> {
+pub fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static str> {
     if shortcut.len() > MAX_HOTKEY {
         return Err("Enter a shortcut under 64 characters.");
     }
@@ -1042,6 +1043,21 @@ mod tests {
         );
         assert!(local.provider == Provider::Local);
         assert_eq!(local.local_model.as_deref(), Some("whisper-small"));
+    }
+
+    #[test]
+    fn polish_is_opt_in_and_needs_a_way_to_clean_up() {
+        let mut settings = Settings::default();
+        assert!(settings.provider == Provider::ChatGpt);
+        assert!(settings.can_clean_up());
+        assert!(settings.active_style() == Style::Verbatim);
+        settings.style = Some(Style::Polish);
+        assert!(settings.active_style() == Style::Polish);
+        settings.provider = Provider::Local;
+        assert!(settings.active_style() == Style::Verbatim);
+        settings.style = None;
+        settings.provider = Provider::ChatGpt;
+        assert!(settings.active_style() == Style::Verbatim);
     }
 
     #[test]

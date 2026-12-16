@@ -12,7 +12,7 @@ use crate::settings::{
     ShortcutBehavior,
 };
 use crate::status::StatusWindow;
-use crate::transcription::{PostProcess, Source, TranscriptionClient};
+use crate::transcription::{CleanupModel, PostProcess, Source, TranscriptionClient};
 use crate::updater::{self, Download, Package, Update};
 use crate::{transfer, words};
 use global_hotkey::hotkey::HotKey;
@@ -489,6 +489,8 @@ struct App {
     waker: Waker,
     level: Arc<AtomicU32>,
     loudness: audio::Loudness,
+    /// The last microphone level sent to Home's waveform.
+    dashboard_level: f32,
     registered: [Option<HotKey>; 2],
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
@@ -586,6 +588,7 @@ impl App {
             waker,
             level,
             loudness: audio::Loudness::new(),
+            dashboard_level: 0.0,
             registered: [registered, cleanup_hotkey],
             capturing_shortcut: false,
             registered_cancel: None,
@@ -799,6 +802,7 @@ impl App {
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
                     "shortcut_limit": self.desktop.shortcut_limit(),
+                    "system_shortcut": platform::system_shortcut(),
                     "can_show_tray": self.tray.is_some(),
                     "can_float": self.status.available(),
                     "version": VERSION,
@@ -1407,6 +1411,20 @@ impl App {
                 self.dashboard
                     .event("cleanup_saved", serde_json::json!({"error": result.err()}));
             }
+            Command::SetSystemShortcut { shortcut } => {
+                let result = platform::set_system_shortcut(shortcut.trim());
+                self.refresh_ready_status();
+                self.refresh_dashboard();
+                result?;
+                self.notice(
+                    if shortcut.trim().is_empty() {
+                        "Shortcut removed."
+                    } else {
+                        "Shortcut saved. It works in any app."
+                    },
+                    false,
+                );
+            }
             Command::RemoveCleanupKey => {
                 if !matches!(self.phase, Phase::Idle) {
                     return Err("Wait for the current dictation before changing the API key.");
@@ -1756,6 +1774,8 @@ impl App {
             }
             Command::ExportWords => self.export_words()?,
             Command::ImportWords => self.import_words()?,
+            // The system still sends its shortcut while a new one is being chosen.
+            Command::ToggleRecording if self.capturing_shortcut => (),
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
@@ -2131,6 +2151,12 @@ impl App {
 
     fn refresh_ready_status(&mut self) {
         if self.registered[0].is_none() {
+            if let Some(shortcut) = platform::system_shortcut().filter(|keys| !keys.is_empty()) {
+                let ready = format!("Ready · Press {shortcut}");
+                let status = self.provider_issue().unwrap_or(&ready);
+                self.update_tray(status, false);
+                return;
+            }
             self.update_tray(
                 self.desktop
                     .shortcut_limit()
@@ -2755,23 +2781,27 @@ impl App {
             .map(|prompt| prompt.instructions.as_str())
             .or_else(|| style.instructions());
         let cleanup = instructions.and_then(|instructions| {
-            let (url, model, key) = if let Some(endpoint) = &self.settings.cleanup_endpoint {
+            let model = if let Some(endpoint) = &self.settings.cleanup_endpoint {
                 let url = endpoint.url().ok()?;
                 let key = self.settings.endpoint_key(url.as_str()).ok()?;
-                (url, endpoint.model.clone(), key)
+                CleanupModel::Endpoint {
+                    url,
+                    model: endpoint.model.clone(),
+                    key,
+                }
             } else if let Source::Custom { endpoint, key } = &source {
-                (
-                    endpoint.cleanup_url()?,
-                    endpoint.cleanup_model.clone()?,
-                    key.clone(),
-                )
+                CleanupModel::Endpoint {
+                    url: endpoint.cleanup_url()?,
+                    model: endpoint.cleanup_model.clone()?,
+                    key: key.clone(),
+                }
+            } else if matches!(source, Source::ChatGpt) {
+                CleanupModel::ChatGpt
             } else {
                 return None;
             };
             Some(PostProcess {
-                url,
                 model,
-                key,
                 instructions: instructions.into(),
             })
         });
@@ -2938,6 +2968,13 @@ impl App {
         {
             self.tap_stop = None;
             self.stop_recording(released);
+        }
+        if self.dashboard_ready
+            && self.dashboard_level != level
+            && matches!(self.phase, Phase::Listening { .. })
+        {
+            self.dashboard_level = level;
+            self.dashboard.event("level", level);
         }
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)

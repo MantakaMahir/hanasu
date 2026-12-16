@@ -28,6 +28,15 @@ const WM_OPEN_DASHBOARD: u32 = WM_APP + 4;
 const WM_WAKE: u32 = WM_APP + 1;
 const TIMER_ID: usize = 1;
 
+/// Windows apps hold their own shortcuts.
+pub(super) fn system_shortcut() -> Option<String> {
+    None
+}
+
+pub(super) fn set_system_shortcut(_: &str) -> Result<(), &'static str> {
+    Err("Set this shortcut in Settings.")
+}
+
 pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     let error = "Couldn't change the Windows startup setting.";
     let path = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");

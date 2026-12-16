@@ -85,6 +85,7 @@
               <div class="language-switch" id="language-switch" hidden><label for="active-language">Language</label><select id="active-language"></select></div>
               <div class="hero-actions">
                 <button id="try-button" class="button lavender" data-action="record" disabled><span data-icon="mic"></span><span id="try-label">Try dictation</span></button>
+                <span class="voice-wave" id="voice-wave" aria-hidden="true"></span>
                 <button id="cancel-recording" class="hero-link" type="button" data-action="cancel_recording" hidden>Cancel recording</button>
                 <button class="hero-link" data-go="settings"><span id="shortcut-link">Change shortcut</span> <span data-icon="arrow"></span></button>
               </div>
@@ -247,7 +248,8 @@
             <h2 id="prompt-title">Prompt</h2>
             <p>Add <code>${output}</code> where the transcript goes. Choose Verbatim to skip cleanup.</p>
             <label class="field-label" for="selected-prompt">Selected prompt</label>
-            <div class="field-row"><select id="selected-prompt"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <div class="field-row"><select id="selected-prompt" aria-describedby="polish-hint"></select><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <p class="helper" id="polish-hint" hidden></p>
             <div class="form-actions" id="copy-prompt-row" hidden><button type="button" class="button outline" data-action="duplicate_prompt">Customize a copy</button></div>
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
@@ -305,6 +307,7 @@
             <h2 class="group-heading" id="dictation-settings-title">Dictation controls</h2>
             <div class="panel settings-group" aria-labelledby="dictation-settings-title">
               <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
+              <div class="setting-row" id="system-shortcut-row" hidden><div><label for="system-shortcut">Start and stop shortcut</label><p class="helper" id="system-shortcut-help"></p></div><input id="system-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="system-shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
               <div class="setting-row" id="mouse-button-row" hidden><div><label for="mouse-button">Mouse button</label><p class="helper" id="mouse-button-hint">Start dictation with a mouse button too. That button stops doing anything else while it’s chosen.</p></div><select id="mouse-button" aria-describedby="mouse-button-hint"><option value="">None</option><option value="middle">Middle button</option><option value="back">Back button</option><option value="forward">Forward button</option></select></div>
               <div class="setting-row"><div><label for="cancel-shortcut">Cancel shortcut</label><p class="helper" id="cancel-shortcut-hint">Active only while recording.</p></div><input id="cancel-shortcut" placeholder="No shortcut" readonly data-shortcut="cancel" aria-describedby="cancel-shortcut-hint"></div>

@@ -276,6 +276,23 @@ impl Target {
     }
 }
 
+/// The X11 display, which is XWayland in a Wayland session. Wayland lets only the focused app
+/// set the clipboard and no app place its own window; XWayland allows both.
+pub(crate) fn x11_display() -> Option<gdk::Display> {
+    use gtk::glib::object::ObjectExt;
+    thread_local! {
+        static XWAYLAND: Option<gdk::Display> = std::env::var("DISPLAY")
+            .ok()
+            .and_then(|name| gdk::Display::open(&name))
+            .filter(|display| display.type_().name() == "GdkX11Display");
+    }
+    let display = gdk::Display::default()?;
+    if display.type_().name() == "GdkX11Display" {
+        return Some(display);
+    }
+    XWAYLAND.with(Clone::clone)
+}
+
 pub(super) struct Clipboard {
     clipboard: gtk::Clipboard,
     owner: Option<u32>,
@@ -283,7 +300,9 @@ pub(super) struct Clipboard {
 
 impl Clipboard {
     pub(super) fn write(text: &str, html: Option<&str>, track: bool) -> Result<Self, &'static str> {
-        let display = gdk::Display::default().ok_or("Couldn't access the desktop clipboard.")?;
+        let display = x11_display()
+            .or_else(gdk::Display::default)
+            .ok_or("Couldn't access the desktop clipboard.")?;
         let clipboard = gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD);
         match html {
             Some(html) => offer_html(&clipboard, text, html)?,

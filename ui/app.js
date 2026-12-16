@@ -34,7 +34,7 @@ const icons = {
   play: '<path d="m8 5 11 7-11 7z"/>',
 };
 
-const promptNames = { verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
+const promptNames = { verbatim: "Verbatim", polish: "Polish", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
 const shortcutText = {
   hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut. Double-tap it to keep recording hands-free until you press it again."],
   toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop. Double-tap to keep recording hands-free until you press it again."],
@@ -364,7 +364,9 @@ function renderStyles() {
   $("cleanup-url-fields").hidden = reuse;
   $("cleanup-url").disabled = reuse;
   $("cleanup-key").disabled = reuse;
-  $("disconnect-cleanup").hidden = !state.can_clean_up;
+  // ChatGPT can clean up without an endpoint, so only a real connection can be disconnected.
+  const ownCleanup = Boolean(endpoint) || (canReuse && Boolean(settings.custom_endpoint.cleanup_model));
+  $("disconnect-cleanup").hidden = !ownCleanup;
   $("disconnect-cleanup").disabled = cleanupPending || phase !== "idle";
   $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
   $("cleanup-key").placeholder = $("remove-cleanup-key").hidden ? "" : "Leave blank to keep your saved key";
@@ -376,7 +378,9 @@ function renderStyles() {
   $("cleanup-shortcut-hint").textContent = state.shortcut_limit || (settings.cleanup_shortcut && !state.cleanup_shortcut_available
     ? "This shortcut is unavailable. Choose another shortcut."
     : "Press a key combination here. Press Delete to clear the shortcut.");
-  $("style-explanation").textContent = state.can_clean_up
+  $("style-explanation").textContent = !ownCleanup && state.can_clean_up
+    ? "Without an endpoint, styles use your ChatGPT sign-in, which receives the transcript as text. If cleanup fails, Hanasu keeps the original."
+    : state.can_clean_up
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
   const selected = $("selected-prompt");
@@ -385,6 +389,10 @@ function renderStyles() {
   if (!selected.value) selected.value = "verbatim";
   selected.disabled = phase !== "idle";
   $("copy-prompt-row").hidden = state.style !== "improve" || editingPrompt;
+  $("polish-hint").hidden = selected.value !== "polish";
+  $("polish-hint").textContent = !state.can_clean_up
+    ? "Polish works only when ChatGPT is your provider or a cleanup endpoint is connected."
+    : `Polish sends the transcript text to ${ownCleanup ? "your cleanup model" : "ChatGPT"}, which carries out spoken corrections such as “scratch that” and removes filler words.`;
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
   renderAppStyles();
 }
@@ -531,6 +539,13 @@ function renderSettings() {
   $("shortcut-behavior").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut").disabled = Boolean(state.shortcut_limit);
   $("cancel-shortcut-hint").textContent = state.shortcut_limit ? "Use Cancel recording on Home." : "Press a key combination or Escape. Press Delete to clear.";
+  // GNOME on Wayland holds this shortcut for Hanasu; null means the system can't.
+  const system = state.system_shortcut;
+  $("system-shortcut-row").hidden = system == null;
+  $("system-shortcut-help").textContent = system
+    ? "Press it in any app to start recording and again to stop, then paste. Press Delete here to remove it."
+    : "Choose keys such as Ctrl + Alt + D to start and stop dictation from any app. Hanasu adds them to your system’s keyboard shortcuts.";
+  if (document.activeElement !== $("system-shortcut")) $("system-shortcut").value = shownShortcut(system || "");
   $("shortcut-help").textContent = state.shortcut_limit || "Hold Ctrl, Alt, Shift, or Win (one or more) and press one other key, such as Ctrl + Shift + Space.";
   $("auto-paste").disabled = Boolean(state.shortcut_limit);
   $("show-tray").disabled = !state.can_show_tray;
@@ -957,6 +972,49 @@ function renderState(next) {
   saveQueued();
 }
 
+// Home's waveform rests in the Hanasu shape and traces the microphone while recording.
+// With reduced motion it keeps the resting shape and only changes color.
+const restingWave = [20, 35, 55, 80, 100, 70, 45, 65, 90, 60, 35, 20];
+const waveBars = restingWave.map(() => document.createElement("i"));
+$("voice-wave").append(...waveBars);
+const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let waveLevels = [];
+let waveLevel = 0;
+let wavePeak = 0;
+let waveFrame = 0;
+let waveStepped = 0;
+
+function drawWave(heights) {
+  waveBars.forEach((bar, index) => { bar.style.height = `${heights[index]}%`; });
+}
+
+function stepWave(now) {
+  // A hidden window draws no frames, so skip what was missed.
+  if (now - waveStepped > 1000) waveStepped = now;
+  while (now - waveStepped >= 60) {
+    waveLevels = [...waveLevels.slice(1), wavePeak];
+    wavePeak = waveLevel;
+    waveStepped += 60;
+  }
+  drawWave(waveLevels.map((value) => 12 + 88 * value));
+  waveFrame = requestAnimationFrame(stepWave);
+}
+
+function updateWave() {
+  const live = phase === "recording" && !calmMotion.matches;
+  if (live && !waveFrame) {
+    waveLevels = waveBars.map(() => 0);
+    waveLevel = wavePeak = 0;
+    waveStepped = performance.now();
+    waveFrame = requestAnimationFrame(stepWave);
+  } else if (!live && waveFrame) {
+    cancelAnimationFrame(waveFrame);
+    waveFrame = 0;
+    drawWave(restingWave);
+  }
+}
+drawWave(restingWave);
+
 function updateRecordButton() {
   const button = $("try-button");
   const checking = state?.settings.provider === "chatgpt" && state.chatgpt.status === "checking";
@@ -967,6 +1025,7 @@ function updateRecordButton() {
     : labels[phase];
   drawIcon(button.querySelector("[data-icon]"), phase === "recording" ? "stop" : "mic");
   document.querySelector(".hero").dataset.phase = phase;
+  updateWave();
   $("cancel-recording").hidden = phase !== "recording" && phase !== "opening";
   document.querySelector('[data-action="transcribe_file"]').disabled = !state || phase !== "idle";
 }
@@ -1263,6 +1322,11 @@ $("settings-form").addEventListener("input", (event) => {
   syncSettingsControls();
 });
 $("settings-form").addEventListener("submit", (event) => event.preventDefault());
+// The system stores this shortcut, so it is not part of the saved settings.
+$("system-shortcut").addEventListener("change", (event) => {
+  event.stopPropagation();
+  send("set_system_shortcut", { shortcut: savedShortcut("system-shortcut") });
+});
 $("settings-form").addEventListener("change", () => {
   settingsDirty = true;
   saveSettings();
@@ -1368,6 +1432,10 @@ window.hanasuReceive = ({ type, data }) => {
       $("first-dictation-hint").hidden = true;
       break;
     case "phase": updatePhase(data); break;
+    case "level":
+      waveLevel = data;
+      wavePeak = Math.max(wavePeak, data);
+      break;
     case "model_progress": {
       const model = state?.local_models.find((item) => item.id === data.id);
       if (state?.model_download) state.model_download.received = data.received;
