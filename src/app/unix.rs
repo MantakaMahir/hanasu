@@ -18,7 +18,7 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 mod os;
 
 pub use os::message_box;
-pub(super) use os::set_autostart;
+pub use os::set_autostart;
 
 const APP_ID: &str = "com.mantakamahir.hanasu";
 

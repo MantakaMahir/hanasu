@@ -41,7 +41,7 @@ pub(super) fn can_float() -> bool {
         && std::env::var_os("WAYLAND_DISPLAY").is_none_or(|value| value.is_empty())
 }
 
-pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
+pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     use std::io::Write;
 
     let error = "Couldn't change the desktop startup setting.";

@@ -65,7 +65,7 @@ pub(super) fn can_float() -> bool {
     true
 }
 
-pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
+pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     let error = "Couldn't change the Mac startup setting.";
     let directory = dirs::home_dir().ok_or(error)?.join("Library/LaunchAgents");
     let path = directory.join(format!("{APP_ID}.plist"));

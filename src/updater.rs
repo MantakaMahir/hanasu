@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 #[cfg(windows)]
 use std::path::PathBuf;
+#[cfg(not(target_os = "macos"))]
 use std::process::Command;
 use std::time::Duration;
 
@@ -24,12 +25,15 @@ pub enum Package {
     Portable,
     #[cfg(target_os = "linux")]
     Deb,
+    // Mac builds are still replaced by hand; see `current`.
+    #[cfg(target_os = "macos")]
+    #[cfg_attr(not(test), expect(dead_code))]
+    Dmg,
 }
 
 impl Package {
     #[cfg(target_os = "macos")]
     pub fn current() -> Option<Self> {
-        // Mac builds are still replaced by hand.
         None
     }
 
@@ -73,6 +77,8 @@ impl Package {
             Self::Deb if cfg!(target_arch = "aarch64") => "Hanasu-Linux-arm64.deb",
             #[cfg(target_os = "linux")]
             Self::Deb => "Hanasu-Linux-x64.deb",
+            #[cfg(target_os = "macos")]
+            Self::Dmg => "Hanasu-macOS-arm64.dmg",
         }
     }
 }
@@ -390,6 +396,8 @@ mod tests {
         let package = Package::Portable;
         #[cfg(target_os = "linux")]
         let package = Package::Deb;
+        #[cfg(target_os = "macos")]
+        let package = Package::Dmg;
         let update = Update {
             tag: "v0.4.5".into(),
             package,
@@ -413,6 +421,8 @@ mod tests {
         let package = Package::Setup;
         #[cfg(target_os = "linux")]
         let package = Package::Deb;
+        #[cfg(target_os = "macos")]
+        let package = Package::Dmg;
         let release = |tag: &str, draft, name: &str, verified| Release {
             tag_name: tag.into(),
             draft,

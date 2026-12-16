@@ -739,7 +739,7 @@ fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static
         || (hotkey.key == Code::Insert && hotkey.mods == Modifiers::SHIFT)
         || (cfg!(target_os = "macos")
             && hotkey.key == Code::KeyV
-            && hotkey.mods.contains(Modifiers::SUPER));
+            && hotkey.mods.contains(Modifiers::META));
     if paste {
         return Err("That shortcut is used to paste. Choose another shortcut.");
     }
