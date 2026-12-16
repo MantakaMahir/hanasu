@@ -17,7 +17,7 @@ struct Pill {
     view: WebView,
     window: Window,
     recording: bool,
-    level: u32,
+    level: f32,
 }
 
 impl StatusWindow {
@@ -66,7 +66,7 @@ impl StatusWindow {
                 "window.hanasuPill = [{text}, '{state}', {controls}]; window.setPill?.(...window.hanasuPill);"
             ));
             pill.recording = recording;
-            pill.level = 0;
+            pill.level = 0.0;
             pill.show(at_top);
         }
     }
@@ -77,13 +77,12 @@ impl StatusWindow {
         }
     }
 
-    pub fn meter(&mut self, level: u32) {
+    pub fn meter(&mut self, level: f32) {
         if let Some(pill) = &mut self.inner
             && pill.recording
             && pill.level != level
         {
             pill.level = level;
-            let level = (level.min(1000) as f32 / 1000.0).sqrt();
             let _ = pill
                 .view
                 .evaluate_script(&format!("window.setLevel?.({level})"));
@@ -126,7 +125,7 @@ impl Pill {
             view,
             window,
             recording: false,
-            level: 0,
+            level: 0.0,
         })
     }
 

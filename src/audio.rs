@@ -327,6 +327,13 @@ impl Recording {
     }
 }
 
+/// Turns a peak in thousandths into a 0 to 1 loudness that follows how speech sounds:
+/// room noise stays near 0, and quiet and loud voices both move clearly.
+pub fn loudness(peak: u32) -> f32 {
+    let decibels = 20.0 * (peak.max(1) as f32 / 1000.0).log10();
+    ((decibels + 48.0) / 36.0).clamp(0.0, 1.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_stream<T>(
     device: &cpal::Device,
@@ -613,6 +620,14 @@ fn encode_wav(samples: &[f32], channels: usize, rate: u32) -> Result<Vec<u8>, &'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loudness_is_flat_in_silence_and_clear_for_quiet_speech() {
+        assert_eq!(loudness(0), 0.0);
+        assert!(loudness(5) < 0.1);
+        assert!(loudness(50) > 0.5);
+        assert_eq!(loudness(1000), 1.0);
+    }
 
     #[test]
     fn capture_survives_buffer_glitches_and_reports_the_first_fatal_error() {

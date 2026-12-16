@@ -23,6 +23,9 @@ const CANCEL_X: f32 = 6.0 + BUTTON;
 const FINISH_INSET: f32 = 8.0 + BUTTON;
 const BAR: f32 = 2.5;
 const BARS: usize = 18;
+/// Seconds of speech each bar covers.
+const BAR_TIME: f32 = 0.05;
+const BAR_HEIGHT: f32 = 24.0;
 const WORKING_BARS: usize = 10;
 const MAX_TEXT: f32 = 380.0;
 
@@ -55,7 +58,11 @@ pub struct StatusWindow {
     started: Instant,
     shown: Instant,
     drawn: Instant,
-    level: f32,
+    /// Recent loudness, oldest first. The extra entry is the one sliding in.
+    levels: [f32; BARS + 1],
+    /// The loudest moment since the last entry, and the time since then.
+    peak: f32,
+    step: f32,
     second: u64,
     reduce_motion: bool,
 }
@@ -121,7 +128,9 @@ impl StatusWindow {
             started: now,
             shown: now,
             drawn: now,
-            level: 0.0,
+            levels: [0.0; BARS + 1],
+            peak: 0.0,
+            step: 0.0,
             second: 0,
             reduce_motion: animations == 0,
         })
@@ -148,7 +157,9 @@ impl StatusWindow {
         let now = Instant::now();
         if recording && !(self.visible && matches!(self.content, Content::Recording { .. })) {
             self.started = now;
-            self.level = 0.0;
+            self.levels = [0.0; BARS + 1];
+            self.peak = 0.0;
+            self.step = 0.0;
         }
         self.content = content;
         self.text = text.into();
@@ -226,31 +237,36 @@ impl StatusWindow {
     }
 
     /// Draws the next animation frame, if there is one.
-    pub fn meter(&mut self, level: u32) {
+    pub fn meter(&mut self, level: f32) {
         if !self.visible {
             return;
         }
         let recording = matches!(self.content, Content::Recording { .. });
+        let elapsed = self.drawn.elapsed().as_secs_f32().min(0.1);
+        self.drawn = Instant::now();
+        if recording {
+            self.peak = self.peak.max(level);
+            self.step += elapsed;
+            while self.step >= BAR_TIME {
+                self.step -= BAR_TIME;
+                self.levels.rotate_left(1);
+                self.levels[BARS] = self.peak;
+                self.peak = level;
+            }
+        }
         if self.reduce_motion {
-            if recording && self.started.elapsed().as_secs() != self.second {
+            // The bars still show the voice; only the decorative motion stops.
+            if recording {
                 self.draw();
             }
             return;
         }
-        let elapsed = self.drawn.elapsed().as_secs_f32().min(0.1);
-        self.drawn = Instant::now();
         let moving = (self.width - self.target).abs() > 0.25;
         self.width = if moving {
             self.target + (self.width - self.target) * (-elapsed * 22.0).exp()
         } else {
             self.target
         };
-        if recording {
-            // Rise quickly with the voice and fall back gently.
-            let level = (level.min(1000) as f32 / 1000.0).sqrt();
-            let speed = if level > self.level { 28.0 } else { 7.0 };
-            self.level = level + (self.level - level) * (-elapsed * speed).exp();
-        }
         if recording || self.content == Content::Working || moving || self.opacity() < 1.0 {
             self.draw();
         } else if self.second != u64::MAX {
@@ -367,14 +383,10 @@ impl StatusWindow {
         match self.content {
             Content::Recording { controls } => {
                 let start = left + if controls { 50.0 } else { 18.0 };
-                for (index, (delay, duration, height)) in bars().enumerate() {
-                    let wave = if self.reduce_motion {
-                        0.5
-                    } else {
-                        let phase = (time.as_secs_f32() * 1000.0 + delay) / duration;
-                        0.5 - 0.5 * (phase * TAU).cos()
-                    };
-                    let size = height * (0.3 + 0.7 * wave * (0.3 + 0.7 * self.level));
+                let slide = self.step / BAR_TIME;
+                for (index, pair) in self.levels.windows(2).enumerate() {
+                    let level = pair[0] + (pair[1] - pair[0]) * slide;
+                    let size = BAR + (BAR_HEIGHT - BAR) * level;
                     canvas.bar(start, index, size, colors.foreground, 0.9);
                 }
                 let seconds = time.as_secs();
@@ -417,7 +429,8 @@ impl StatusWindow {
                 }
             }
             Content::Working => {
-                for (index, (_, _, height)) in bars().take(WORKING_BARS).enumerate() {
+                for index in 0..WORKING_BARS {
+                    let height = (8 + index * 53 % 12) as f32;
                     let glow = if self.reduce_motion {
                         0.5
                     } else {
@@ -458,17 +471,6 @@ fn text_start(content: Content) -> f32 {
         Content::Completed => 36.0,
         _ => 18.0,
     }
-}
-
-/// Each bar's delay and duration in milliseconds, and its full height.
-fn bars() -> impl Iterator<Item = (f32, f32, f32)> {
-    (0..BARS).map(|index| {
-        (
-            (index * 67 % 480) as f32,
-            (640 + index * 131 % 420) as f32,
-            (8 + index * 53 % 12) as f32,
-        )
-    })
 }
 
 struct Colors {

@@ -2294,7 +2294,8 @@ impl App {
     fn tick(&mut self) {
         let now = Instant::now();
         self.advance_playback(now);
-        self.status.meter(self.level.load(Ordering::Relaxed));
+        self.status
+            .meter(audio::loudness(self.level.load(Ordering::Relaxed)));
         if let Phase::Delivering(pending) = &mut self.phase
             && let Some(delivery) = self.desktop.deliver(pending)
         {
