@@ -112,7 +112,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 ## Styles, history, and updates
 
-- **Styles:** With ChatGPT, **Polish** is on by default. It removes filler words, formats lists, and follows spoken edits such as “no wait, 6” or “remove the previous thing”, using your ChatGPT account. Choose **Verbatim** to keep every word. With other providers, connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. Choose **Improve Transcriptions** or write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
+- **Styles:** With ChatGPT, **Polish** is on by default. It removes filler words, formats lists, and follows spoken edits such as “no wait, 6” or “remove the previous thing”, using your ChatGPT account. Choose **Verbatim** to keep every word. With other providers, connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. You can also write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
 - **History:** Search, copy, and star transcripts. Transcribe a local WAV file. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
 - **About:** See the installed version, change the theme, and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 

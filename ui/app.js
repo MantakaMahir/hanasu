@@ -32,6 +32,10 @@ const icons = {
 };
 
 const promptNames = { polish: "Polish", verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
+const styleText = {
+  polish: "Removes filler words, formats lists, and follows spoken edits like “remove the previous thing”.",
+  verbatim: "Keeps every word as you said it.",
+};
 const shortcutText = {
   hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut."],
   toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop."],
@@ -232,10 +236,10 @@ function dateText(entry) {
   return shortDate.format(when);
 }
 
-function rowMeta(entry) {
+function rowMeta(entry, when = dateText(entry)) {
   const words = `${prettyNumber.format(entry.words)} ${entry.words === 1 ? "word" : "words"}`;
   const length = entry.audio_ms >= 1000 ? `${Math.round(entry.audio_ms / 1000)} sec` : "Under a second";
-  return `${dateText(entry)} · ${words} · ${length}`;
+  return `${when} · ${words} · ${length}`;
 }
 
 function entryRow(entry, full = false) {
@@ -246,7 +250,10 @@ function entryRow(entry, full = false) {
   open.dataset.action = "read_entry";
   open.dataset.id = entry.id;
   const style = promptNames[entry.style];
-  summary.append(open, el("p", "helper", full && style ? `${rowMeta(entry)} · ${style}` : rowMeta(entry)));
+  const said = new Date(entry.created_at);
+  // History groups rows under their date, so the row needs only the time.
+  const meta = rowMeta(entry, full && !Number.isNaN(said.getTime()) ? shortTime.format(said) : undefined);
+  summary.append(open, el("p", "helper", full && style ? `${meta} · ${style}` : meta));
   const actions = el("div", "row-actions");
   actions.append(iconButton("copy", "Copy transcript", "copy", { id: entry.id }));
   if (full) {
@@ -311,6 +318,7 @@ function renderHistory(rows, query) {
   if (!changed("history", rows, query, favorites, state?.settings.save_history)) return;
   const filtered = favorites ? rows.filter((entry) => entry.favorite) : rows;
   const list = $("history-list");
+  $("history-count").hidden = !filtered.length || (!query.trim() && !favorites);
   $("history-count").textContent = `${filtered.length} ${filtered.length === 1 ? "dictation" : "dictations"}`;
   const focused = list.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
   list.replaceChildren();
@@ -342,8 +350,8 @@ function renderDictionary() {
   const list = $("dictionary-list");
   $("dictionary-count").textContent = `${state.dictionary.length} / 50`;
   list.replaceChildren(...state.dictionary.map((word) => {
-    const row = el("div", "row");
-    row.append(icon("book", "row-leading"), el("span", "row-text", word), iconButton("trash", `Remove ${word}`, "remove_word", { word }));
+    const row = el("div", "word");
+    row.append(el("span", "", word), iconButton("close", `Remove ${word}`, "remove_word", { word }));
     return row;
   }));
   if (!state.dictionary.length) list.append(empty("book", "Your dictionary is empty", "Add a name or phrase you want Hanasu to recognize."));
@@ -365,10 +373,22 @@ function renderSnippets() {
     text.append(el("h3", "", trigger), el("p", "helper", expansion));
     const actions = el("div", "row-actions");
     actions.append(iconButton("pen", `Edit ${trigger}`, "edit_snippet", { trigger }), iconButton("trash", `Delete ${trigger}`, "delete_snippet", { trigger }));
-    row.append(icon("scissors", "row-leading"), text, actions);
+    row.append(text, actions);
     return row;
   }));
   if (!state.snippets.length) list.append(empty("scissors", "No snippets yet", "Try a unique phrase such as “my email.”"));
+}
+
+function styleRow(value, name, text) {
+  const row = el("label", "style-row");
+  const radio = el("input");
+  radio.type = "radio";
+  radio.name = "style";
+  radio.value = value;
+  const copy = el("span", "row-text");
+  copy.append(el("strong", "", name), el("small", "", text));
+  row.append(radio, copy);
+  return row;
 }
 
 function renderStyles() {
@@ -397,19 +417,24 @@ function renderStyles() {
   $("cleanup-shortcut-hint").textContent = state.shortcut_limit || (settings.cleanup_shortcut && !state.cleanup_shortcut_available
     ? "This shortcut is unavailable. Choose another shortcut."
     : "Press a key combination here. Press Delete to clear the shortcut.");
-  $("style-explanation").textContent = settings.provider === "chatgpt" && !endpoint
-    ? "Cleanup uses your ChatGPT account, so you don’t need this. Fill it in only to use a different model."
+  showSetting("cleanup-shortcut", !state.shortcut_limit);
+  const builtIn = settings.provider === "chatgpt" && !endpoint;
+  if (changed("cleanup-details", builtIn)) $("cleanup-details").open = !builtIn;
+  $("style-explanation").textContent = builtIn
+    ? "Styles use your ChatGPT account. Fill this in only to use a different model."
     : state.can_clean_up
     ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
     : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
-  const selected = $("selected-prompt");
-  const presets = Object.entries(promptNames).filter(([key]) => key !== "custom");
-  selected.replaceChildren(...presets.map(([key, label]) => new Option(label, key)),
-    ...settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`)));
-  selected.value = settings.cleanup_prompt != null ? `custom:${settings.cleanup_prompt}` : state.style;
-  if (!selected.value) selected.value = "verbatim";
-  selected.disabled = phase !== "idle";
-  $("copy-prompt-row").hidden = state.style !== "improve" || editingPrompt;
+  const options = $("style-options");
+  if (changed("styles", settings.cleanup_prompts)) {
+    options.replaceChildren(...Object.entries(styleText).map(([key, text]) => styleRow(key, promptNames[key], text)),
+      ...settings.cleanup_prompts.map(({ id, label }) => styleRow(`custom:${id}`, label, "Your prompt.")));
+  }
+  const chosen = settings.cleanup_prompt != null ? `custom:${settings.cleanup_prompt}` : state.style;
+  options.querySelectorAll("input").forEach((radio) => {
+    radio.checked = radio.value === chosen;
+    radio.disabled = phase !== "idle";
+  });
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
 }
 
@@ -884,9 +909,11 @@ function renderState(next) {
       : empty("history", "History is turned off", "You can turn it back on in Settings."));
   }
   $("clear-history").disabled = !state.history.length;
-  $("history-description").textContent = state.settings.save_history && state.settings.save_recordings
-    ? "Review transcripts and play recordings saved on this device."
-    : "Review and copy your saved transcripts. You can keep new recordings in Settings → Advanced.";
+  const { save_history, save_recordings } = state.settings;
+  $("history-description").textContent = !save_history ? "New dictations aren’t saved. You can turn history on in Settings → Advanced."
+    : save_recordings ? "Text and audio are saved on this device."
+    : "Only the text is saved. To keep the audio too, turn on Save recordings in Settings → Advanced.";
+  $("open-recordings").hidden = !(save_history && save_recordings) && !state.history.some((entry) => entry.has_recording);
   const query = $("history-search").value;
   if (query.trim()) send("search_history", { query });
   else renderHistory(state.history, "");
@@ -1038,9 +1065,6 @@ function handleAction(button) {
       askConfirmation("Delete this snippet?", `Hanasu will stop expanding “${trigger}.”`, "Delete snippet", () => send("delete_snippet", { trigger }));
       break;
     case "cancel_snippet": resetSnippetForm(); break;
-    case "duplicate_prompt":
-      send("save_prompt", { id: null, label: "Improve Transcriptions (copy)", instructions: state.improve_prompt });
-      break;
     case "window_minimize": send("window", { action: "minimize" }); break;
     case "window_maximize": send("window", { action: "toggle_maximize" }); break;
     case "window_close": send("window", { action: "close" }); break;
@@ -1052,7 +1076,7 @@ function handleAction(button) {
     case "cancel_prompt":
       editingPrompt = false;
       renderStyles();
-      $("selected-prompt").focus();
+      $("style-options").querySelector("input:checked")?.focus();
       break;
     case "delete_prompt": {
       const selectedId = promptId;
@@ -1268,8 +1292,8 @@ $("cleanup-form").addEventListener("submit", (event) => event.preventDefault());
 $("cleanup-shortcut-form").addEventListener("input", () => { cleanupShortcutDirty = true; });
 $("cleanup-shortcut-form").addEventListener("change", saveCleanupShortcut);
 $("cleanup-shortcut-form").addEventListener("submit", (event) => event.preventDefault());
-$("selected-prompt").addEventListener("change", () => {
-  const [style, id] = $("selected-prompt").value.split(":");
+$("style-options").addEventListener("change", (event) => {
+  const [style, id] = event.target.value.split(":");
   send("select_prompt", { style, custom_id: id ? Number(id) : null });
 });
 $("prompt-form").addEventListener("input", () => { editingPrompt = true; });

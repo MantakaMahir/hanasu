@@ -639,7 +639,6 @@ impl App {
                             && !matches!(self.chatgpt_connection, ChatGptConnection::SigningOut),
                     },
                     "release_notes": release_notes(),
-                    "improve_prompt": library::IMPROVE_TRANSCRIPTIONS,
                     "data_dir": self.data_dir.to_string_lossy(),
                     "log_dir": self.data_dir.join("logs").to_string_lossy(),
                     "history": self.library.history_rows(""),
