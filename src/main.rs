@@ -7,14 +7,16 @@ mod audio;
 #[cfg(any(windows, target_os = "linux"))]
 mod chatgpt;
 #[cfg(any(windows, target_os = "linux"))]
-mod local;
-#[cfg(any(windows, target_os = "linux"))]
 mod dashboard;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "unix/delivery.rs")]
 mod delivery;
 #[cfg(any(windows, target_os = "linux"))]
 mod library;
+#[cfg(any(windows, target_os = "linux"))]
+mod license;
+#[cfg(any(windows, target_os = "linux"))]
+mod local;
 #[cfg(any(windows, target_os = "linux"))]
 mod settings;
 #[cfg(any(windows, target_os = "linux"))]

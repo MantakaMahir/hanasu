@@ -1,6 +1,7 @@
 use crate::settings::PasteShortcut;
 use gtk::gdk;
 use std::cell::OnceCell;
+use std::collections::BTreeSet;
 use x11rb::connection::Connection;
 use x11rb::protocol::xkb::ConnectionExt as _;
 use x11rb::protocol::xproto::{self, AtomEnum, ConnectionExt as _};
@@ -19,6 +20,7 @@ struct X11 {
     active: u32,
     pid: u32,
     clipboard: u32,
+    clients: u32,
 }
 
 impl X11 {
@@ -29,13 +31,49 @@ impl X11 {
         let active = intern(b"_NET_ACTIVE_WINDOW")?;
         let pid = intern(b"_NET_WM_PID")?;
         let clipboard = intern(b"CLIPBOARD")?;
+        let clients = intern(b"_NET_CLIENT_LIST")?;
         Some(Self {
             conn,
             root,
             active,
             pid,
             clipboard,
+            clients,
         })
+    }
+
+    /// The window's lowercase WM_CLASS class, such as `slack`, unless it is ours.
+    fn app(&self, window: u32) -> Option<String> {
+        let pid = self
+            .conn
+            .get_property(false, window, self.pid, AtomEnum::CARDINAL, 0, 1)
+            .ok()?;
+        let class = self
+            .conn
+            .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+            .ok()?;
+        let pid = pid.reply().ok().and_then(|pid| pid.value32()?.next());
+        if pid == Some(std::process::id()) {
+            return None;
+        }
+        // The property holds "instance\0class\0".
+        let class = class.reply().ok()?.value;
+        let name = class.split(|&byte| byte == 0).nth(1)?;
+        (!name.is_empty()).then(|| String::from_utf8_lossy(name).to_lowercase())
+    }
+
+    fn open_apps(&self) -> Option<Vec<String>> {
+        let windows = self
+            .conn
+            .get_property(false, self.root, self.clients, AtomEnum::WINDOW, 0, 1024)
+            .ok()?
+            .reply()
+            .ok()?;
+        let apps: BTreeSet<_> = windows
+            .value32()?
+            .filter_map(|window| self.app(window))
+            .collect();
+        Some(apps.into_iter().collect())
     }
 
     fn focus(&self) -> Option<Focus> {
@@ -193,6 +231,16 @@ fn with_x11<T>(use_connection: impl FnOnce(&X11) -> Option<T>) -> Option<T> {
             .as_ref()
             .and_then(use_connection)
     })
+}
+
+/// The name of the app that has focus, such as `slack`. Only X11 tells us.
+pub(crate) fn focused_app() -> Option<String> {
+    with_x11(|x11| x11.app(x11.focus()?.window))
+}
+
+/// Apps with a window open now, sorted and without duplicates.
+pub(crate) fn open_apps() -> Vec<String> {
+    with_x11(X11::open_apps).unwrap_or_default()
 }
 
 pub(crate) fn x11_available() -> bool {

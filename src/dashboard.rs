@@ -118,6 +118,21 @@ pub enum Command {
         style: Style,
         custom_id: Option<u32>,
     },
+    /// Asks for the apps that have a window open, to choose one for an app style.
+    ListApps,
+    SaveAppStyle {
+        app: String,
+        style: Style,
+        custom_id: Option<u32>,
+    },
+    DeleteAppStyle {
+        app: String,
+    },
+    ActivateLicense {
+        key: String,
+    },
+    RemoveLicense,
+    OpenPro,
     RemoveKey {
         endpoint: String,
     },

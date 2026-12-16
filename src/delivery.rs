@@ -1,8 +1,10 @@
 use crate::settings::{PasteShortcut, wide};
+use std::collections::BTreeSet;
 use std::mem::size_of;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
-use windows_sys::Win32::Foundation::{CloseHandle, GlobalFree, HWND};
+use windows_sys::Win32::Foundation::{CloseHandle, GlobalFree, HWND, LPARAM};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
@@ -20,6 +22,7 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use windows_sys::core::BOOL;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Target {
@@ -275,6 +278,81 @@ fn confirm_clipboard(owner: HWND, sequence: u32, expected: &[u16]) -> ClipboardS
     }
 }
 
+/// The lowercase file name of the app that has focus, such as `slack.exe`.
+pub fn focused_app() -> Option<String> {
+    app_name(unsafe { GetForegroundWindow() })
+}
+
+/// Apps with a window open now, sorted and without duplicates.
+pub fn open_apps() -> Vec<String> {
+    unsafe extern "system" fn add(window: HWND, apps: LPARAM) -> BOOL {
+        let mut cloaked = 0_u32;
+        unsafe {
+            // Suspended Store apps keep a window that is visible but cloaked.
+            DwmGetWindowAttribute(
+                window,
+                DWMWA_CLOAKED as u32,
+                (&mut cloaked as *mut u32).cast(),
+                size_of::<u32>() as u32,
+            );
+            if IsWindowVisible(window) != 0
+                && cloaked == 0
+                && GetWindowTextLengthW(window) > 0
+                && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0
+                && let Some(app) = app_name(window)
+            {
+                (*(apps as *mut BTreeSet<String>)).insert(app);
+            }
+        }
+        1
+    }
+    let mut apps = BTreeSet::new();
+    unsafe { EnumWindows(Some(add), &raw mut apps as LPARAM) };
+    apps.into_iter().collect()
+}
+
+fn app_name(window: HWND) -> Option<String> {
+    let name = process_name(window)?;
+    if name != "applicationframehost.exe" {
+        return Some(name);
+    }
+    // Windows hosts Store apps in a shared frame. The app itself owns the content window.
+    let content = unsafe {
+        FindWindowExW(
+            window,
+            null_mut(),
+            wide("Windows.UI.Core.CoreWindow").as_ptr(),
+            std::ptr::null(),
+        )
+    };
+    process_name(content)
+}
+
+fn process_name(window: HWND) -> Option<String> {
+    let mut pid = 0;
+    let mut path = [0_u16; 1024];
+    let mut len = path.len() as u32;
+    unsafe {
+        if window.is_null()
+            || GetWindowThreadProcessId(window, &mut pid) == 0
+            || pid == GetCurrentProcessId()
+        {
+            return None;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let identified = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(process);
+        identified.then(|| file_name(&String::from_utf16_lossy(&path[..len as usize])))
+    }
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit('\\').next().unwrap_or(path).to_lowercase()
+}
+
 fn class_name(window: HWND) -> String {
     let mut name = [0_u16; 256];
     let len = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) };
@@ -282,13 +360,8 @@ fn class_name(window: HWND) -> String {
 }
 
 fn terminal_process(path: &str) -> bool {
-    let name = path
-        .rsplit('\\')
-        .next()
-        .unwrap_or(path)
-        .to_ascii_lowercase();
     matches!(
-        name.as_str(),
+        file_name(path).as_str(),
         "windowsterminal.exe"
             | "windowsterminalpreview.exe"
             | "openconsole.exe"
