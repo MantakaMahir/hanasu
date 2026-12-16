@@ -48,7 +48,12 @@ fn rms(frame: &[i16]) -> f32 {
 /// Returns 1 when the speech is already loud enough, and when the recording is steady
 /// noise without louder speech in it, so background hiss is never turned into words.
 pub fn speech_gain(pcm: &[i16]) -> f32 {
-    let mut levels: Vec<f32> = pcm.chunks_exact(FRAME).map(rms).collect();
+    let mut levels: Vec<f32> = pcm
+        .as_chunks::<FRAME>()
+        .0
+        .iter()
+        .map(|frame| rms(frame.as_slice()))
+        .collect();
     if levels.len() < 10 {
         return 1.0;
     }
@@ -100,7 +105,9 @@ pub fn pieces(pcm: &[i16]) -> Vec<Range<usize>> {
 fn quietest(pcm: &[i16], first: usize, last: usize) -> usize {
     let end = (last + PAUSE_FRAMES * FRAME).min(pcm.len());
     let energy: Vec<f64> = pcm[first..end]
-        .chunks_exact(FRAME)
+        .as_chunks::<FRAME>()
+        .0
+        .iter()
         .map(|frame| {
             frame
                 .iter()
@@ -252,9 +259,11 @@ mod tests {
 
     #[test]
     fn short_recordings_stay_in_one_piece() {
-        assert_eq!(pieces(&[]), [0..0]);
+        assert_eq!(pieces(&[]).len(), 1);
+        assert_eq!(pieces(&[])[0], 0..0);
         let minute = vec![0; MAX_PIECE];
-        assert_eq!(pieces(&minute), [0..MAX_PIECE]);
+        assert_eq!(pieces(&minute).len(), 1);
+        assert_eq!(pieces(&minute)[0], 0..MAX_PIECE);
     }
 
     #[test]

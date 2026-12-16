@@ -90,7 +90,7 @@ pub fn list(root: &Path) -> Vec<Unfinished> {
             })
         })
         .collect();
-    found.sort_by(|a, b| b.id.cmp(&a.id));
+    found.sort_by_key(|clip| std::cmp::Reverse(clip.id));
     found
 }
 
@@ -108,8 +108,10 @@ pub fn load(path: &Path) -> Result<Clip, &'static str> {
         return Err("This unfinished dictation is longer than Hanasu can transcribe.");
     }
     let pcm: Vec<i16> = bytes
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
         .collect();
     Ok(Clip::new(pcm))
 }
