@@ -289,10 +289,13 @@ pub(super) struct Clipboard {
 }
 
 impl Clipboard {
-    pub(super) fn write(text: &str, track: bool) -> Result<Self, &'static str> {
+    pub(super) fn write(text: &str, html: Option<&str>, track: bool) -> Result<Self, &'static str> {
         let display = gdk::Display::default().ok_or("Couldn't access the desktop clipboard.")?;
         let clipboard = gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD);
-        clipboard.set_text(text);
+        match html {
+            Some(html) => offer_html(&clipboard, text, html)?,
+            None => clipboard.set_text(text),
+        }
         let owner = if track {
             display.sync();
             gdk::selection_owner_get_for_display(&display, &gdk::SELECTION_CLIPBOARD).and_then(
@@ -424,6 +427,36 @@ impl Grab {
             clipboard.set_text(saved);
         }
         Some(text)
+    }
+}
+
+/// Offers HTML to apps that accept formatting and the text to everything else.
+fn offer_html(clipboard: &gtk::Clipboard, text: &str, html: &str) -> Result<(), &'static str> {
+    use gtk::{TargetEntry, TargetFlags};
+    const HTML: u32 = 1;
+    let mut targets = vec![TargetEntry::new("text/html", TargetFlags::empty(), HTML)];
+    targets.extend(
+        [
+            "UTF8_STRING",
+            "text/plain;charset=utf-8",
+            "text/plain",
+            "STRING",
+            "TEXT",
+        ]
+        .map(|target| TargetEntry::new(target, TargetFlags::empty(), 0)),
+    );
+    let (text, html) = (text.to_owned(), html.to_owned());
+    let offered = clipboard.set_with_data(&targets, move |_, data, info| {
+        if info == HTML {
+            data.set(&data.target(), 8, html.as_bytes());
+        } else {
+            let _ = data.set_text(&text);
+        }
+    });
+    if offered {
+        Ok(())
+    } else {
+        Err("Couldn't access the desktop clipboard.")
     }
 }
 
