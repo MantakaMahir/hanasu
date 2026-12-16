@@ -268,6 +268,16 @@ impl Dashboard {
         })
     }
 
+    /// Matches the Mac title bar to the page below it.
+    #[cfg(target_os = "macos")]
+    pub fn set_theme(&self, theme: Theme) {
+        self.window.set_theme(match theme {
+            Theme::Light => Some(tao::window::Theme::Light),
+            Theme::Dark => Some(tao::window::Theme::Dark),
+            Theme::System => None,
+        });
+    }
+
     #[cfg(not(windows))]
     pub fn window(&self) -> &Window {
         &self.window

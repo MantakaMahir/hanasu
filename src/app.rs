@@ -588,6 +588,8 @@ impl App {
     }
 
     fn refresh_dashboard(&self) {
+        #[cfg(target_os = "macos")]
+        self.dashboard.set_theme(self.settings.theme);
         if self.dashboard_ready {
             let custom_key = self
                 .settings
