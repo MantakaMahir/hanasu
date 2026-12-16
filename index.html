@@ -21,91 +21,149 @@
   <link rel="stylesheet" href="assets/system.css">
   <link rel="stylesheet" href="assets/motion/motion.css">
   <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="home.css">
   <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Hanasu","url":"https://hanasu.gotiq.co/","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10 and 11 (x64), Ubuntu 24.04 (x64 and ARM64)","downloadUrl":"https://hanasu.gotiq.co/#download","screenshot":"https://hanasu.gotiq.co/assets/home-windows.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free app download. Transcription provider charges and limits may apply."},"license":"https://github.com/MantakaMahir/hanasu/blob/main/LICENSE","isAccessibleForFree":true}
   </script>
 </head>
 <body id="top" class="landing">
-  <!-- Software · near-black canvas, hairlines, lavender-blue accent · Inter · word-highlight -->
   <header class="site-header nav">
     <div class="wrap site-bar">
       <a class="skip-link" href="#main">Skip to content</a>
       <a class="wordmark" href="./" aria-label="Hanasu home"><img src="assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
       <nav class="site-nav" aria-label="Main">
-        <a href="#how">Dictation shortcut</a>
+        <a href="#how">How it works</a>
+        <a href="pricing/">Pricing</a>
         <a href="docs/">Docs</a>
-        <a href="compare/">Compare</a>
+        <a class="wide-nav" href="compare/">Compare</a>
         <a class="github-nav" href="https://github.com/MantakaMahir/hanasu">GitHub</a>
       </nav>
       <a class="btn btn--primary header-download" href="#download">Download</a>
     </div>
   </header>
-  <main id="main">
-    <section class="hero hero--collage landing-hero" data-enter aria-labelledby="hero-title">
+  <main id="main" class="home">
+    <section class="hm-say" aria-labelledby="hero-title">
       <div class="wrap">
-        <div class="hero-text hero-grid">
-        <div class="hero__copy">
-          <h1 id="hero-title">Desktop dictation for Windows and Linux</h1>
-          <p class="hero__lead">Hold a shortcut, speak, and put your words in the app you’re using. Hanasu is a free, open-source alternative to Wispr Flow.</p>
-          <div class="btn-row"><a class="btn btn--primary" href="#download">Download Hanasu</a><a class="btn btn--secondary" href="docs/">Read the docs</a></div>
-          <p class="hero-proof">MIT licensed. Use ChatGPT, an offline model, or your own endpoint.</p>
+        <h1 id="hero-title">Say it. It’s written.</h1>
+        <p class="hm-say-lead">Hanasu is free, open-source dictation for Windows and Linux. Hold a shortcut, speak, and your words land in the app you’re using.</p>
+        <div class="btn-row"><a class="btn btn--primary btn-big" href="#download">Download Hanasu</a><a class="btn btn--secondary btn-big" href="https://github.com/MantakaMahir/hanasu">View the source</a></div>
+      </div>
+      <div class="hm-voice" id="voice">
+        <p class="hm-voice-line" id="voice-line">Can you move the design review to Thursday afternoon?</p>
+        <p class="hm-voice-live" id="voice-live" role="status"></p>
+        <div class="hm-voice-pill" id="voice-pill" hidden aria-hidden="true"><span id="pill-bars"></span><span id="pill-clock">0:00</span></div>
+        <button type="button" class="hm-voice-hold" id="voice-hold" hidden>Hold to talk</button>
+        <p class="hm-voice-note" id="voice-note" hidden>This demo doesn’t use your microphone.</p>
+      </div>
+    </section>
+
+    <section class="hm-app" aria-label="The Hanasu app">
+      <div class="wrap"><img src="assets/app-home.webp" width="2400" height="1560" alt="Hanasu on Windows. Home shows the dictation shortcut, a Try dictation button, and recent dictations." fetchpriority="high"></div>
+    </section>
+
+    <section id="how" class="hm-paper" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">Hold. Speak. Release.</h2>
+        <ol class="hm-take">
+          <li>
+            <div class="hm-take-art hm-keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F9</kbd></div>
+            <h3>Hold the shortcut</h3>
+            <p>Keep your cursor where you want the text. Pick your own keys in Settings, or press once to start and once to stop.</p>
+          </li>
+          <li>
+            <div class="hm-take-art hm-trace" aria-hidden="true"></div>
+            <h3>Say what you mean</h3>
+            <p>A small pill shows your voice live, so you know it’s listening. Cancel any time.</p>
+          </li>
+          <li>
+            <div class="hm-take-art hm-typed" aria-hidden="true"><span>See you Thursday at three.</span></div>
+            <h3>Let go</h3>
+            <p>The text is pasted into your app. If you’ve switched windows, it waits on your clipboard instead.</p>
+          </li>
+        </ol>
+        <p class="hm-paper-note">Shortcuts and pasting work on Windows and Linux X11. On Wayland, record from Home and paste from the clipboard.</p>
+      </div>
+    </section>
+
+    <section class="hm-private" aria-labelledby="private-title">
+      <div class="wrap hm-private-grid">
+        <div class="hm-private-copy">
+          <h2 id="private-title">Your voice can stay on your computer.</h2>
+          <p class="hm-private-lead">Download an open-source speech model once, then dictate offline. No account, and no audio sent anywhere.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>78 models, including Whisper, Parakeet, Canary, Moonshine, and Voxtral</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Small models for modest hardware, larger ones for accuracy</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>History, dictionary, and snippets are stored on your device</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>There is no Hanasu transcription server</li>
+          </ul>
+          <a class="hm-private-link" href="docs/#connect">Set up an on-device model</a>
         </div>
-        <div class="hero__art hero-art" data-visual>
-          <div class="app-frame hero-window">
-            <div class="window-bar"><img src="assets/hanasu.svg" alt="" width="16" height="16"> Hanasu <span aria-hidden="true"></span></div>
-            <img class="window-image" src="assets/home-windows.png" width="1143" height="824" alt="Hanasu’s Windows dashboard with the dictation shortcut, microphone control, and recent dictations." fetchpriority="high">
+        <img class="hm-private-shot" src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s Setup page with the on-device provider selected and a list of speech models to download." loading="lazy" decoding="async">
+      </div>
+    </section>
+
+    <section class="hm-choose" aria-labelledby="choose-title">
+      <div class="wrap">
+        <h2 id="choose-title">You choose what does the listening</h2>
+        <p class="sec-lead">Switch between three kinds of transcription in Setup whenever you like.</p>
+        <div class="hm-choose-scroll" role="region" aria-labelledby="choose-title" tabindex="0">
+          <table>
+            <thead><tr><td></td><th scope="col">On-device model</th><th scope="col">ChatGPT account</th><th scope="col">Your own endpoint</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Your audio goes to</th><td data-label="On-device model">Nowhere. It stays on your computer.</td><td data-label="ChatGPT account">ChatGPT’s transcription service</td><td data-label="Your own endpoint">The server you set</td></tr>
+              <tr><th scope="row">Works offline</th><td data-label="On-device model">Yes, after the download</td><td data-label="ChatGPT account">No</td><td data-label="Your own endpoint">Yes, if the server runs on your computer</td></tr>
+              <tr><th scope="row">You need</th><td data-label="On-device model">Disk space, and AVX2 on x64 computers</td><td data-label="ChatGPT account">A compatible ChatGPT account. ChatGPT Free worked in our test.</td><td data-label="Your own endpoint">An OpenAI-compatible URL, plus a key if it asks for one</td></tr>
+              <tr><th scope="row">Extra cost</th><td data-label="On-device model">None</td><td data-label="ChatGPT account">None from Hanasu. Your account’s limits apply.</td><td data-label="Your own endpoint">Whatever your provider charges</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="sec-note">ChatGPT sign-in is an unofficial integration that uses an undocumented endpoint, so it may change. <a class="link" href="chatgpt-dictation/">See setup and limits</a></p>
+      </div>
+    </section>
+
+    <section class="hm-tools" aria-labelledby="tools-title">
+      <div class="wrap">
+        <h2 id="tools-title">Teach it your words. Find them later.</h2>
+        <div class="hm-tools-grid">
+          <div class="hm-tools-tabs" id="tools-tabs">
+            <div class="hm-tool" data-shot="history" data-alt="Hanasu’s History page with a search field and dictations grouped by day."><h3>History</h3><p>Search, star, and copy past dictations, or transcribe a WAV file. Turn it off if you’d rather keep nothing.</p></div>
+            <div class="hm-tool" data-shot="dictionary" data-alt="Hanasu’s Dictionary page with a field to add a word and three saved words."><h3>Dictionary</h3><p>Add names and terms that get misheard. Hanasu passes them along as hints to ChatGPT, your endpoint, and on-device models that accept them.</p></div>
+            <div class="hm-tool" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Styles</h3><p>Connect a chat model to tidy transcripts with a prompt you control. If cleanup fails, you keep the original.</p></div>
+            <div class="hm-tool" data-shot="settings" data-alt="Hanasu’s Settings page with shortcut, language and microphone options."><h3>Settings</h3><p>Set your shortcut, languages, and microphone. Every change saves by itself.</p></div>
           </div>
-        </div>
+          <img id="tools-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="lazy" decoding="async">
         </div>
       </div>
     </section>
 
-    <section id="how" class="workflow" aria-labelledby="workflow-title" data-moment="word-highlight">
-      <div class="wrap">
-        <h2 id="workflow-title">The dictation shortcut</h2>
-        <p class="mo-wh__text">Say what you want to write. Hanasu puts the transcript back in the app you started from.</p>
-        <div class="workflow-grid">
-          <div class="workflow-copy">
-            <ol class="steps">
-              <li><span>Record</span><p>Hold <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F9</kbd> on Windows or Linux X11.</p></li>
-              <li><span>Speak</span><p>Dictate in the language you want to write in.</p></li>
-              <li><span>Release</span><p>If you’ve switched windows, Hanasu copies the text to the clipboard.</p></li>
-            </ol>
-            <p class="small-copy">On Wayland, record from Home and paste from the clipboard.</p>
-          </div>
-          <div class="demo-pad">
-            <div class="demo-editor">
-              <p><strong>Note</strong><span id="demo-status" role="status">Ready</span></p>
-              <div class="demo-transcript" id="demo-transcript">I’ll send the revised draft on Tuesday.</div>
-              <div class="demo-switch"><button type="button" id="demo-hold" class="btn btn--primary" hidden>Try the shortcut</button><small id="demo-help" hidden>Press and hold. The demo doesn’t use your microphone.</small></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="providers" aria-labelledby="providers-title">
-      <div class="wrap grid provider-grid">
+    <section class="hm-cost" aria-labelledby="price-title">
+      <div class="wrap hm-cost-grid">
+        <h2 id="price-title">Free. Not a free trial.</h2>
         <div>
-          <h2 id="providers-title">Transcription providers</h2>
-          <dl class="provider-list">
-            <div><dt>ChatGPT account</dt><dd>Choose <strong>Sign in with ChatGPT</strong> in Hanasu to set up dictation. It worked in our test with ChatGPT Free, without a separate transcription API key. <a class="link" href="chatgpt-dictation/">See setup and limits</a>. This unofficial integration uses an undocumented endpoint.</dd></div>
-            <div><dt>On-device model</dt><dd>Download one of 78 open-source speech models in Setup and dictate offline, with no account. Your audio stays on your computer.</dd></div>
-            <div><dt>OpenAI-compatible endpoint</dt><dd>Use a hosted or local speech-to-text server. Set its URL, model, and an API key if required.</dd></div>
-          </dl>
-          <a class="link" href="docs/#connect">Set up a provider</a>
+          <p>Hanasu is the full app with no subscription and no word limit, at home and at work. The code is public under the MIT License, so you can read it, change it, or build it yourself.</p>
+          <p>Need a commercial license on record and priority support? Hanasu for Business is $29 per person per year. <a class="link" href="pricing/">See pricing</a></p>
         </div>
-        <div class="provider-art" data-visual>
-          <div class="app-frame"><img class="window-image" src="assets/setup-linux.png" width="1160" height="810" alt="Hanasu running on Ubuntu with the transcription provider selected and a Ready to dictate status." loading="lazy" decoding="async"></div>
+      </div>
+    </section>
+
+    <section class="hm-qa" aria-labelledby="faq-title">
+      <div class="wrap hm-qa-grid">
+        <h2 id="faq-title">Before you install</h2>
+        <div>
+          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app, synced devices, or meeting notes. <a class="link" href="compare/wispr-flow/">Read the full comparison</a></p></details>
+          <details><summary>Can I dictate into ChatGPT, Claude, or my code editor?</summary><p>Yes. Click into the prompt field and use the shortcut. For a standalone terminal, paste the transcript yourself and check it before you run anything.</p></details>
+          <details><summary>Which languages does it support?</summary><p>That depends on what does the transcription. Some on-device models are English only, and others cover many languages. Each model lists its languages before you download it. ChatGPT detects the language you speak.</p></details>
+          <details><summary>Why might Windows show a warning?</summary><p>The Setup and portable downloads aren’t signed yet, so SmartScreen may ask you to confirm. The Microsoft Store version is signed. You can also check any download against its published SHA-256 checksum.</p></details>
+          <details><summary>Is there a Mac or phone version?</summary><p>No. Hanasu runs on Windows 10 and 11 (x64) and Ubuntu 24.04 (x64 and ARM64).</p></details>
         </div>
       </div>
     </section>
 
     <section id="download" class="download" aria-labelledby="download-title">
       <div class="wrap">
-        <h2 id="download-title">Download Hanasu</h2>
-        <p class="download-lead">Choose a package below or <a class="link" href="docs/#install">Install with one paste</a>.</p>
+        <h2 id="download-title">Your next message doesn’t need typing.</h2>
+        <p class="download-lead">Download Hanasu for your system, or <a class="link" href="docs/#install">install it with one paste</a>.</p>
         <div class="download-grid">
           <article class="card download-card">
             <div class="package-mark" aria-hidden="true"><img src="assets/windows.svg" width="36" height="36" alt=""><span>EXE</span></div>
@@ -131,7 +189,6 @@
     </section>
   </main>
   <script type="module" src="assets/motion/motion.js"></script>
-  <script type="module" src="assets/moments/moments.js"></script>
-  <script defer src="site.js"></script>
+  <script defer src="home.js"></script>
 </body>
 </html>
