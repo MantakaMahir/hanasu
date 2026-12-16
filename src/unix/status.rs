@@ -1,3 +1,4 @@
+use crate::audio::MAX_RECORDING;
 use crate::dashboard::build_view;
 use tao::dpi::LogicalSize;
 use tao::event_loop::EventLoopWindowTarget;
@@ -65,7 +66,8 @@ impl StatusWindow {
             pill.set_clickable(controls);
             let text = serde_json::Value::from(text);
             let _ = pill.view.evaluate_script(&format!(
-                "window.hanasuPill = [{text}, '{state}', {controls}]; window.setPill?.(...window.hanasuPill);"
+                "window.hanasuPill = [{text}, '{state}', {controls}, {}]; window.setPill?.(...window.hanasuPill);",
+                MAX_RECORDING.as_secs()
             ));
             pill.recording = recording;
             pill.level = 0.0;

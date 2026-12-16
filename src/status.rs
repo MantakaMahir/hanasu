@@ -4,6 +4,7 @@
 //! with per-pixel transparency. The window never takes focus, so the app being
 //! dictated into keeps it even when a button is clicked.
 
+use crate::audio::MAX_RECORDING;
 use crate::settings::wide;
 use std::cell::RefCell;
 use std::f32::consts::TAU;
@@ -391,9 +392,16 @@ impl StatusWindow {
                 }
                 let seconds = time.as_secs();
                 self.second = seconds;
-                let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+                // The last ten seconds count down, because recording stops on its own.
+                let remaining = MAX_RECORDING.as_secs().saturating_sub(seconds);
+                let (shown, color) = if remaining <= 10 {
+                    (remaining, colors.ending)
+                } else {
+                    (seconds, colors.muted)
+                };
+                let clock = format!("{}:{:02}", shown / 60, shown % 60);
                 let clock_left = start + 95.0;
-                canvas.text(surface, &clock, true, clock_left, 40.0, colors.muted);
+                canvas.text(surface, &clock, true, clock_left, 40.0, color);
                 if controls {
                     let mut cursor = POINT::default();
                     unsafe { GetCursorPos(&mut cursor) };
@@ -478,6 +486,7 @@ struct Colors {
     foreground: u32,
     muted: u32,
     success: u32,
+    ending: u32,
     border: u32,
 }
 
@@ -502,6 +511,7 @@ impl Colors {
                 foreground,
                 muted: foreground,
                 success: foreground,
+                ending: foreground,
                 border: foreground,
             }
         } else {
@@ -510,6 +520,7 @@ impl Colors {
                 foreground: 0xF5F5F5,
                 muted: 0xA3A3A3,
                 success: 0x4CB782,
+                ending: 0xFF6B6B,
                 border: 0x2B2B2F,
             }
         }

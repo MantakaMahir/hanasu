@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const MAX_RECORDING: Duration = Duration::from_secs(60);
+pub const MAX_RECORDING: Duration = Duration::from_secs(5 * 60);
 const WAV_RATE: u32 = 16_000;
 const NO_INPUT_TIMEOUT: Duration = Duration::from_secs(5);
 
