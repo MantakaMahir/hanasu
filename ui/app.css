@@ -312,6 +312,8 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 .advanced-settings > summary { padding: .625rem 0; cursor: pointer; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; border-bottom: 1px solid var(--border); }
 .settings-save { position: sticky; bottom: 0; z-index: 1; padding: .75rem 0; background: var(--background); border-top: 1px solid var(--border); }
 .history-actions { margin: 0 0 1rem; }
+.unfinished { margin-bottom: 1.5rem; }
+.unfinished > .helper { margin: 0 0 .625rem; }
 .history-toolbar { justify-content: flex-start; }
 .history-toolbar .search-field { max-width: none; }
 .history-date { margin: 1.5rem 0 .5rem; font-size: .8125rem; font-weight: 500; color: var(--secondary); }
