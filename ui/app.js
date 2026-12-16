@@ -86,6 +86,7 @@ let openApps = [];
 let promptQueued = false;
 let sentProviderKey = "";
 let sentCleanupKey = "";
+let assistDirty = false;
 const rendered = {};
 
 // Rebuilding a list is the slow part of an update, so skip it when nothing changed.
@@ -347,6 +348,60 @@ function renderStyles() {
   $("copy-prompt-row").hidden = state.style !== "improve" || editingPrompt;
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
   renderAppStyles();
+  renderAssist();
+}
+
+const assistShortcuts = [
+  ["edit-shortcut", "edit_shortcut", "Use it like your dictation shortcut and say what to change. Press Delete here to clear it."],
+  ["assistant-shortcut", "assistant_shortcut", "Ask a question while you use it. The answer appears on Home and is copied. It isn’t typed into your app."],
+  ["transform-shortcut", "transform_shortcut", "Select text and press this shortcut to apply the edit chosen on the right, without speaking. Add your own edits with New prompt above."],
+];
+
+function renderAssist() {
+  const assist = state.settings.assist;
+  const choice = $("transform-choice");
+  if (changed("transforms", state.assist.transforms, state.settings.cleanup_prompts)) {
+    choice.replaceChildren(...state.assist.transforms.map(({ id, label }) => new Option(label, id)),
+      ...state.settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`)));
+  }
+  if (changed("write-in", state.languages)) {
+    $("write-in").replaceChildren(new Option("The language I speak", ""), ...state.languages.map(([code, name]) => new Option(name, code)));
+  }
+  if (!assistDirty) {
+    for (const [id, key] of assistShortcuts) if (document.activeElement !== $(id)) $(id).value = shownShortcut(assist[key]);
+    choice.value = assist.transform;
+    $("assist-context").checked = assist.context;
+    $("assist-coding").checked = assist.coding_help;
+    $("write-in").value = assist.write_in || "";
+  }
+  assistShortcuts.forEach(([id, key, text], index) => {
+    $(id).disabled = Boolean(state.shortcut_limit);
+    $(`${id}-hint`).textContent = state.shortcut_limit
+      || (assist[key] && !state.assist.available[index] ? "This shortcut is unavailable. Choose another shortcut." : text);
+  });
+  choice.disabled = phase !== "idle";
+  const need = "These need a cleanup connection. Set one up under Cleanup endpoint above.";
+  $("assist-hint").textContent = "Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter” or “fix the grammar.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it."
+    + (state.can_clean_up ? "" : ` ${need}`);
+  $("assist-options-hint").textContent = state.can_clean_up
+    ? "Context and coding help refine the style you chose above. Write in works with any style, including Verbatim."
+    : need;
+}
+
+function saveAssist() {
+  if (!state || document.activeElement?.matches("[data-shortcut]")) return;
+  assistDirty = false;
+  send("save_assist", {
+    assist: {
+      edit_shortcut: savedShortcut("edit-shortcut"),
+      transform_shortcut: savedShortcut("transform-shortcut"),
+      transform: $("transform-choice").value || "polish",
+      assistant_shortcut: savedShortcut("assistant-shortcut"),
+      context: $("assist-context").checked,
+      coding_help: $("assist-coding").checked,
+      write_in: $("write-in").value || null,
+    },
+  });
 }
 
 function styleOptions() {
@@ -354,9 +409,9 @@ function styleOptions() {
     ...state.settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`))];
 }
 
-function sendAppStyle(app, value) {
+function sendAppStyle(app, value, site = null) {
   const [style, id] = value.split(":");
-  send("save_app_style", { app, style, custom_id: id ? Number(id) : null });
+  send("save_app_style", { app, style, custom_id: id ? Number(id) : null, site });
 }
 
 // Windows reports "slack.exe" and X11 reports "slack".
@@ -372,7 +427,7 @@ function renderAppStyles() {
   $("app-style-hint").textContent = !supported
     ? "This needs global shortcuts, which aren’t available in this desktop session."
     : !unlocked ? "Use one style in your chat app and another in your email. Hanasu picks it from the app you dictate into."
-      : state.can_clean_up ? "These styles apply when you use the main shortcut. Websites use the style you set for your browser."
+      : state.can_clean_up ? "These styles apply when you use the main shortcut. For a website, add a rule for words in its window title, such as Gmail."
         : "Connect a cleanup endpoint above to use these styles. Until then, Hanasu keeps the original transcript.";
   $("app-style-locked").hidden = unlocked || !supported;
   $("app-style-add").hidden = !unlocked || !supported;
@@ -385,18 +440,19 @@ function renderAppStyles() {
   const list = $("app-style-list");
   list.hidden = !rules.length;
   if (list.contains(document.activeElement) && document.activeElement.matches("select")) return;
-  list.replaceChildren(...rules.map(({ app, style, prompt }) => {
+  list.replaceChildren(...rules.map(({ app, style, prompt, site }) => {
     const row = el("div", "row");
+    const name = site ? `Window title contains “${site}”` : appLabel(app);
     const select = document.createElement("select");
-    select.setAttribute("aria-label", `Style for ${appLabel(app)}`);
+    select.setAttribute("aria-label", `Style for ${name}`);
     select.append(...styleOptions());
     select.value = style === "custom" ? `custom:${prompt}` : style;
     select.disabled = !unlocked || phase !== "idle";
-    select.addEventListener("change", () => { select.blur(); sendAppStyle(app, select.value); });
+    select.addEventListener("change", () => { select.blur(); sendAppStyle(app, select.value, site ?? null); });
     const text = el("div", "row-text");
-    text.append(el("h3", "", appLabel(app)));
+    text.append(el("h3", "", name));
     const actions = el("div", "row-actions");
-    actions.append(select, iconButton("trash", `Remove the style for ${appLabel(app)}`, "delete_app_style", { app }));
+    actions.append(select, iconButton("trash", `Remove the style for ${name}`, "delete_app_style", site ? { app, site } : { app }));
     row.append(text, actions);
     return row;
   }));
@@ -407,9 +463,12 @@ function renderOpenApps() {
   const apps = openApps.filter((app) => !used.has(app));
   const select = $("app-style-app");
   const chosen = select.value;
-  select.replaceChildren(new Option(apps.length ? "Choose an open app" : "Open an app to add it here", ""), ...apps.map((app) => new Option(appLabel(app), app)));
-  select.value = apps.includes(chosen) ? chosen : "";
-  document.querySelector("#app-style-add button").disabled = !select.value || phase !== "idle";
+  select.replaceChildren(new Option(apps.length ? "Choose an open app" : "Open an app to add it here", ""), ...apps.map((app) => new Option(appLabel(app), app)),
+    new Option("A website, by window title", "site:"));
+  select.value = apps.includes(chosen) || chosen === "site:" ? chosen : "";
+  const site = select.value === "site:";
+  $("app-style-site").hidden = !site;
+  document.querySelector("#app-style-add button").disabled = !select.value || (site && !$("app-style-site").value.trim()) || phase !== "idle";
 }
 
 function renderLicense() {
@@ -1067,7 +1126,8 @@ function handleAction(button) {
     case "remove_license":
       askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
       break;
-    case "delete_app_style": send(action, { app }); break;
+    case "delete_app_style": send(action, { app, site: button.dataset.site ?? null }); break;
+    case "close_answer": $("assistant-answer").hidden = true; break;
     case "enter_license":
       showView("about", false);
       $("license-key").focus();
@@ -1278,8 +1338,16 @@ $("selected-prompt").addEventListener("change", () => {
 $("app-style-app").addEventListener("change", renderOpenApps);
 $("app-style-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("app-style-app").value) sendAppStyle($("app-style-app").value, $("app-style-style").value);
+  const app = $("app-style-app").value;
+  if (app === "site:") sendAppStyle("", $("app-style-style").value, $("app-style-site").value);
+  else if (app) sendAppStyle(app, $("app-style-style").value);
 });
+$("app-style-site").addEventListener("input", renderOpenApps);
+for (const id of ["assist-form", "assist-options-form"]) {
+  $(id).addEventListener("input", () => { assistDirty = true; });
+  $(id).addEventListener("change", saveAssist);
+  $(id).addEventListener("submit", (event) => event.preventDefault());
+}
 $("license-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("activate_license", { key: $("license-key").value });
@@ -1363,7 +1431,14 @@ window.hanasuReceive = ({ type, data }) => {
       renderSettings();
       if (!data.busy) saveSettings();
       break;
+    case "assistant_answer":
+      $("assistant-question").textContent = data.question || "";
+      $("assistant-answer-text").textContent = data.answer;
+      $("assistant-answer").hidden = false;
+      showView("home");
+      break;
     case "notice":
+      if (data.text === "App style saved.") $("app-style-site").value = "";
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
       if (data.text === "Snippet saved.") resetSnippetForm();
       if (data.text.startsWith("License activated.")) $("license-form").reset();

@@ -88,6 +88,11 @@
             <h2 id="dictation-preview-title">Your transcript</h2>
             <p id="dictation-preview-text" class="entry-text" role="status"></p>
           </section>
+          <section id="assistant-answer" class="panel form-panel" aria-labelledby="assistant-answer-title" hidden>
+            <div class="panel-heading"><div><h2 id="assistant-answer-title">Answer</h2><p id="assistant-question"></p></div><button type="button" class="icon-button" data-action="close_answer" aria-label="Close answer" title="Close answer"><span data-icon="close"></span></button></div>
+            <p id="assistant-answer-text" class="entry-text" role="status"></p>
+            <p class="helper">The answer is on your clipboard.</p>
+          </section>
           <p id="dictation-help" class="helper" hidden><button type="button" class="text-button" data-go="settings">Check microphone settings</button> · <button type="button" class="text-button" data-go="setup">Check your provider</button></p>
 
           <section class="metrics" aria-label="Usage from saved dictations">
@@ -173,12 +178,32 @@
               <div class="form-actions"><button type="button" class="button quiet" id="delete-prompt" data-action="delete_prompt" hidden>Delete prompt</button><button type="button" class="button quiet" id="cancel-prompt" data-action="cancel_prompt" hidden>Cancel</button></div>
             </form>
           </div>
+          <form id="assist-form" class="panel form-panel" autocomplete="off" aria-labelledby="assist-title">
+            <h2 id="assist-title">Edit by voice</h2>
+            <p id="assist-hint">Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter” or “fix the grammar.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it.</p>
+            <label class="field-label" for="edit-shortcut">Edit shortcut <span class="helper">(optional)</span></label><input id="edit-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="edit-shortcut-hint">
+            <p class="helper" id="edit-shortcut-hint"></p>
+            <label class="field-label" for="transform-shortcut">Quick edit shortcut <span class="helper">(optional)</span></label>
+            <div class="field-row"><input id="transform-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="transform-shortcut-hint"><select id="transform-choice" aria-label="Quick edit to apply"></select></div>
+            <p class="helper" id="transform-shortcut-hint"></p>
+            <label class="field-label" for="assistant-shortcut">Assistant shortcut <span class="helper">(optional)</span></label><input id="assistant-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="assistant-shortcut-hint">
+            <p class="helper" id="assistant-shortcut-hint"></p>
+          </form>
+          <form id="assist-options-form" class="panel form-panel" autocomplete="off" aria-labelledby="assist-options-title">
+            <h2 id="assist-options-title">Context and language</h2>
+            <p id="assist-options-hint">These apply when cleanup runs.</p>
+            <label class="switch-row"><span><strong>Use what’s on screen</strong><small>When cleanup runs, Hanasu sends the name of the app you’re typing in, its window title, and any text you’ve selected, so names come out spelled right and the tone fits. To read the selection, Hanasu copies it and then puts your clipboard text back. It never reads password fields or takes screenshots.</small></span><input id="assist-context" type="checkbox" role="switch"></label>
+            <label class="switch-row"><span><strong>Coding help</strong><small>In code editors and terminals, keep names and commands as you say them, and turn “camel case user name” into userName.</small></span><input id="assist-coding" type="checkbox" role="switch"></label>
+            <label class="field-label" for="write-in">Write in</label><select id="write-in" aria-describedby="write-in-hint"></select>
+            <p class="helper" id="write-in-hint">Speak in one language and get the text in another. Your cleanup model translates it.</p>
+          </form>
           <form id="app-style-form" class="panel form-panel" aria-labelledby="app-style-title">
             <h2 id="app-style-title">Style for each app <span class="plan-label">Pro</span></h2>
             <p id="app-style-hint"></p>
             <div class="form-actions" id="app-style-locked"><button type="button" class="button outline" data-action="open_pro">About Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" data-action="enter_license">Enter a license key</button></div>
             <div class="field-row app-style-add" id="app-style-add" hidden>
               <select id="app-style-app" aria-label="App"></select>
+              <input id="app-style-site" maxlength="100" placeholder="Window title contains, such as Gmail" aria-label="Window title contains" spellcheck="false" hidden>
               <select id="app-style-style" aria-label="Style"></select>
               <button type="submit" class="button outline"><span data-icon="plus"></span>Add</button>
             </div>
