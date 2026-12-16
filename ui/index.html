@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
+  <script defer src="files.js"></script>
 </head>
 <body>
   <div class="titlebar" id="titlebar">
@@ -107,10 +108,18 @@
         <section id="history" class="view" aria-labelledby="history-title" hidden>
           <header class="page-title"><h1 id="history-title">History</h1><p id="history-description">Review and copy your saved transcripts.</p></header>
           <div class="history-actions form-actions">
-            <button type="button" class="button primary" data-action="transcribe_file"><span data-icon="plus"></span>Transcribe a WAV file</button>
+            <button type="button" class="button primary" data-action="transcribe_file"><span data-icon="plus"></span>Transcribe audio or video files</button>
             <button type="button" class="button outline" data-action="open_recordings"><span data-icon="folder"></span>Recordings folder</button>
             <button type="button" id="clear-history" class="button outline" data-action="clear_history"><span data-icon="trash"></span>Clear history</button>
           </div>
+          <section id="file-queue" class="panel file-queue" aria-labelledby="file-queue-title">
+            <div class="file-queue-top">
+              <div><h2 id="file-queue-title">Audio and video files</h2><p class="helper" id="file-queue-help">Choose files or drop them on this window. MP3, M4A, WAV, FLAC, OGG, Opus, and the sound from MP4, MOV, MKV, and WebM videos.</p></div>
+              <label class="file-destination"><span>Save to</span><select id="file-destination"><option value="notes">Notes</option><option value="history">History</option></select></label>
+            </div>
+            <div id="file-list" class="file-list" hidden></div>
+            <div class="file-queue-actions" id="file-queue-actions" hidden><button type="button" class="button quiet" data-action="clear_files">Clear finished</button></div>
+          </section>
           <div class="toolbar history-toolbar">
             <label class="search-field"><span data-icon="search"></span><input type="search" id="history-search" aria-label="Search dictations" placeholder="Search dictations" maxlength="128" autocomplete="off"></label>
             <button type="button" id="history-favorites" class="button outline" aria-pressed="false" data-action="history_favorites"><span data-icon="star"></span>Favorites</button>
@@ -344,7 +353,7 @@
   <dialog id="entry-dialog" aria-labelledby="entry-title">
     <div class="dialog-top"><div><h2 id="entry-title">Dictation</h2><p class="helper" id="entry-meta"></p></div><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
     <div id="entry-text" class="entry-text"></div>
-    <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
+    <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><select id="entry-export" class="export-select" aria-label="Export transcript"><option value="">Export</option><option value="txt">Text (.txt)</option><option value="md">Markdown (.md)</option><option value="srt">Subtitles (.srt)</option></select><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
     <h2 id="confirm-title"></h2><p id="confirm-description"></p>

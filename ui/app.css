@@ -354,6 +354,24 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 .note-status { padding: .375rem 1rem .5rem; border-top: 1px solid var(--border); font-size: .75rem; min-height: 1.75rem; }
 .note-empty { display: grid; place-items: center; flex: 1; padding: 1.5rem; }
 
+/* Audio and video files on History */
+.file-queue { padding: 1rem 1.125rem; margin-bottom: 1.25rem; }
+.file-queue-top { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem 1rem; flex-wrap: wrap; }
+.file-queue-top h2 { font-size: .875rem; }
+.file-queue-top .helper { margin-top: .25rem; max-width: 60ch; }
+.file-destination { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; color: var(--secondary); }
+.file-destination select { width: auto; }
+.file-list { margin-top: .875rem; border: 1px solid var(--border); border-radius: .5rem; overflow: clip; }
+.file-row { align-items: center; }
+.file-name { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-status { font-variant-numeric: tabular-nums; }
+.file-row[data-state="failed"] .file-status { color: var(--danger); }
+.file-row[data-state="done"] .row-leading { color: var(--success); }
+.file-progress { display: block; width: 100%; max-width: 24rem; height: .25rem; margin-top: .375rem; appearance: none; border: 0; border-radius: 99rem; background: var(--surface-raised); accent-color: var(--accent); overflow: hidden; }
+.file-progress::-webkit-progress-bar { background: var(--surface-raised); }
+.file-progress::-webkit-progress-value { background: var(--accent); border-radius: 99rem; }
+.file-queue-actions { display: flex; justify-content: flex-end; margin-top: .5rem; }
+
 /* Overlays */
 .toast { position: fixed; z-index: 2; inset: auto 1rem 1rem auto; max-width: min(27rem, calc(100% - 2rem)); padding: .625rem .875rem; color: var(--foreground); background: var(--surface-raised); border: 1px solid var(--border-strong); border-radius: .5rem; font-size: .8125rem; }
 .toast[data-failed="true"] { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
@@ -382,6 +400,9 @@ dialog p { margin-top: .5rem; color: var(--secondary); }
   .notes-layout[data-pane="editor"] .notes-index, .notes-layout[data-pane="list"] .note-editor { display: none; }
   .note-back { display: inline-grid !important; }
   .notes-list { max-height: none; }
+  .file-row { flex-wrap: wrap; }
+  .file-row .row-text { flex-basis: calc(100% - 2.5rem); }
+  .file-row .row-actions { margin-inline-start: 2.5rem; }
   .shell { grid-template-columns: 3.25rem minmax(0, 1fr); }
   .sidebar { padding: .875rem .375rem .5rem; }
   .wordmark { justify-content: center; margin: 0 0 1rem; }
