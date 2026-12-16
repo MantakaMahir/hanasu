@@ -118,7 +118,7 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 
 ![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
-- **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
+- **Home and History:** Try the microphone and watch a small waveform follow your voice, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
 - **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
 - **Audio and video files:** Transcribe MP3, M4A, WAV, FLAC, OGG, and Opus files, or the sound from MP4, MOV, MKV, and WebM videos. Choose them on History or drop them on the window; several files wait in a queue. Long recordings (hours) are sent in short parts split at pauses, with progress and a Cancel button. Each transcript has a timestamp per part and goes to Notes or History. Export it as text, Markdown, or SRT subtitles.
 - **Notes:** Write and dictate notes that stay on your computer. Use the microphone button, or your dictation shortcut while a note is open. Markdown shortcuts (Ctrl+B, Ctrl+I, lists, checklists), search, pinning, and export. Notes save as you type. You can set a shortcut in Settings to open Notes from any app; it's off by default.
