@@ -231,6 +231,12 @@ impl Recording {
             .default_input_config()
             .map_err(|error| microphone_error(error.kind()))?;
         let config = native.config();
+        // PipeWire's default takes two seconds to start and then delivers sound in 170 ms lumps.
+        #[cfg(target_os = "linux")]
+        let config = cpal::StreamConfig {
+            buffer_size: cpal::BufferSize::Fixed(config.sample_rate / 50),
+            ..config
+        };
         let channel = channel.map(|number| usize::from(number.saturating_sub(1)));
         if channel.is_some_and(|index| index >= usize::from(config.channels)) {
             return Err(
