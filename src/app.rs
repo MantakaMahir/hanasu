@@ -26,6 +26,7 @@ use zeroize::Zeroizing;
 #[cfg_attr(windows, path = "app/windows.rs")]
 #[cfg_attr(not(windows), path = "app/unix.rs")]
 mod platform;
+mod syncing;
 mod workspace;
 
 use platform::{Desktop, Waker};
@@ -178,6 +179,9 @@ enum Event {
     #[cfg(target_os = "linux")]
     UpdateInstalled(Result<(), &'static str>),
     Started,
+    /// The words heard so far, while recording with live preview on.
+    LiveText(String),
+    Sync(crate::sync::Message),
     Processing,
     Finished {
         result: Feedback,
@@ -196,6 +200,8 @@ struct Job {
     snippets: Vec<Snippet>,
     input: Input,
     keep_audio: bool,
+    /// Show words while recording, when the source is an on-device model.
+    live: bool,
 }
 
 enum Input {
@@ -223,6 +229,7 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
         snippets,
         input,
         keep_audio,
+        live,
     }) = jobs.recv()
     {
         let mut cancelled = false;
@@ -248,7 +255,26 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
                     if let Source::Local(model) = source {
                         std::thread::spawn(move || local::preload(model));
                     }
-                    if !wait_for_recording(&recording, &stop)? {
+                    let preview = match source {
+                        Source::Local(model) if live => {
+                            let waker = std::sync::Mutex::new(waker.clone());
+                            Some(crate::live::LivePreview::new(
+                                model,
+                                &dictionary,
+                                &languages,
+                                move |text| {
+                                    if let Ok(waker) = waker.lock() {
+                                        waker.post(Event::LiveText(text));
+                                    }
+                                },
+                            ))
+                        }
+                        _ => None,
+                    };
+                    let finished = wait_for_recording(&recording, &stop, preview.as_ref());
+                    // Stops a preview in progress before the final transcript starts.
+                    drop(preview);
+                    if !finished? {
                         drop(recording);
                         cancelled = true;
                         return Ok(None);
@@ -288,7 +314,11 @@ fn worker(jobs: Receiver<Job>, waker: Waker, level: Arc<AtomicU32>) {
     }
 }
 
-fn wait_for_recording(recording: &Recording, stop: &Receiver<Stop>) -> Result<bool, &'static str> {
+fn wait_for_recording(
+    recording: &Recording,
+    stop: &Receiver<Stop>,
+    preview: Option<&crate::live::LivePreview>,
+) -> Result<bool, &'static str> {
     let until = Instant::now() + MAX_RECORDING;
     loop {
         let remaining = until.saturating_duration_since(Instant::now());
@@ -301,6 +331,9 @@ fn wait_for_recording(recording: &Recording, stop: &Receiver<Stop>) -> Result<bo
                 }
                 if remaining.is_zero() {
                     return Ok(true);
+                }
+                if let Some(preview) = preview {
+                    preview.tick(recording);
                 }
             }
         }
@@ -394,6 +427,7 @@ struct App {
     paste_dictation: bool,
     released_at: Option<Instant>,
     overlay_until: Option<Instant>,
+    sync: syncing::SyncState,
     desktop: Desktop,
     /// Notes and the file transcription queue.
     workspace: workspace::Workspace,
@@ -442,6 +476,7 @@ impl App {
             .flatten()
             .filter(|key| Some(*key) != registered && desktop.register(*key).is_ok());
         let workspace = workspace::Workspace::load(&data_dir);
+        let sync = syncing::SyncState::new(&data_dir, &waker, &settings.sync)?;
         let mut app = Self {
             tray,
             status,
@@ -482,6 +517,7 @@ impl App {
             paste_dictation: false,
             released_at: None,
             overlay_until: None,
+            sync,
             desktop,
             workspace,
         };
@@ -666,6 +702,7 @@ impl App {
                     "audio_devices": self.audio_devices,
                     "languages": settings::LANGUAGES,
                     "library_error": self.library_error,
+                    "sync": self.sync_view(),
                 }),
             );
         }
@@ -1512,6 +1549,7 @@ impl App {
                 })?;
                 self.notice("Snippet deleted.", false);
             }
+            Command::Sync(command) => self.sync_command(command)?,
             Command::ToggleRecording => self.toggle_recording()?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
@@ -1833,6 +1871,7 @@ impl App {
     }
 
     fn handle(&mut self, event: Event) -> bool {
+        let local_change = matches!(event, Event::Dashboard(_) | Event::Finished { .. });
         match event {
             Event::HotkeyPressed { id } if !self.capturing_shortcut => self.press(id),
             Event::HotkeyPressed { .. } => (),
@@ -2013,6 +2052,17 @@ impl App {
                     self.show_recording_status();
                 }
             }
+            Event::LiveText(text) => {
+                if matches!(self.phase, Phase::Listening { .. }) && self.microphone_open {
+                    if self.settings.show_overlay {
+                        self.status.live(&text);
+                    }
+                    if self.dashboard_ready {
+                        self.dashboard.event("live_text", text);
+                    }
+                }
+            }
+            Event::Sync(message) => self.on_sync(message),
             Event::Processing => {
                 self.end_recording_audio(true);
                 if matches!(self.phase, Phase::Listening { .. }) {
@@ -2029,6 +2079,9 @@ impl App {
                 self.workspace.dictating = false;
             }
             Event::Workspace(update) => self.workspace_event(update),
+        }
+        if local_change {
+            self.sync_after_change();
         }
         true
     }
@@ -2257,13 +2310,17 @@ impl App {
         if cleanup_shortcut && cleanup.is_none() {
             return Err("Configure a cleanup endpoint and choose a prompt in Styles first.");
         }
+        let mut dictionary = self.library.dictionary.clone();
+        let mut snippets = self.library.snippets.clone();
+        self.add_team_entries(&mut dictionary, &mut snippets);
         Ok(Job {
+            live: self.settings.dictation.live_preview && matches!(input, Input::Microphone { .. }),
             source,
             style,
             cleanup,
             languages: self.settings.dictation.languages.clone(),
-            dictionary: self.library.dictionary.clone(),
-            snippets: self.library.snippets.clone(),
+            dictionary,
+            snippets,
             input,
             keep_audio,
         })

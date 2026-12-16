@@ -514,6 +514,7 @@ function renderSettings() {
     $("audio-feedback").checked = dictation.audio_feedback;
     $("mute-while-recording").checked = dictation.mute_while_recording;
     $("feedback-volume").value = dictation.feedback_volume;
+    $("live-preview").checked = dictation.live_preview;
     $("auto-paste").checked = settings.auto_paste;
     $("save-history").checked = settings.save_history;
     $("save-recordings").checked = settings.save_recordings;
@@ -1237,6 +1238,7 @@ function saveSettings() {
       audio_feedback: $("audio-feedback").checked,
       output_device: $("output-device").value || null,
       feedback_volume: Number($("feedback-volume").value),
+      live_preview: $("live-preview").checked,
     },
     advanced: {
       launch_at_login: $("launch-at-login").checked,

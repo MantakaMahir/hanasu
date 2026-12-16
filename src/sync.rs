@@ -1459,4 +1459,14 @@ mod tests {
         assert!(valid_passphrase("short").is_err());
     }
 
+    #[test]
+    fn dashboard_sync_commands_deserialize() {
+        let command: crate::dashboard::Command =
+            serde_json::from_str(r#"{"type":"sync","action":"publish","key":"word:dhaka"}"#)
+                .unwrap();
+        assert!(matches!(
+            command,
+            crate::dashboard::Command::Sync(SyncCommand::Publish { key }) if key == "word:dhaka"
+        ));
+    }
 }

@@ -177,6 +177,8 @@ pub enum Command {
     DeleteSnippet {
         trigger: String,
     },
+    /// Private sync and the team folder; see `sync::SyncCommand`.
+    Sync(crate::sync::SyncCommand),
     ToggleRecording,
     CancelRecording,
     /// The page draws its own title bar on Windows.
@@ -519,6 +521,10 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/files.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/files.js"),
+        ),
+        "/sync.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/sync.js"),
         ),
         "/fonts/inter.woff2" => ("font/woff2", include_bytes!("../ui/fonts/inter.woff2")),
         "/fonts/inter-OFL.txt" => (
