@@ -63,8 +63,8 @@ function renderSync() {
   const local = state.settings.provider === "local";
   $("live-preview").disabled = !local;
   $("live-preview-hint").textContent = local
-    ? "See a rough transcript in the floating indicator and on Home while you record. Only the final transcript is pasted."
-    : "Choose an on-device model in Setup to see words while you speak.";
+    ? "A rough transcript while you record."
+    : "Needs an on-device model.";
 }
 
 // Your own entries get a publish button, or a note that the team has them.

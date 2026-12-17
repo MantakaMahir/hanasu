@@ -63,13 +63,12 @@ function renderMeetings(data) {
 
   $("meeting-start").hidden = Boolean(recording);
   $("meeting-live").hidden = !recording;
-  $("meeting-recorder-note").hidden = Boolean(recording);
   $("meeting-indicator").hidden = !recording;
   $("meetings-link").dataset.recording = String(Boolean(recording));
   if (recording) updateMeetingClock(recording.elapsed_ms);
 
   $("meeting-ask-all-hint").textContent = data.can_assist
-    ? "Hanasu sends the most relevant parts of your meetings to the cleanup model you set up in Styles."
+    ? "Answers come from your cleanup model."
     : data.assist_hint;
   document.querySelectorAll(".meeting-ask button[type=submit]").forEach((button) => {
     button.disabled = !data.can_assist || data.thinking;
@@ -87,7 +86,7 @@ function updateMeetingClock(ms) {
 function renderMeetingList(rows) {
   const list = $("meeting-list");
   if (!rows.length) {
-    list.replaceChildren(empty("people", "No meetings yet", "Start recording when a call or a conversation begins. The transcript appears here."));
+    list.replaceChildren(empty("people", "No meetings yet", "Start recording when a call begins."));
     return;
   }
   list.replaceChildren(...rows.map((row) => {

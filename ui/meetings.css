@@ -1,11 +1,11 @@
 /* Meetings view. Uses the palette and components from app.css. */
 .meeting-live { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; margin-top: 1rem; padding: .75rem .875rem; background: var(--danger-wash); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: .5rem; }
-.meeting-live > strong { font-size: .875rem; font-weight: 500; }
+.meeting-live > strong { font-size: .9375rem; font-weight: 500; }
 .meeting-live > .button { margin-inline-start: auto; }
 .meeting-dot { display: inline-block; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--danger); animation: meeting-pulse 1.6s ease-in-out infinite; }
 @keyframes meeting-pulse { 50% { opacity: .35; } }
-.meeting-clock { font-variant-numeric: tabular-nums; color: var(--secondary); font-size: .8125rem; }
-.meeting-meter { display: inline-flex; align-items: center; gap: .375rem; color: var(--secondary); font-size: .75rem; }
+.meeting-clock { font-variant-numeric: tabular-nums; color: var(--secondary); font-size: .875rem; }
+.meeting-meter { display: inline-flex; align-items: center; gap: .375rem; color: var(--secondary); font-size: .875rem; }
 .meeting-meter[hidden] { display: none; }
 .meeting-meter progress { appearance: none; width: 4.5rem; height: .25rem; border: 0; border-radius: 99rem; background: var(--border-strong); overflow: hidden; }
 .meeting-meter progress::-webkit-progress-bar { background: var(--border-strong); }
@@ -15,7 +15,7 @@
 .form-panel .switch-row:last-of-type { border-bottom: 0; }
 .nav-link[data-recording="true"] [data-icon] { color: var(--danger); }
 
-.meeting-indicator { position: fixed; z-index: 2; inset: .75rem .75rem auto auto; display: inline-flex; align-items: center; gap: .5rem; padding: .375rem .75rem; color: var(--foreground); background: var(--surface-raised); border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); border-radius: 99rem; font-size: .8125rem; font-weight: 500; box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
+.meeting-indicator { position: fixed; z-index: 2; inset: .75rem .75rem auto auto; display: inline-flex; align-items: center; gap: .5rem; padding: .375rem .75rem; color: var(--foreground); background: var(--surface-raised); border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); border-radius: 99rem; font-size: .875rem; font-weight: 500; box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
 .meeting-indicator[hidden] { display: none; }
 .meeting-indicator:hover { border-color: var(--danger); }
 [data-titlebar] .meeting-indicator { top: 2.75rem; }
@@ -26,11 +26,11 @@
 .meeting-ask .field-row { margin-top: 1rem; }
 .meeting-answer { margin-top: 1rem; padding: .875rem; background: var(--background); border: 1px solid var(--border); border-radius: .5rem; }
 .meeting-answer[hidden] { display: none; }
-.meeting-answer strong { display: block; font-size: .8125rem; font-weight: 500; color: var(--secondary); }
+.meeting-answer strong { display: block; font-size: .875rem; font-weight: 500; color: var(--secondary); }
 .meeting-answer p, .meeting-summary { margin-top: .375rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .meeting-answer[data-failed="true"] { background: var(--danger-wash); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .meeting-summary { margin-top: .75rem; }
-.meeting-code { font: .75rem/1.45 ui-monospace, "Cascadia Mono", monospace; color: var(--secondary); margin-top: .75rem; }
+.meeting-code { font: .8125rem/1.45 ui-monospace, "Cascadia Mono", monospace; color: var(--secondary); margin-top: .75rem; }
 .meeting-mcp-help { margin-top: .875rem; }
 
 .meeting-back { margin: -.5rem 0 .75rem -.75rem; }
@@ -38,7 +38,7 @@
 .meeting-title-label { margin-top: 0; }
 #meeting-title { font-size: 1rem; font-weight: 600; }
 .meeting-meta { margin-top: .5rem; }
-.meeting-note { margin-top: .75rem; padding: .5rem .75rem; background: var(--warning-wash); border-radius: .5rem; font-size: .8125rem; }
+.meeting-note { margin-top: .75rem; padding: .5rem .75rem; background: var(--warning-wash); border-radius: .5rem; font-size: .875rem; }
 .meeting-note[hidden], #meeting-note[hidden] { display: none; }
 #meeting-note { margin-top: .5rem; }
 .meeting-export { display: inline-flex; gap: .375rem; }
@@ -50,9 +50,9 @@
 .meeting-line { align-items: flex-start; content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
 .meeting-line p { display: block; -webkit-line-clamp: unset; overflow: visible; margin-top: .125rem; }
 .meeting-line[data-playing] { background: var(--accent-wash); }
-.meeting-speaker { font-size: .8125rem; font-weight: 500; }
+.meeting-speaker { font-size: .875rem; font-weight: 500; }
 .meeting-speaker[data-speaker="others"], .meeting-speaker[data-speaker^="speaker-"] { color: var(--accent-text); }
-.meeting-time { flex: none; min-width: 3.25rem; padding: .125rem .375rem; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--secondary); font-size: .75rem; font-variant-numeric: tabular-nums; text-align: left; }
+.meeting-time { flex: none; min-width: 3.25rem; padding: .125rem .375rem; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--secondary); font-size: .8125rem; font-variant-numeric: tabular-nums; text-align: left; }
 .meeting-time:hover { color: var(--foreground); border-color: var(--border-strong); background: var(--surface-raised); }
 .meeting-line[data-playing] .meeting-time { color: var(--accent-text); }
 

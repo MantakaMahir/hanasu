@@ -33,10 +33,10 @@ const icons = {
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/>',
 };
 
-const promptNames = { polish: "Polish", verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
+const promptNames = { polish: "Natural", verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
 const styleText = {
-  polish: "Removes filler words, formats lists, and follows spoken edits like “remove the previous thing”.",
-  verbatim: "Keeps every word as you said it.",
+  polish: "Drops “um”, repeats, and false starts, adds punctuation, and applies corrections like “no, I meant Friday”.",
+  verbatim: "Exactly what you said, word for word.",
 };
 const shortcutText = {
   hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut. Double-tap it to keep recording hands-free until you press it again."],
@@ -580,9 +580,9 @@ function renderAppStyles() {
   const unlocked = Boolean(state.license?.active);
   const supported = !state.shortcut_limit;
   $("app-style-title").hidden = $("app-style-form").hidden = !supported;
-  $("app-style-hint").textContent = !unlocked ? "Use one style in your chat app and another in your email. Hanasu picks it from the app you dictate into."
-    : state.can_clean_up ? "These styles apply when you use the main shortcut. Websites use the style you set for your browser."
-      : "Connect a cleanup endpoint above to use these styles. Until then, Hanasu keeps the original transcript.";
+  $("app-style-hint").textContent = !unlocked ? "A different style for chat, email, and more."
+    : state.can_clean_up ? ""
+      : "Needs a cleanup model.";
   $("app-style-locked").hidden = unlocked;
   $("app-style-add").hidden = !unlocked;
   const picker = $("app-style-style");

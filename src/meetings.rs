@@ -131,14 +131,12 @@ pub fn system_audio_supported() -> bool {
 
 /// A sentence for the Meetings view about what gets recorded on this system.
 pub fn system_audio_note() -> &'static str {
-    if cfg!(windows) {
-        "Hanasu records your microphone and everything this computer plays, such as the other people on a call."
-    } else if cfg!(target_os = "linux") {
-        "Hanasu records your microphone and everything this computer plays, such as the other people on a call. This needs PulseAudio or PipeWire."
+    if cfg!(any(windows, target_os = "linux")) {
+        "Your microphone plus the other people on the call."
     } else if system_audio_supported() {
-        "Hanasu records your microphone and everything this Mac plays. The first time, macOS asks you to allow Hanasu to record system audio."
+        "Your microphone plus the other people on the call. macOS asks for permission once."
     } else {
-        "On this Mac, Hanasu records your microphone only. Recording the other people on a call needs macOS 14.6 or later."
+        "Microphone only. The other people need macOS 14.6 or later."
     }
 }
 
