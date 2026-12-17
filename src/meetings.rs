@@ -3,6 +3,9 @@
 
 pub mod assist;
 pub mod awake;
+// Only Windows reads call windows so far, and nothing starts it yet.
+#[allow(dead_code, unused_imports)]
+pub mod callnames;
 #[cfg(windows)]
 pub mod calls;
 pub mod capture;
