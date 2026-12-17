@@ -3,6 +3,11 @@
 //! clear, a line gets no name.
 
 mod parse;
+#[cfg(windows)]
+mod watch;
+
+#[cfg(windows)]
+pub use watch::watch;
 
 use parse::{Reading, flat, norm, speaker_name};
 use serde::{Deserialize, Serialize};
