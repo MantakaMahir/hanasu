@@ -1,6 +1,12 @@
 "use strict";
 
 const icons = {
+  publish: '<path d="M12 16V4m-5 5 5-5 5 5M5 20h14"/>',
+  download: '<path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  text: '<path d="M5 4h14M12 4v16m-4 0h8M5 4v4m14-4v4"/>',
+  speed: '<path d="M4 18a9 9 0 1 1 16 0M12 12l4-4M5 18h14"/><circle cx="12" cy="12" r="1"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   wave: '<path d="M3 10v4m4-7v10m5-14v18m5-13v8m4-6v4"/>',
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
   history: '<path d="M3 11a9 9 0 1 1 2.7 6.5M3 4v7h7m2-4v5l3 2"/>',
@@ -504,9 +510,9 @@ function renderStyles() {
 }
 
 const assistShortcuts = [
-  ["edit-shortcut", "edit_shortcut", "Use it like your dictation shortcut and say what to change. Press Delete here to clear it."],
-  ["assistant-shortcut", "assistant_shortcut", "Ask a question while you use it. The answer appears on Home and is copied. It isn’t typed into your app."],
-  ["transform-shortcut", "transform_shortcut", "Select text and press this shortcut to apply the edit chosen on the right, without speaking. Add your own edits with New prompt above."],
+  ["edit-shortcut", "edit_shortcut", "Select text and say what to change."],
+  ["assistant-shortcut", "assistant_shortcut", "Ask a question. The answer is copied."],
+  ["transform-shortcut", "transform_shortcut", "Applies the chosen style to selected text."],
 ];
 
 function renderAssist() {
@@ -697,8 +703,8 @@ function syncSettingsControls() {
   showSetting("shortcut", system === null);
   showSetting("system-shortcut", system !== null);
   $("system-shortcut-help").textContent = system
-    ? "Press once to start and again to stop, in any app. Then paste. Press Delete here to remove it."
-    : "Choose keys such as Ctrl + Alt + D to dictate from any app. Hanasu adds them to your system’s shortcuts.";
+    ? "Press once to start, again to stop. Then paste."
+    : "For example Ctrl + Alt + D. Works in any app.";
   if (document.activeElement !== $("system-shortcut")) $("system-shortcut").value = shownShortcut(system || "");
   $("languages-group").hidden = state.settings.provider === "chatgpt";
   showSetting("shortcut-behavior", shortcuts);

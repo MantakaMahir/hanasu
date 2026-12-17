@@ -122,7 +122,7 @@
             <div class="page-actions">
               <button type="button" id="clear-history" class="button quiet" data-action="clear_history">Clear history</button>
               <button type="button" id="open-recordings" class="button outline" data-action="open_recordings" hidden><span data-icon="folder"></span>Recordings folder</button>
-              <button type="button" class="button outline" data-action="transcribe_file"><span data-icon="plus"></span>Transcribe files</button>
+              <button type="button" class="button outline" data-action="transcribe_file" title="MP3, M4A, WAV, FLAC, OGG, Opus, or video. You can also drop files here."><span data-icon="plus"></span>Transcribe files</button>
             </div>
           </header>
           <section id="file-queue" class="panel file-queue" aria-label="Files being transcribed" hidden>
@@ -164,26 +164,20 @@
             <div class="page-actions"><button type="button" class="button primary" id="meeting-start" data-m="start"><span data-icon="mic"></span>Start recording</button></div>
           </header>
           <div id="meetings-home">
-            <section class="panel form-panel" aria-labelledby="meeting-recorder-title">
-              <div class="panel-heading">
-                <div><h2 id="meeting-recorder-title">Record a meeting</h2><p id="meeting-recorder-note">Up to three hours. Hanasu saves the audio as it records and writes the transcript as you talk.</p></div>
-                <button type="button" class="button primary" id="meeting-start" data-m="start"><span data-icon="mic"></span>Start recording</button>
-              </div>
-              <div id="meeting-live" class="meeting-live" role="status" hidden>
-                <span class="meeting-dot" aria-hidden="true"></span><strong>Recording</strong><span id="meeting-clock" class="meeting-clock">0:00</span>
-                <label class="meeting-meter"><small>You</small><progress id="meeting-level-0" max="1" value="0"></progress></label>
-                <label class="meeting-meter" id="meeting-meter-others"><small>Others</small><progress id="meeting-level-1" max="1" value="0"></progress></label>
-                <button type="button" class="button outline" data-m="stop"><span data-icon="stop"></span>Stop recording</button>
-              </div>
-              <label class="switch-row"><span><strong>Record the computer’s sound</strong><small id="meeting-system-note"></small></span><input id="meeting-system" type="checkbox" role="switch"></label>
-            </section>
+            <p class="section-note" id="meeting-recorder-note" hidden></p>
+          <div id="meeting-live" class="meeting-live" role="status" hidden>
+            <span class="meeting-dot" aria-hidden="true"></span><strong>Recording</strong><span id="meeting-clock" class="meeting-clock">0:00</span>
+            <label class="meeting-meter"><small>You</small><progress id="meeting-level-0" max="1" value="0"></progress></label>
+            <label class="meeting-meter" id="meeting-meter-others"><small>Others</small><progress id="meeting-level-1" max="1" value="0"></progress></label>
+            <button type="button" class="button outline" data-m="stop"><span data-icon="stop"></span>Stop recording</button>
+          </div>
             <div class="toolbar"><label class="search-field"><span data-icon="search"></span><input type="search" id="meeting-search" aria-label="Search meetings" placeholder="Search every meeting" maxlength="200" autocomplete="off"></label></div>
             <p id="meeting-results-count" class="helper" role="status" hidden></p>
             <div id="meeting-results" class="list meeting-results" hidden></div>
             <div id="meeting-list" class="list"></div>
-            <form id="meeting-ask-all" class="panel form-panel meeting-ask" autocomplete="off">
-              <h2>Ask about your meetings</h2>
-              <p id="meeting-ask-all-hint">Hanasu sends the most relevant parts of your meetings to the cleanup model you set up in Styles.</p>
+            <form id="meeting-ask-all" class="meeting-ask" autocomplete="off">
+              <div class="section-heading"><h2>Ask about your meetings</h2></div>
+              <p class="section-note" id="meeting-ask-all-hint">Answers come from your cleanup model.</p>
               <div class="field-row"><label class="sr-only" for="meeting-question-all">Question</label><input id="meeting-question-all" maxlength="1000" placeholder="e.g. What did we decide about the launch date?"><button type="submit" class="button primary">Ask</button></div>
               <div id="meeting-answer-all" class="meeting-answer" role="status" hidden></div>
             </form>
@@ -237,7 +231,7 @@
           </div>
           <div class="tab-panel" data-panel="words" role="tabpanel">
           <div class="section-heading"><h2>Words</h2><div class="inline-controls"><span class="helper" id="dictionary-count"></span><label class="sr-only" for="dictionary-sort">Sort words</label><select id="dictionary-sort" class="compact-select"><option value="added">Order added</option><option value="starred">Starred first</option><option value="used">Most used</option><option value="name">A to Z</option></select></div></div>
-          <p class="section-note">Names and terms that get misheard. Hanasu sends them to your transcription provider with your audio.</p>
+          <p class="section-note">Names and terms that get misheard.</p>
           <form id="dictionary-form" class="field-row"><label class="sr-only" for="dictionary-word">Word or phrase</label><input id="dictionary-word" maxlength="100" placeholder="e.g. Nabila or Shadhin" required><button class="button primary" type="submit"><span data-icon="plus"></span>Add word</button></form>
           <div id="dictionary-list" class="list"></div>
           <section id="team-words" aria-labelledby="team-words-title" hidden>
@@ -272,40 +266,40 @@
 
         <section id="styles" class="view" aria-labelledby="styles-title" hidden>
           <header class="page-title page-head">
-            <div><h1 id="styles-title">Styles</h1><p>Choose how Hanasu tidies your words before you paste them.</p></div>
-            <div class="page-actions"><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New prompt</button></div>
+            <div><h1 id="styles-title">Styles</h1><p>How your words look when they’re pasted.</p></div>
+            <div class="page-actions"><button type="button" class="button outline" data-action="new_prompt"><span data-icon="plus"></span>New style</button></div>
           </header>
           <div class="panel style-panel">
             <div id="style-options" role="radiogroup" aria-labelledby="styles-title"></div>
             <div id="strength-fields" hidden>
               <label class="field-label" for="cleanup-strength">Cleanup strength</label>
               <select id="cleanup-strength" aria-describedby="strength-hint"><option value="light">Light: remove fillers and fix punctuation</option><option value="standard">Standard: also apply corrections and make lists</option><option value="thorough">Thorough: also fix grammar, numbers, and paragraphs</option></select>
-              <p class="helper" id="strength-hint">Applies to the Clean prompt. Choose Verbatim to turn cleanup off.</p>
+              <p class="helper" id="strength-hint" hidden></p>
             </div>
             <form id="prompt-form" hidden>
               <label class="field-label" for="prompt-label">Prompt name</label><input id="prompt-label" maxlength="64" required>
               <label class="field-label" for="prompt-instructions">Instructions</label><textarea id="prompt-instructions" rows="10" maxlength="10000" spellcheck="false" required></textarea>
               <p class="helper">Add <code>${output}</code> where the transcript goes.</p>
-              <p class="helper" id="prompt-hint" hidden>Enter a name and instructions. Hanasu saves the prompt when both are filled in.</p>
+              <p class="helper" id="prompt-hint" hidden>Enter a name and instructions.</p>
               <div class="form-actions"><button type="button" class="button quiet" id="delete-prompt" data-action="delete_prompt" hidden>Delete prompt</button><button type="button" class="button quiet" id="cancel-prompt" data-action="cancel_prompt" hidden>Cancel</button></div>
             </form>
           </div>
-          <h2 class="group-heading" id="cleanup-shortcut-title">When to use it</h2>
+          <h2 class="group-heading" id="cleanup-shortcut-title">Apply to</h2>
           <form id="cleanup-shortcut-form" class="panel settings-group" aria-labelledby="cleanup-shortcut-title">
-            <label class="switch-row setting-row"><span><strong>Every dictation</strong><small>Use this style with the main shortcut and recordings from Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
+            <label class="switch-row setting-row"><span><strong>All dictations</strong><small>Main shortcut and Home.</small></span><input id="cleanup-regular" type="checkbox" role="switch"></label>
             <div class="setting-row"><div><label for="cleanup-shortcut">Separate shortcut</label><p class="helper" id="cleanup-shortcut-hint"></p></div><input id="cleanup-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="cleanup-shortcut-hint"></div>
           </form>
-          <h2 class="group-heading" id="output-title">Finished text</h2>
+          <h2 class="group-heading" id="output-title">Pasting</h2>
           <form id="output-form" class="panel settings-group" aria-labelledby="output-title">
-            <label class="switch-row setting-row"><span><strong>Paste dictation automatically</strong><small>Shortcut dictation pastes into the app in focus when the transcript is ready. If paste is unavailable, Hanasu copies it.</small></span><input id="auto-paste" type="checkbox" role="switch"></label>
+            <label class="switch-row setting-row"><span><strong>Paste dictation automatically</strong><small>Otherwise it’s copied.</small></span><input id="auto-paste" type="checkbox" role="switch"></label>
             <div class="setting-row"><label for="paste-shortcut">Paste shortcut</label><select id="paste-shortcut"><option value="ctrl_v">Ctrl+V</option><option value="ctrl_shift_v">Ctrl+Shift+V</option><option value="shift_insert">Shift+Insert</option></select></div>
-            <label class="switch-row setting-row"><span><strong>Add a space at the end</strong><small>So your next dictation doesn’t join onto this one.</small></span><input id="trailing-space" type="checkbox" role="switch"></label>
+            <label class="switch-row setting-row"><span><strong>Add a space at the end</strong></span><input id="trailing-space" type="checkbox" role="switch"></label>
           </form>
           <details class="disclosure" id="cleanup-details">
           <summary><h2 id="cleanup-title">Cleanup model</h2></summary>
           <div class="panel form-panel" aria-labelledby="cleanup-engine-title">
             <h2 id="cleanup-engine-title">Cleanup model</h2>
-            <p id="cleanup-engine-hint">Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript.</p>
+            <p id="cleanup-engine-hint">If cleanup fails, the original is kept.</p>
             <label class="field-label" for="cleanup-engine">Run cleanup with</label>
             <select id="cleanup-engine"><option value="on_device">A model on this computer (private, offline)</option><option value="endpoint">ChatGPT sign-in or an OpenAI-compatible endpoint</option></select>
             <div id="text-model-fields" hidden>
@@ -315,7 +309,7 @@
           </div>
           <form id="cleanup-form" class="panel form-panel" method="post" autocomplete="off" aria-labelledby="cleanup-title">
             <p id="style-explanation"></p>
-            <label id="reuse-cleanup-row" class="switch-row" hidden><span><strong>Use my transcription endpoint’s connection</strong><small>Reuse the same API key and send text to its chat completions route.</small></span><input id="reuse-cleanup" type="checkbox" role="switch"></label>
+            <label id="reuse-cleanup-row" class="switch-row" hidden><span><strong>Use my transcription endpoint’s connection</strong><small>Uses the same API key.</small></span><input id="reuse-cleanup" type="checkbox" role="switch"></label>
             <div id="cleanup-url-fields">
               <label class="field-label" for="cleanup-url">API base URL</label><input id="cleanup-url" type="url" maxlength="2048" placeholder="https://api.openai.com/v1" spellcheck="false">
               <label class="field-label" for="cleanup-key">API key <span class="helper">(if required)</span></label>
@@ -333,13 +327,13 @@
             <div class="setting-row" id="transform-row"><div><label for="transform-shortcut" id="transform-label">One-key rewrite</label><p class="helper" id="transform-shortcut-hint"></p></div><div class="inline-controls"><input id="transform-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="transform-shortcut-hint"><select id="transform-choice" aria-label="Rewrite to apply"></select></div></div>
             <div class="setting-row"><div><label for="assistant-shortcut">Ask Hanasu</label><p class="helper" id="assistant-shortcut-hint"></p></div><input id="assistant-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="assistant-shortcut-hint"></div>
           </form>
-          <form id="assist-options-form" class="panel form-panel" autocomplete="off" aria-labelledby="assist-options-title">
-            <h2 id="assist-options-title">Context and language</h2>
-            <p id="assist-options-hint">These apply when cleanup runs.</p>
-            <label class="switch-row"><span><strong>Use what’s on screen</strong><small>When cleanup runs, Hanasu sends the name of the app you’re typing in, its window title, and any text you’ve selected, so names come out spelled right and the tone fits. To read the selection, Hanasu copies it and then puts your clipboard text back. It never reads password fields or takes screenshots.</small></span><input id="assist-context" type="checkbox" role="switch"></label>
-            <label class="switch-row"><span><strong>Coding help</strong><small>In code editors and terminals, keep names and commands as you say them, and turn “camel case user name” into userName.</small></span><input id="assist-coding" type="checkbox" role="switch"></label>
-            <label class="field-label" for="write-in">Write in</label><select id="write-in" aria-describedby="write-in-hint"></select>
-            <p class="helper" id="write-in-hint">Speak in one language and get the text in another. Your cleanup model translates it.</p>
+          <h2 class="group-heading" id="assist-options-title">Smarter cleanup</h2>
+          <p class="section-note" id="assist-options-hint"></p>
+          <form id="assist-options-form" class="panel settings-group" autocomplete="off" aria-labelledby="assist-options-title">
+            <label class="switch-row setting-row"><span><strong>Read the app you’re in</strong><small>Spells names right and matches the tone. Never reads passwords.</small></span><input id="assist-context" type="checkbox" role="switch"></label>
+            <label class="switch-row setting-row"><span><strong>Code mode</strong><small>In editors and terminals, “camel case user name” becomes userName.</small></span><input id="assist-coding" type="checkbox" role="switch"></label>
+            <div class="setting-row"><label for="write-in">Output language</label><select id="write-in" aria-describedby="write-in-hint"></select></div>
+            <p class="helper" id="write-in-hint" hidden></p>
           </form>
           <h2 class="group-heading" id="app-style-title">Style for each app <span class="plan-label">Pro</span></h2>
           <form id="app-style-form" class="panel form-panel" aria-labelledby="app-style-title">
@@ -365,18 +359,18 @@
             <div id="custom-fields" class="provider-fields">
               <label class="field-label" for="endpoint-url">Transcription URL</label>
               <input id="endpoint-url" type="url" maxlength="2048" placeholder="https://example.com/v1/audio/transcriptions" aria-describedby="endpoint-hint" spellcheck="false" required>
-              <p class="helper detail" id="endpoint-hint">Enter the full URL, including the transcription path. HTTP is allowed for localhost.</p>
+              <p class="helper detail" id="endpoint-hint">Full URL, including the path.</p>
               <label class="field-label" for="transcription-model">Transcription model</label><input id="transcription-model" maxlength="200" spellcheck="false" required>
               <label class="field-label" for="endpoint-key">API key</label>
               <div class="field-row"><input id="endpoint-key" type="password" maxlength="512" placeholder="Paste a key if required" autocomplete="new-password" spellcheck="false" aria-describedby="key-hint"><button class="button quiet" id="remove-key" type="button" data-action="remove_key" hidden>Remove saved key</button></div>
-              <p class="helper detail" id="key-hint">Saved keys are scoped to the exact transcription URL.</p>
+              <p class="helper detail" id="key-hint"></p>
             </div>
             <div id="chatgpt-fields" class="provider-fields" hidden>
-              <p class="helper detail" id="chatgpt-hint">Sign in with your ChatGPT account in your browser. You don’t need an API key.</p>
-              <div id="chatgpt-code-help" role="status" hidden><p class="helper detail">Enter this code on the OpenAI page that opened in your browser. It works for 15 minutes. If the page says codes are turned off, turn on device code sign-in in ChatGPT under Settings → Security.</p><p class="sign-in-code" data-sign-in-code></p></div>
+              <p class="helper detail" id="chatgpt-hint">No API key needed.</p>
+              <div id="chatgpt-code-help" role="status" hidden><p class="helper detail">Enter this code on the OpenAI page. It works for 15 minutes.</p><p class="sign-in-code" data-sign-in-code></p></div>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
-              <p class="helper detail">Audio never leaves this computer. Download a model once, then dictate offline. If you turn on cleanup in Styles with an endpoint, the transcript text goes to that endpoint. Choose a model on this computer there to keep everything offline. The models come from Handy’s open-source catalog and are stored in the shared Hugging Face cache, so a model Handy already downloaded is ready here too.</p>
+              <p class="helper detail">Audio stays on this computer. Download once, then dictate offline.</p>
               <div id="local-models" class="list model-list" role="radiogroup" aria-label="On-device models"></div>
               <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
             </div>
@@ -389,7 +383,6 @@
           <form id="settings-form">
             <h2 class="group-heading" id="recording-title">Recording</h2>
             <div class="panel settings-group" aria-labelledby="recording-title">
-              <div class="setting-row" hidden><div><label for="system-shortcut">Shortcut</label><p class="helper" id="system-shortcut-help"></p></div><input id="system-shortcut" placeholder="Click to set" readonly data-shortcut="optional" aria-describedby="system-shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut">Dictation shortcut</label><p id="shortcut-help" class="helper"></p></div><input id="shortcut" readonly data-shortcut aria-describedby="shortcut-help"></div>
               <div class="setting-row" id="system-shortcut-row" hidden><div><label for="system-shortcut">Start and stop shortcut</label><p class="helper" id="system-shortcut-help"></p></div><input id="system-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="system-shortcut-help"></div>
               <div class="setting-row"><div><label for="shortcut-behavior">Shortcut behavior</label><p id="behavior-hint" class="helper"></p></div><select id="shortcut-behavior" aria-describedby="behavior-hint"><option value="auto">Auto</option><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>
@@ -406,7 +399,7 @@
             <div id="languages-group" hidden>
             <h2 class="group-heading" id="languages-title">Languages</h2>
             <div class="panel settings-group" aria-labelledby="languages-title">
-              <div class="setting-row language-row"><strong id="preferred-label">Preferred languages</strong><p class="helper" id="languages-help">Choose up to five hints. On-device models use the hint only when you choose one language.</p><details class="language-picker"><summary id="selected-languages">Automatic detection</summary><div id="language-options" class="language-options" role="group" aria-labelledby="preferred-label"></div></details></div>
+              <div class="setting-row language-row"><strong id="preferred-label">Preferred languages</strong><p class="helper" id="languages-help">Up to five.</p><details class="language-picker"><summary id="selected-languages">Automatic detection</summary><div id="language-options" class="language-options" role="group" aria-labelledby="preferred-label"></div></details></div>
             </div>
             </div>
             <h2 class="group-heading" id="general-title">General</h2>
@@ -435,9 +428,9 @@
               <summary><h2>Advanced</h2></summary>
               <h2 class="group-heading" id="advanced-app-title">Window and tray</h2>
               <div class="panel settings-group" aria-labelledby="advanced-app-title">
-                <label class="switch-row setting-row"><span><strong>Start hidden</strong><small>Open Hanasu from the tray or your app launcher.</small></span><input id="start-hidden" type="checkbox" role="switch"></label>
-                <label class="switch-row setting-row"><span><strong>Show tray icon</strong><small>Closing the window leaves Hanasu running in the tray.</small></span><input id="show-tray" type="checkbox" role="switch"></label>
-                <label class="switch-row setting-row"><span><strong>Show the floating indicator</strong><small>Display recording and processing without taking focus.</small></span><input id="show-overlay" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Start hidden</strong></span><input id="start-hidden" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Show tray icon</strong></span><input id="show-tray" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Show the floating indicator</strong></span><input id="show-overlay" type="checkbox" role="switch"></label>
                 <div class="setting-row"><label for="overlay-position">Indicator position</label><select id="overlay-position"><option value="bottom">Bottom</option><option value="top">Top</option></select></div>
               </div>
               <h2 class="group-heading" id="advanced-history-title">History</h2>
@@ -470,7 +463,7 @@
           <h2 class="group-heading">Local files</h2>
           <div class="panel settings-group" role="group" aria-label="Local files">
             <div class="setting-row path-row"><label for="app-data-path">App data</label><div class="inline-controls"><input id="app-data-path" readonly spellcheck="false"><button type="button" class="icon-button" data-action="open_app_data" aria-label="Open app data folder" title="Open folder"><span data-icon="folder"></span></button></div></div>
-            <div class="setting-row path-row"><div><label for="app-log-path">Logs</label><p class="helper">App events and errors only. No transcripts, recordings, or credentials.</p></div><div class="inline-controls"><input id="app-log-path" readonly spellcheck="false"><button type="button" class="icon-button" data-action="open_logs" aria-label="Open log folder" title="Open folder"><span data-icon="folder"></span></button></div></div>
+            <div class="setting-row path-row"><div><label for="app-log-path">Logs</label><p class="helper">Errors only. Never your words.</p></div><div class="inline-controls"><input id="app-log-path" readonly spellcheck="false"><button type="button" class="icon-button" data-action="open_logs" aria-label="Open log folder" title="Open folder"><span data-icon="folder"></span></button></div></div>
           </div>
         </section>
       </div>
@@ -480,8 +473,8 @@
   <button type="button" id="meeting-indicator" class="meeting-indicator" data-go="meetings" hidden><span class="meeting-dot" aria-hidden="true"></span><span>Recording meeting</span><span id="meeting-indicator-clock" class="meeting-clock">0:00</span></button>
   <dialog id="meeting-consent" aria-labelledby="meeting-consent-title" aria-describedby="meeting-consent-text">
     <h2 id="meeting-consent-title">Ask everyone before you record</h2>
-    <p id="meeting-consent-text">Tell everyone in the conversation that you’re recording, and record only if they agree. In many places the law requires it.</p>
-    <p>Hanasu keeps the recording on this computer. The audio goes only to the transcription service you chose in Setup.</p>
+    <p id="meeting-consent-text">Tell everyone you’re recording. The law often requires it.</p>
+    <p>Kept on this computer.</p>
     <form method="dialog" class="dialog-actions"><button class="button quiet" value="cancel">Cancel</button><button class="button primary" value="confirm" autofocus>Everyone agrees, start</button></form>
   </dialog>
   <dialog id="entry-dialog" aria-labelledby="entry-title">

@@ -651,14 +651,10 @@ impl App {
             .spawn(move || worker(command_receiver, worker_events, worker_level))
             .map_err(|_| "Couldn't start the dictation worker.")?;
 
+        let existing_install = Settings::exists() || data_dir.join("library.json").is_file();
         let update_from = settings_error
             .is_none()
-            .then(|| {
-                update_from(
-                    &settings,
-                    Settings::exists() || data_dir.join("library.json").is_file(),
-                )
-            })
+            .then(|| update_from(&settings, existing_install))
             .flatten();
         let welcome = settings_error.is_none() && !existing_install;
         let cleanup_hotkey = settings
@@ -2716,7 +2712,6 @@ impl App {
                     AudioFate::Keep => self.settle_spool(true),
                     AudioFate::AfterDelivery => {}
                 }
-                self.workspace.dictating = false;
             }
             Event::Meeting(update) => self.meeting_update(update),
             Event::Workspace(update) => self.workspace_event(update),
@@ -2753,20 +2748,6 @@ impl App {
                         if let Some(html) = &mut html {
                             html.push(' ');
                         }
-                        let target = if self.paste_dictation && self.settings.auto_paste {
-                            self.desktop.focused_target()
-                        } else {
-                            None
-                        };
-                        self.phase = Phase::Delivering(
-                            PendingDelivery::with_shortcut(
-                                text,
-                                target,
-                                self.settings.advanced.paste_shortcut,
-                            )
-                            .with_html(html),
-                        );
-                        self.tick();
                     }
                     let target = if self.paste_dictation && self.settings.auto_paste {
                         self.desktop.focused_target()
