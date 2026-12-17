@@ -22,7 +22,8 @@ concurrency: microsoft-store
 
 jobs:
   store:
-    if: github.repository == 'MantakaMahir/hanasu'
+    # Mac test builds are releases too, but they have no Windows EXE to submit.
+    if: github.repository == 'MantakaMahir/hanasu' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v'))
     runs-on: windows-2025
     timeout-minutes: 30
     env:
