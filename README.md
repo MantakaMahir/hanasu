@@ -1,6 +1,6 @@
 # Hanasu — Open-source voice typing and Wispr Flow alternative
 
-**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Windows and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, run an open-source model on your own computer, or bring your own OpenAI-compatible speech-to-text endpoint.
+**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Mac, Windows, and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, run an open-source model on your own computer, or bring your own OpenAI-compatible speech-to-text endpoint.
 
 The app is free, including at work, with no subscription. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
 
@@ -13,12 +13,24 @@ The app is free, including at work, with no subscription. Provider costs, compat
 | Platform | Download | How to run |
 | --- | --- | --- |
 | Windows 10 / 11, x64 | **[Get it from Microsoft Store](https://apps.microsoft.com/detail/9MXHQFZ6VMS3)** · [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64.exe) | Install from the Store or run Setup, then open **Hanasu** from the Start menu. The portable version runs directly. |
+| Mac with Apple silicon (M1 or newer), macOS 13 or later | [DMG](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-macOS-arm64.dmg) | Drag **Hanasu** to Applications, then follow [Open Hanasu on a Mac](#open-hanasu-on-a-mac). Intel Macs aren’t supported. |
 | Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
 | Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
 The Microsoft Store package is free and signed. The direct Setup and portable EXEs are unsigned preview builds, so Windows may show a SmartScreen warning. Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**.
 
 Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.6.0 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.6.0) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
+
+### Open Hanasu on a Mac
+
+The Mac app isn’t verified by Apple yet, so macOS blocks it the first time.
+
+1. Open Hanasu. When macOS blocks it, go to **System Settings → Privacy & Security**, scroll down, and select **Open Anyway**.
+2. When macOS asks, allow **Accessibility** so Hanasu can paste for you. Then quit and reopen Hanasu.
+3. In **Setup**, sign in with ChatGPT or download an on-device model.
+4. Click into a text field, hold **Ctrl+Shift+Space**, speak, and let go. Allow the microphone the first time.
+
+On a Mac, terminals get the text on the clipboard instead of a paste, and the recording pill has no buttons.
 
 ### Install and open with one paste
 
@@ -63,16 +75,17 @@ Paste the whole block for your system. If you are upgrading from an older releas
 
 ### Update from inside Hanasu
 
-Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About → App updates** to check manually, turn automatic checks off, or install an available update and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, install the current release using the instructions above. Your settings and history carry forward.
+Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About → App updates** to check manually, turn automatic checks off, or install an available update and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, install the current release using the instructions above. Your settings and history carry forward. The Mac app doesn’t update itself yet: download the new DMG and replace the app.
 
-### X11 and Wayland support
+### Mac, X11, and Wayland support
 
 | Desktop session | How to dictate | Where the text goes |
 | --- | --- | --- |
 | Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the app in focus when the transcript is ready. If paste is unavailable, the transcript goes to the clipboard. |
+| Mac | In a text field, hold **Ctrl+Shift+Space**, speak, then release. | Hanasu pastes into the app in focus once you allow **Accessibility**. Otherwise, the transcript goes to the clipboard. |
 | Linux Wayland | On **Home**, select **Try dictation** and then **Stop recording**. On GNOME, set a **Start and stop shortcut** in Settings to start and stop recording from any app. | Hanasu copies the transcript. Paste it wherever you want. The floating pill appears through XWayland when it is available. Hold-to-talk and auto-paste require X11 on Linux. |
 
-From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 30 minutes, and the pill counts down the last ten seconds in red. Linux tray controls require desktop support for app indicators.
+From **Home**, **Try dictation** copies the transcript on every platform. Each recording is limited to 30 minutes, and the pill counts down the last ten seconds in red. Linux tray controls require desktop support for app indicators.
 
 Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Recognized standalone terminals use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
@@ -147,18 +160,18 @@ Edit by voice, the assistant, and meeting summaries send text to the cleanup mod
 
 ## Hanasu vs. Wispr Flow
 
-**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation or centrally managed accounts.
+**Choose Hanasu if you want free, open-source dictation on Mac, Windows, or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation or centrally managed accounts.
 
 | What matters | Hanasu | Wispr Flow |
 | --- | --- | --- |
 | **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
 | **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
-| **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. A Mac test build is available. | [macOS, Windows, Linux (x86_64 only), iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). |
+| **Mac, Windows, Linux, and mobile** | Macs with Apple silicon, Windows 10/11 x64, and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, Linux (x86_64 only), iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). |
 | **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
-| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
+| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Mac, Windows, and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
 | **Dictionary and snippets** | Dictionary hints, replacement rules learned from your corrections, and snippets that expand locally, inside sentences, or with formatting. Import and export as JSON or CSV, sync them between your computers, or share them with a team, all through a folder you choose. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
 | **Formatting and cleanup** | **Choose your own cleanup model and prompts**, including a model that runs offline. Edit selected text by voice, ask an assistant, translate as you speak, and set a style for each app. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
 | **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Transcribe audio and video files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
@@ -168,7 +181,7 @@ Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. 
 
 ### Can I dictate into ChatGPT or Claude?
 
-Yes. Focus the prompt field in ChatGPT or Claude and use the shortcut on Windows or Linux X11. On Wayland, record in Hanasu and paste into the prompt field. ChatGPT or Claude is the **destination** in this example; speech recognition still uses the provider selected in Hanasu.
+Yes. Focus the prompt field in ChatGPT or Claude and use the shortcut on Mac, Windows, or Linux X11. On Wayland, record in Hanasu and paste into the prompt field. ChatGPT or Claude is the **destination** in this example; speech recognition still uses the provider selected in Hanasu.
 
 The same workflow can be used to compose prompts for Claude Code, Codex, and Cursor. For standalone terminals, paste the transcript manually and review it before submitting.
 
@@ -198,6 +211,8 @@ sudo apt install build-essential cmake pkg-config dpkg-dev libgtk-3-dev libwebki
 cargo build --locked --release
 bash scripts/package-linux.sh
 ```
+
+On an Apple silicon Mac, install the Xcode command line tools and CMake, then run `cargo build --locked --release` and `bash scripts/package-macos.sh` to build the DMG.
 
 The package is written to `target/packages/`. The dashboard is bundled with the app. Rust handles microphone capture, transcription, local storage, global shortcuts, and paste.
 
