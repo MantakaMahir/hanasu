@@ -276,7 +276,7 @@ h3 { font-size: .9375rem; line-height: 1.35; font-weight: 600; }
 .search-field { position: relative; flex: 1; max-width: 29rem; color: var(--secondary); }
 .search-field > span { position: absolute; inset-inline-start: .625rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .helper { color: var(--secondary); font-size: .875rem; }
-#history-count { margin-bottom: .625rem; }
+#history-count { margin-bottom: .75rem; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .form-panel { padding: 1.25rem; margin-bottom: 1.5rem; }
 .form-panel > p, .panel-heading p { color: var(--secondary); margin-top: .25rem; }
@@ -394,7 +394,7 @@ select option { background: var(--surface); color: var(--foreground); }
 .history-toolbar { justify-content: flex-start; }
 .history-toolbar .search-field { max-width: none; }
 .history-date { margin: 1.5rem 0 .5rem; font-size: .875rem; font-weight: 500; color: var(--secondary); }
-.history-list .row { align-items: flex-start; }
+.history-list .row { align-items: center; }
 .history-list .row-actions { flex-wrap: wrap; }
 .recording-controls { margin-top: .625rem; max-width: 25rem; }
 .recording-controls .helper { white-space: nowrap; }
@@ -581,14 +581,13 @@ dialog h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .tab-panel > .section-heading:first-child { grid-column: 2; grid-row: 1; margin: 0 0 .75rem; }
 .tab-panel > .section-note { grid-column: 1; grid-row: 1; margin: 0 0 .75rem; }
 
-/* History: just the dictations. Row tools appear on hover; a starred row keeps its star. */
+/* History: just the dictations. Row tools appear on hover. */
 #history-description:empty { display: none; }
 #file-queue { margin-bottom: 1.25rem; }
 :is(#history, #home) .row .row-preview { max-height: 2lh; overflow: hidden; }
 @media (hover: hover) {
   :is(#history, #home) .row .row-actions > * { opacity: 0; transition: opacity .12s var(--ease-out); }
-  :is(#history, #home) .row:is(:hover, :focus-within) .row-actions > *,
-  :is(#history, #home) .row .row-actions > [aria-pressed="true"] { opacity: 1; }
+  :is(#history, #home) .row:is(:hover, :focus-within) .row-actions > * { opacity: 1; }
 }
 
 /* The page never scrolls sideways: long emails, paths and model names wrap instead. */

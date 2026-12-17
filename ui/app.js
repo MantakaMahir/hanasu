@@ -272,9 +272,6 @@ function entryRow(entry, full = false) {
   const actions = el("div", "row-actions");
   actions.append(iconButton("copy", "Copy transcript", "copy", { id: entry.id }));
   if (full) {
-    const favorite = iconButton("star", "Favorite dictation", "favorite_entry", { id: entry.id });
-    favorite.setAttribute("aria-pressed", String(entry.favorite));
-    actions.append(favorite);
     if (entry.has_recording) {
       actions.append(iconButton("refresh", "Transcribe recording again", "retranscribe", { id: entry.id }));
       summary.append(recordingControls(entry));
@@ -354,11 +351,10 @@ function renderUnfinished() {
 function renderHistory(rows, query) {
   historyRows = rows;
   historyQuery = query;
-  const favorites = $("history-favorites").getAttribute("aria-pressed") === "true";
-  if (!changed("history", rows, query, favorites, state?.settings.save_history)) return;
-  const filtered = favorites ? rows.filter((entry) => entry.favorite) : rows;
+  if (!changed("history", rows, query, state?.settings.save_history)) return;
+  const filtered = rows;
   const list = $("history-list");
-  $("history-count").hidden = !filtered.length || (!query.trim() && !favorites);
+  $("history-count").hidden = !filtered.length || !query.trim();
   $("history-count").textContent = `${filtered.length} ${filtered.length === 1 ? "dictation" : "dictations"}`;
   const focused = list.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
   list.replaceChildren();
@@ -376,7 +372,6 @@ function renderHistory(rows, query) {
   }
   if (!filtered.length) {
     const message = query.trim() ? ["search", "No matching dictations", "Try a different search or clear the search field."]
-      : favorites ? ["star", "No favorites yet", "Star a dictation to keep it here."]
       : ["history", "No saved dictations yet", "Record a dictation with history on or transcribe a WAV file."];
     const panel = el("div", "list");
     panel.append(empty(...message));
@@ -1294,11 +1289,6 @@ function handleAction(button) {
       break;
     }
     case "copy": send("copy", { id: Number(id) }); break;
-    case "history_favorites":
-      button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
-      renderHistory(historyRows, historyQuery);
-      break;
-    case "favorite_entry":
     case "play_recording":
     case "retranscribe":
     case "transcribe_unfinished": send(action, { id: Number(id) }); break;
@@ -1326,7 +1316,7 @@ function handleAction(button) {
       break;
     }
     case "clear_history":
-      askConfirmation("Clear dictation history?", "All transcripts, favorites, and saved recordings will be removed from this device.", "Clear history", () => send("clear_history"));
+      askConfirmation("Clear dictation history?", "All transcripts and saved recordings will be removed from this device.", "Clear history", () => send("clear_history"));
       break;
     case "remove_key": {
       const endpoint = state.settings.custom_endpoint.url;
