@@ -794,8 +794,6 @@ function modelRow(model, chosen, group = "local-model") {
   const text = el("span", "row-text");
   const title = el("span", "model-title");
   title.append(el("strong", "", model.name));
-  if (model.recommended) title.append(el("span", "tag model-tag", "Recommended"));
-  if (model.installed) title.append(el("span", "tag", "Downloaded"));
   const languages = !model.languages.length ? "Many languages" : model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
   if (group === "text-model" ? model.recommended : model.id === recommendedModel()) title.append(el("span", "model-badge", "Recommended"));
   const meta = `${formatSize(model.size)} · ${languages}`;
@@ -818,6 +816,7 @@ function modelRow(model, chosen, group = "local-model") {
   } else if (model.installed) {
     actions.append(iconButton("trash", `Delete ${model.name}`, "delete_model", { model: model.id }));
   } else {
+    actions.append(el("span", "helper model-size", meta));
     const button = el("button", "button outline", "Download");
     button.type = "button";
     button.dataset.action = "download_model";
@@ -825,28 +824,57 @@ function modelRow(model, chosen, group = "local-model") {
     button.disabled = Boolean(download);
     actions.append(button);
   }
+  row.dataset.search = [model.name, model.description, ...model.languages.map(languageName)].join(" ").toLocaleLowerCase();
   row.append(label, actions);
   return row;
+}
+
+// One model to recommend, for the languages the user speaks (or the system's, when set to automatic).
+// The catalog marks most models recommended, so that flag only narrows the field.
+function recommendedModel() {
+  const chosen = state.settings.dictation.languages;
+  const languages = chosen.length ? chosen : [navigator.language.slice(0, 2).toLowerCase()];
+  const models = state.local_models.filter((model) => model.recommended);
+  const covers = (model) => !model.languages.length || languages.every((code) => model.languages.includes(code));
+  if (languages.every((code) => code === "en") && models.some((model) => model.id === "parakeet-unified-en-0.6b")) return "parakeet-unified-en-0.6b";
+  return (models.find((model) => covers(model) && model.size < 1e9) || models.find(covers) || state.local_models.find((model) => model.id === "whisper-large-v3-turbo"))?.id;
 }
 
 function languageName(code) {
   return state.languages.find(([value]) => value === code)?.[1] || code.toUpperCase();
 }
 
+let autoPickedModel = null;
 function renderLocalModels() {
   const checked = document.querySelector('input[name="local-model"]:checked')?.value;
-  const chosen = (providerDirty || providerPending) && checked ? checked : state.settings.local_model;
+  let chosen = (providerDirty || providerPending) && checked ? checked : state.settings.local_model;
+  // Nothing usable chosen yet: preselect a downloaded model, the recommended one first.
+  if (!state.local_models.some((model) => model.id === chosen && model.installed)) {
+    const installed = state.local_models.filter((model) => model.installed);
+    chosen = (installed.find((model) => model.id === recommendedModel()) || installed[0])?.id || chosen;
+    if ($("provider").value === "local" && chosen && chosen !== autoPickedModel && !providerPending) {
+      autoPickedModel = chosen;
+      providerDirty = true;
+      queueMicrotask(saveProvider);
+    }
+  }
   if (!changed("models", state.local_models, state.model_download?.id)) {
     document.querySelectorAll('input[name="local-model"]').forEach((radio) => { radio.checked = radio.value === chosen; });
     return;
   }
-  const recommended = state.local_models.filter((model) => model.recommended || model.installed);
-  recommended.sort((a, b) => Number(b.installed) - Number(a.installed));
-  const others = state.local_models.filter((model) => !model.recommended && !model.installed);
+  const pick = recommendedModel();
+  const recommended = state.local_models.filter((model) => model.id === pick || model.installed);
+  recommended.sort((a, b) => Number(b.id === pick) - Number(a.id === pick) || Number(b.installed) - Number(a.installed));
+  // Models for the user's languages first, then smaller (faster) before bigger.
+  const chosenLanguages = state.settings.dictation.languages.length ? state.settings.dictation.languages : [navigator.language.slice(0, 2).toLowerCase()];
+  const fits = (model) => !model.languages.length || chosenLanguages.every((code) => model.languages.includes(code));
+  const others = state.local_models.filter((model) => model.id !== pick && !model.installed)
+    .sort((a, b) => Number(fits(b)) - Number(fits(a)) || Number(b.recommended) - Number(a.recommended) || a.size - b.size);
   $("local-models").replaceChildren(...recommended.map((model) => modelRow(model, chosen)));
   $("local-models-more").replaceChildren(...others.map((model) => modelRow(model, chosen)));
-  $("local-more-label").textContent = `${others.length} more models`;
+  $("local-more-label").textContent = `More models (${others.length})`;
   $("local-more").hidden = others.length === 0;
+  if ($("model-search").value) $("model-search").dispatchEvent(new Event("input"));
 }
 
 function findModel(id) {
@@ -1642,6 +1670,27 @@ $("dictionary-form").addEventListener("submit", (event) => {
 $("snippet-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("save_snippet", { previous: editingSnippet, snippet: { trigger: $("snippet-trigger").value, expansion: $("snippet-text").value, inline: $("snippet-inline").checked, rich: $("snippet-rich").checked } });
+// Filtering the language list is not a setting: keep it away from the form's save handlers.
+for (const type of ["input", "change"]) $("language-search").addEventListener(type, (event) => event.stopPropagation());
+$("language-search").addEventListener("input", () => {
+  const query = $("language-search").value.trim().toLocaleLowerCase();
+  $("language-options").querySelectorAll("label").forEach((label) => { label.hidden = Boolean(query) && !label.textContent.toLocaleLowerCase().includes(query); });
+});
+document.querySelector(".language-picker").addEventListener("toggle", (event) => {
+  if (event.target.open) $("language-search").focus();
+  else { $("language-search").value = ""; $("language-options").querySelectorAll("label").forEach((label) => { label.hidden = false; }); }
+});
+document.addEventListener("click", (event) => {
+  const picker = document.querySelector(".language-picker");
+  if (picker.open && !picker.contains(event.target)) picker.open = false;
+});
+// Searching models is not a provider change: keep it away from the form's handlers.
+for (const type of ["input", "change"]) $("model-search").addEventListener(type, (event) => event.stopPropagation());
+$("model-search").addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+$("model-search").addEventListener("input", () => {
+  const words = $("model-search").value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  $("local-models-more").querySelectorAll(".model-row").forEach((row) => { row.hidden = !words.every((word) => row.dataset.search.includes(word)); });
+});
 });
 $("settings-form").addEventListener("input", (event) => {
   if (!state) return;
@@ -1682,27 +1731,6 @@ function saveSettings() {
       behavior: $("shortcut-behavior").value,
       cancel_shortcut: savedShortcut("cancel-shortcut"),
       languages: selectedLanguages(),
-// Filtering the language list is not a setting: keep it away from the form's save handlers.
-for (const type of ["input", "change"]) $("language-search").addEventListener(type, (event) => event.stopPropagation());
-$("language-search").addEventListener("input", () => {
-  const query = $("language-search").value.trim().toLocaleLowerCase();
-  $("language-options").querySelectorAll("label").forEach((label) => { label.hidden = Boolean(query) && !label.textContent.toLocaleLowerCase().includes(query); });
-});
-document.querySelector(".language-picker").addEventListener("toggle", (event) => {
-  if (event.target.open) $("language-search").focus();
-  else { $("language-search").value = ""; $("language-options").querySelectorAll("label").forEach((label) => { label.hidden = false; }); }
-});
-document.addEventListener("click", (event) => {
-  const picker = document.querySelector(".language-picker");
-  if (picker.open && !picker.contains(event.target)) picker.open = false;
-});
-// Searching models is not a provider change: keep it away from the form's handlers.
-for (const type of ["input", "change"]) $("model-search").addEventListener(type, (event) => event.stopPropagation());
-$("model-search").addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
-$("model-search").addEventListener("input", () => {
-  const words = $("model-search").value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  $("local-models-more").querySelectorAll(".model-row").forEach((row) => { row.hidden = !words.every((word) => row.dataset.search.includes(word)); });
-});
       channel: Number($("input-channel").value) || null,
       mute_while_recording: $("mute-while-recording").checked,
       audio_feedback: $("audio-feedback").checked,
@@ -1721,6 +1749,12 @@ $("model-search").addEventListener("input", () => {
       recording_days: Number($("recording-days").value) || null,
     },
   });
+document.querySelectorAll("[data-provider]").forEach((tab) => tab.addEventListener("click", () => {
+  if ($("provider").value === tab.dataset.provider) return;
+  $("provider").value = tab.dataset.provider;
+  $("provider").dispatchEvent(new Event("input", { bubbles: true }));
+  $("provider").dispatchEvent(new Event("change", { bubbles: true }));
+}));
 }
 $("provider-form").addEventListener("input", (event) => {
   if (!state) return;

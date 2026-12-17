@@ -291,13 +291,11 @@ h3 { font-size: .9375rem; line-height: 1.35; font-weight: 600; }
 .model-choice input:disabled + .row-text { cursor: default; }
 .model-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
 .model-title strong { font-weight: 500; }
-.model-meta, .model-description { display: block; margin-top: .125rem; }
+.model-meta, .model-description { display: block; margin-top: .25rem; }
 .model-meta { font-variant-numeric: tabular-nums; }
 .model-tag { background: var(--accent-wash); color: var(--accent-text); }
 .model-progress { min-width: 2.5rem; text-align: right; font-variant-numeric: tabular-nums; }
 .row-actions { align-items: center; }
-.model-more { margin-top: .75rem; }
-.model-more > summary { cursor: pointer; width: fit-content; color: var(--secondary); font-size: .875rem; }
 #provider-message[data-failed="true"], #cleanup-message[data-failed="true"] { color: var(--danger); font-weight: 500; }
 .field-row { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; }
 .field-row input, .field-row select { flex: 1; min-width: 0; }
@@ -341,8 +339,10 @@ select option { background: var(--surface); color: var(--foreground); }
 .style-panel { overflow: clip; }
 .style-row:hover { background: var(--surface-raised); }
 .style-row:has(:checked) { background: var(--accent-wash); }
-.style-row input, .model-choice input { appearance: none; flex: none; width: 1rem; height: 1rem; margin: .125rem 0 0; border: 1px solid var(--muted); border-radius: 50%; background: var(--field); cursor: pointer; }
-.style-row input:checked, .model-choice input:checked { border: 5px solid var(--accent); background: #FFFFFF; }
+.style-row input, .model-choice input { appearance: none; flex: none; width: 1.125rem; height: 1.125rem; margin: .125rem 0 0; border: 1.5px solid var(--border-strong); border-radius: 50%; background: transparent; cursor: pointer; transition: border-color .12s var(--ease-out), background-color .12s var(--ease-out); }
+.style-row input:hover:not(:checked), .model-choice input:hover:not(:checked):not(:disabled) { border-color: var(--secondary); }
+.style-row input:checked, .model-choice input:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent-ink) 0 .1875rem, var(--accent) .21875rem); }
+.model-choice input:disabled { visibility: hidden; }
 .style-row input:focus-visible, .model-choice input:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .style-row strong { display: block; font-weight: 500; }
 .style-row small { display: block; color: var(--secondary); font-size: .875rem; }

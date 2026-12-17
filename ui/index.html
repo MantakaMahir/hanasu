@@ -301,7 +301,7 @@
             <label class="field-label" for="cleanup-engine">Run cleanup with</label>
             <select id="cleanup-engine"><option value="on_device">This computer</option><option value="endpoint">ChatGPT or an online model</option></select>
             <div id="text-model-fields" hidden>
-              <p class="helper detail">Transcripts never leave this computer. Download a model once, then clean up offline. Larger models follow the instructions more closely but take longer. The models are Qwen3 releases under the Apache 2.0 license, stored in the shared Hugging Face cache.</p>
+              <p class="helper detail">Bigger models are more careful but slower.</p>
               <div id="text-models" class="list model-list" role="radiogroup" aria-label="On-device text models"></div>
             </div>
           </div>
@@ -352,7 +352,7 @@
           <form id="provider-form" method="post" autocomplete="off" aria-labelledby="provider-title">
             <div class="section-heading"><h2 id="provider-title">Transcription</h2><span class="tag" id="provider-status" role="status" data-ready="false">Loading…</span></div>
             <div class="panel settings-group">
-            <div class="setting-row"><label for="provider">Provider</label><select id="provider" disabled><option value="chatgpt">ChatGPT account</option><option value="local">On-device model (private, offline)</option><option value="custom">OpenAI-compatible endpoint</option></select></div>
+            <div class="provider-tabs" role="radiogroup" aria-label="Provider"><button type="button" role="radio" data-provider="chatgpt">ChatGPT</button><button type="button" role="radio" data-provider="local">Offline</button><button type="button" role="radio" data-provider="custom">Custom</button></div><select id="provider" hidden disabled><option value="chatgpt">ChatGPT account</option><option value="local">On-device model (private, offline)</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div class="provider-body">
             <div id="custom-fields" class="provider-fields">
               <label class="field-label" for="endpoint-url">Transcription URL</label>
@@ -370,7 +370,7 @@
             <div id="local-fields" class="provider-fields" hidden>
               <p class="helper detail">Audio stays on this computer. Download once, then dictate offline.</p>
               <div id="local-models" class="list model-list" role="radiogroup" aria-label="On-device models"></div>
-              <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
+              <details id="local-more" class="model-more"><summary id="local-more-label">More models</summary><input type="search" id="model-search" placeholder="Search by name or language" aria-label="Search models" autocomplete="off" spellcheck="false"><div id="local-models-more" class="list model-list" role="radiogroup" aria-label="More on-device models"></div></details>
             </div>
             <p id="provider-message" class="helper detail" role="status" hidden></p>
             <div class="form-actions"><button id="provider-chatgpt-action" type="button" class="button outline" hidden></button><button id="check-chatgpt" type="button" class="button outline" data-action="check_chatgpt" hidden>Check sign-in</button></div>
