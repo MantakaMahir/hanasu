@@ -41,7 +41,7 @@ Recording audio is resampled to 16 kHz mono as it arrives (`audio::Recording::co
 
 Double-tapping the dictation shortcut sets `ShortcutPress::hands_free`. In Hold mode a quick tap waits `DOUBLE_TAP` (`App::tap_stop`) before it stops recording, to see whether a second tap follows. A chosen mouse button posts the same hotkey events with the id `MOUSE_SHORTCUT`: through a low-level mouse hook in `src/app/windows_mouse.rs`, and a passive X11 button grab in `src/app/linux_mouse.rs`. macOS and Wayland hide the option.
 
-Audio and video files have their own thread, so dictation keeps working while they transcribe. `media.rs` decodes with symphonia (plus symphonia-opus), resamples to 16 kHz mono, and cuts chunks of 45–90 s at the quietest moment, so a long file never sits in memory whole. It posts `Event::Workspace` updates. `src/app/workspace.rs` (a child module of `app`) owns the queue, Notes, and the Notes shortcut; `workspace.rs` holds their dashboard commands and the TXT, Markdown, and SRT export. Timestamps live in the transcript text as `[HH:MM:SS]` markers, and the exports read them back. Dashboard commands from `workspace::Command` reach `App` through the `#[serde(untagged)]` last variant of `dashboard::Command`.
+Audio and video files have their own thread, so dictation keeps working while they transcribe. `media.rs` decodes with symphonia (plus symphonia-opus), resamples to 16 kHz mono, and cuts chunks of 45–90 s at the quietest moment, so a long file never sits in memory whole. It posts `Event::Workspace` updates. `src/app/workspace.rs` (a child module of `app`) owns the queue; `workspace.rs` holds its dashboard commands and the TXT, Markdown, and SRT export. Timestamps live in the transcript text as `[HH:MM:SS]` markers, and the exports read them back. Dashboard commands from `workspace::Command` reach `App` through the `#[serde(untagged)]` last variant of `dashboard::Command`.
 
 Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
 
@@ -70,7 +70,7 @@ On Linux, global shortcuts and auto-paste work only under X11. On Wayland the ap
 - JS → Rust: `send(type, attrs)` in `ui/app.js` posts JSON that deserializes into the `Command` enum (`serde` tag `type`, snake_case). `App::dashboard_command` handles it. Messages over 16 KB are dropped.
 - Rust → JS: `Dashboard::event(kind, data)` calls `window.hanasuReceive({type, data})`.
 
-Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. Notes and the file queue live in `ui/notes.js` and `ui/files.js`, loaded after `app.js` (they share its globals and wrap `window.hanasuReceive`). Files dropped on the window arrive through wry's drag-and-drop handler in `dashboard.rs`. `ui/words.js` also loads after `app.js` the same way, for the Stats view, replacements, transcript corrections, and the language switch.
+Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. The file queue lives in `ui/files.js`, loaded after `app.js` (it shares its globals and wrap `window.hanasuReceive`). Files dropped on the window arrive through wry's drag-and-drop handler in `dashboard.rs`. `ui/words.js` also loads after `app.js` the same way, for the Stats view, replacements, transcript corrections, and the language switch.
 
 ### Transcription providers
 
@@ -102,7 +102,6 @@ On-device text models live in `textmodel.rs`: Qwen3 GGUF files from `assets/text
 - `words.rs`: text rules run in `worker()` after transcription and cleanup: replacement rules and inline snippets matched as whole phrases, Markdown snippets rendered to HTML (pasted next to plain text by each `delivery` module), and suggestions from a corrected transcript.
 - `stats.rs`: per-day totals and words per app. Days follow the time zone the dashboard reports. App names are recorded only while history is on.
 - `transfer.rs`: export of the dictionary, rules, and snippets as JSON, and import of JSON, CSV, or text word lists.
-- `notes.rs`: notes in `notes.json` under the data directory. The dashboard sends note text in parts (`notes::Draft`) to stay under the 16 KB message limit.
 - `sync.json`: what this computer knows about synced and team items (see below).
 
 ### Sync and the team folder

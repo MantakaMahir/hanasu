@@ -250,7 +250,7 @@ pub enum Command {
         action: WindowAction,
     },
     Quit,
-    /// Notes and file transcription, in `workspace.rs`. Tried when no command above matches.
+    /// File transcription and export, in `workspace.rs`. Tried when no command above matches.
     #[serde(untagged)]
     Workspace(crate::workspace::Command),
 }
@@ -737,10 +737,6 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/meetings.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../ui/meetings.css"),
-        ),
-        "/notes.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../ui/notes.js"),
         ),
         "/files.js" => (
             "text/javascript; charset=utf-8",

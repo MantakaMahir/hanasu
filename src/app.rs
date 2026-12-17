@@ -153,7 +153,7 @@ fn release_notes() -> &'static [&'static str] {
         "0.6.0" => &[
             "Meetings: record a call on your computer, then search it, summarize it, and ask questions.",
             "Notes: write and dictate notes, and transcribe audio and video files.",
-            "Edit by voice: select text in any app and say what to change. Set the shortcut in Styles.",
+            "Voice editing: select text in any app and say what to change. Set the shortcut in Styles.",
             "Longer dictation of up to 30 minutes, hands-free with a double tap, and recovery if something fails.",
             "Clean up text with a model on your own computer, or translate as you dictate.",
             "Sync your dictionary and snippets through a folder you choose, and see your stats.",
@@ -682,7 +682,7 @@ impl App {
             }
         }
         let meetings = meetings_ui::Meetings::load(&data_dir);
-        let workspace = workspace::Workspace::load(&data_dir);
+        let workspace = workspace::Workspace::default();
         let sync = syncing::SyncState::new(&data_dir, &waker, &settings.sync)?;
         let mut app = Self {
             tray,
@@ -744,7 +744,6 @@ impl App {
         }
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
-        app.register_notes_shortcut();
         app.prune_saved_history();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
         let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));
@@ -1343,7 +1342,6 @@ impl App {
                 if active != self.capturing_shortcut {
                     self.capturing_shortcut = active;
                     self.desktop.capture_shortcut(active);
-                    self.notes_capture(active);
                     if active {
                         for key in self.registered.into_iter().flatten() {
                             self.desktop.unregister(key);
@@ -2748,17 +2746,12 @@ impl App {
                     if !self.paste_dictation && self.dashboard_ready {
                         self.dashboard.event("dictation_preview", &transcript.text);
                     }
-                    let in_note = self.insert_into_note(&transcript.text);
-                    if in_note {
-                        self.complete("Added to your note.");
-                    } else {
-                        let mut text = transcript.text.clone();
-                        let mut html = transcript.html.clone();
-                        if self.settings.advanced.trailing_space {
-                            text.push(' ');
-                            if let Some(html) = &mut html {
-                                html.push(' ');
-                            }
+                    let mut text = transcript.text.clone();
+                    let mut html = transcript.html.clone();
+                    if self.settings.advanced.trailing_space {
+                        text.push(' ');
+                        if let Some(html) = &mut html {
+                            html.push(' ');
                         }
                         let target = if self.paste_dictation && self.settings.auto_paste {
                             self.desktop.focused_target()
@@ -2775,14 +2768,23 @@ impl App {
                         );
                         self.tick();
                     }
-                    self.count_dictation(&transcript.text, transcript.audio_ms);
-                    // Text sent to a note is in the editor; otherwise the audio waits
-                    // until the text is in History or has been pasted or copied.
-                    let unsaved = if in_note {
-                        AudioFate::Discard
+                    let target = if self.paste_dictation && self.settings.auto_paste {
+                        self.desktop.focused_target()
                     } else {
-                        AudioFate::AfterDelivery
+                        None
                     };
+                    self.phase = Phase::Delivering(
+                        PendingDelivery::with_shortcut(
+                            text,
+                            target,
+                            self.settings.advanced.paste_shortcut,
+                        )
+                        .with_html(html),
+                    );
+                    self.tick();
+                    self.count_dictation(&transcript.text, transcript.audio_ms);
+                    // The audio waits until the text is in History or has been pasted or copied.
+                    let unsaved = AudioFate::AfterDelivery;
                     if !self.settings.save_history {
                         return unsaved;
                     }
@@ -2849,9 +2851,6 @@ impl App {
     }
 
     fn press(&mut self, id: u32) {
-        if self.notes_shortcut_pressed(id) {
-            return;
-        }
         if self
             .registered_cancel
             .is_some_and(|hotkey| hotkey.id() == id)
