@@ -36,11 +36,11 @@
     <article class="docs-content">
       <h1>Hanasu Docs</h1>
       <p class="docs-lead">Install the app, connect a transcription provider, and run your first dictation.</p>
-      <p>Read the <a href="../windows/">Windows</a> or <a href="../linux/">Linux</a> guide, configure <a href="../chatgpt-dictation/">ChatGPT sign-in</a> or a <a href="../transcription-endpoints/">custom endpoint</a>, use <a href="../developer-dictation/">dictation for developer prompts</a>, or <a href="../compare/">compare dictation apps</a>.</p>
+      <p>Read the <a href="../windows/">Windows</a>, <a href="../mac/">Mac</a>, or <a href="../linux/">Linux</a> guide, configure <a href="../chatgpt-dictation/">ChatGPT sign-in</a> or a <a href="../transcription-endpoints/">custom endpoint</a>, use <a href="../developer-dictation/">dictation for developer prompts</a>, or <a href="../compare/">compare dictation apps</a>.</p>
 
       <section id="install" aria-labelledby="install-title">
         <h2 id="install-title">Install and open Hanasu</h2>
-        <p>Quit Hanasu or the earlier Flow preview before installing an update. Paste the whole block for your OS.</p>
+        <p>Quit Hanasu or the earlier Flow preview before installing an update. On Windows or Ubuntu, paste the whole block for your system. On a Mac, use the DMG.</p>
         <h3>Windows 10 or 11, x64</h3>
         <p>Open PowerShell as your regular user. The installer checks for Microsoft Edge WebView2 and installs the runtime if needed. The Hanasu installer itself is unsigned.</p>
         <div class="code-block"><div class="code-bar"><span>PowerShell</span><button type="button" class="btn btn--secondary" data-copy="windows-command" hidden>Copy command</button></div><pre><code id="windows-command">&amp; {
@@ -56,6 +56,8 @@
     }
 }</code></pre></div>
         <p>Prefer a manual download? Run <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64-Setup.exe">Setup EXE</a> and open Hanasu from the Start menu, or run the <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64.exe">portable EXE</a> directly. The portable edition also needs WebView2.</p>
+        <h3>Mac with Apple silicon, macOS 13 or later</h3>
+        <ol><li>Download <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-macOS-arm64.dmg">Hanasu for Mac</a>, open it, and drag Hanasu to Applications.</li><li>Open Hanasu. macOS blocks it because the app isn’t verified by Apple yet. Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and select <strong>Open Anyway</strong>.</li><li>When macOS asks, allow <strong>Accessibility</strong> so Hanasu can paste for you. Then quit and reopen Hanasu.</li><li>Allow the microphone the first time you dictate.</li></ol>
         <h3>Ubuntu 24.04, x64 or ARM64</h3>
         <p>Open a terminal in your desktop session. The command picks the right package, installs it with <code>apt</code>, and launches it as your user.</p>
         <div class="code-block"><div class="code-bar"><span>Bash</span><button type="button" class="btn btn--secondary" data-copy="linux-command" hidden>Copy command</button></div><pre><code id="linux-command">(
@@ -91,8 +93,8 @@
 
       <section id="dictate" aria-labelledby="dictate-title">
         <h2 id="dictate-title">Record your first dictation</h2>
-        <ol><li>On Home, choose <strong>Try dictation</strong>, speak, then choose <strong>Stop recording</strong>. This copies the result.</li><li>With Windows or Linux X11, click a text field in another app. Hold <strong>Ctrl+Shift+F9</strong>, speak, and release. Hanasu pastes into the original window when it can verify the target.</li><li>Use <strong>Settings</strong> to change the shortcut or pick <strong>Toggle</strong> for two presses or <strong>Auto</strong> for either a tap or a hold. You can also choose a microphone, input channel, preferences for speech languages, or feedback sound.</li></ol>
-        <p>On Wayland, use the Home buttons and paste manually. If focus changes or the target is a recognized terminal, Hanasu leaves the text on the clipboard. Recordings from the microphone are capped at 60 seconds.</p>
+        <ol><li>On Home, choose <strong>Try dictation</strong>, speak, then choose <strong>Stop recording</strong>. This copies the result.</li><li>With Windows, Mac, or Linux X11, click a text field in another app. Hold <strong>Ctrl+Shift+F9</strong> (<strong>Ctrl+Shift+Space</strong> on a Mac), speak, and release. Hanasu pastes into the original window when it can verify the target.</li><li>Use <strong>Settings</strong> to change the shortcut or pick <strong>Toggle</strong> for two presses or <strong>Auto</strong> for either a tap or a hold. You can also choose a microphone, input channel, preferences for speech languages, or feedback sound.</li></ol>
+        <p>On Wayland, use the Home buttons and paste manually. If focus changes or the target is a recognized terminal, Hanasu leaves the text on the clipboard. Each dictation can last up to 30 minutes.</p>
         <p>Use <strong>Dictionary</strong> for names or terms the provider mishears. In <strong>Snippets</strong>, map a phrase you say on its own to text you want inserted as-is.</p>
       </section>
 
@@ -111,7 +113,7 @@
 
       <section id="meetings" aria-labelledby="meetings-title">
         <h2 id="meetings-title">Meetings</h2>
-        <p>Open <strong>Meetings</strong> and choose <strong>Start recording</strong>. Turn on <strong>Record the computer’s sound</strong> to include the other people on a call. Ask everyone before you record. Choose <strong>Stop recording</strong> when you finish, then <strong>Summarize</strong>, ask a question, or export the transcript.</p>
+        <p>Open <strong>Meetings</strong> and choose <strong>Start recording</strong>. Turn on <strong>Record the computer’s sound</strong> to include the other people on a call. On a Mac, this needs macOS 14.6 or later. Ask everyone before you record. Choose <strong>Stop recording</strong> when you finish, then <strong>Summarize</strong>, ask a question, or export the transcript.</p>
         <p>The transcript uses the provider you chose in Setup. Summaries and answers use the cleanup model from Styles.</p>
       </section>
       <section id="edit" aria-labelledby="edit-title">
@@ -130,8 +132,8 @@
 
       <section id="update" aria-labelledby="update-title">
         <h2 id="update-title">Updates and removal</h2>
-        <p>Starting with v0.4.4, Hanasu checks for updates at startup. Open <strong>About → App updates</strong> to check manually or select <strong>Install update</strong> to apply a new version and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, use the install instructions above once. Your saved settings, keys, and history carry forward. On the first launch after an upgrade, Hanasu shows <strong>What’s new</strong>. Turn that dialog off in About.</p>
-        <p>To uninstall, use Windows <strong>Installed apps</strong>, delete the portable EXE, or run <code>sudo apt remove hanasu-dictation</code> on Ubuntu. The app data stays in place for reinstalling. Turn off <strong>Launch at login</strong> first if you enabled it.</p>
+        <p>Starting with v0.4.4, Hanasu checks for updates at startup. Open <strong>About → App updates</strong> to check manually or select <strong>Install update</strong> to apply a new version and restart. Ubuntu asks for system authorization. The Mac app doesn’t update itself yet, so download the new DMG and replace the app. If you are on v0.4.3 or earlier, use the install instructions above once. Your saved settings, keys, and history carry forward. On the first launch after an upgrade, Hanasu shows <strong>What’s new</strong>. Turn that dialog off in About.</p>
+        <p>To uninstall, use Windows <strong>Installed apps</strong>, delete the portable EXE, move Hanasu from Applications to the Trash on a Mac, or run <code>sudo apt remove hanasu-dictation</code> on Ubuntu. The app data stays in place for reinstalling. Turn off <strong>Launch at login</strong> first if you enabled it.</p>
       </section>
 
       <section id="troubleshooting" aria-labelledby="troubleshooting-title">
@@ -139,6 +141,7 @@
         <details><summary>ChatGPT sign-in doesn’t finish</summary><p>Choose <strong>Sign in with ChatGPT</strong> again and keep Hanasu open until the browser says you’re signed in. Sign-in uses local port 1455 or 1457. If both are taken, Hanasu v0.5.0 and later shows a code to enter on the OpenAI page that opens. Use the browser with the ChatGPT account and workspace you want Hanasu to use. A sign-in can succeed even if the workspace does not allow transcription.</p></details>
         <details><summary>The microphone or channel doesn’t work</summary><p>Check system microphone permissions and input levels. In <strong>Settings → Sound</strong>, refresh the device list and select the microphone you want. If you’re unsure which channel carries your voice, try <strong>Average all channels</strong>.</p></details>
         <details><summary>The shortcut or paste doesn’t work</summary><p>On Wayland, use Home and paste manually. On Windows and X11, verify the shortcut is available in Settings and test it in a text editor. Keep the original window in focus. For a recognized terminal, elevated window, or other unsuitable target, paste using the clipboard.</p></details>
+        <details><summary>Hanasu doesn’t paste on my Mac</summary><p>Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong> and turn on Hanasu, then quit and reopen it. If it was already on after an update, remove Hanasu from the list and add it again. Terminals get the text on the clipboard instead.</p></details>
         <details><summary>The endpoint rejects a recording</summary><p>Check the URL, model, key, and provider permissions. On Linux, make sure your desktop keyring is running and unlocked if you use a saved key. If only cleanup fails, verify the chat completions model separately in Styles.</p></details>
         <details><summary>The Windows window won’t open</summary><p>Install or repair <a href="https://developer.microsoft.com/microsoft-edge/webview2/">Microsoft Edge WebView2 Runtime</a>. If Hanasu is already running, open it from the Start menu or tray. The installer is per user; it doesn’t need elevated permissions.</p></details>
         <p>For other issues, use <strong>About → Log directory</strong> and <a href="https://github.com/MantakaMahir/hanasu/issues">report the problem on GitHub</a> with your OS, app version, and what you tried.</p>
@@ -148,10 +151,10 @@
         <h2 id="privacy-title">Hanasu privacy policy</h2>
         <h3>Audio and text sent to your providers</h3>
         <p>When you dictate or transcribe a file, Hanasu sends audio directly to the transcription provider you chose. With an on-device model, audio stays on your computer. The request can also include dictionary hints and language preferences. If you enable text cleanup, Hanasu sends transcript text and cleanup instructions to the configured cleanup provider. Hanasu does not operate a server that receives your audio or transcripts.</p>
-        <p>For the ChatGPT connection, Hanasu saves your sign-in in Windows Credential Manager or the Linux desktop keyring. Signing out in Setup removes it. OpenAI handles data it receives under its <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. If you use a custom endpoint for transcription or cleanup, check that provider’s policy for how it uses and retains your data.</p>
+        <p>For the ChatGPT connection, Hanasu saves your sign-in in Windows Credential Manager, your Mac’s Keychain, or the Linux desktop keyring. Signing out in Setup removes it. OpenAI handles data it receives under its <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. If you use a custom endpoint for transcription or cleanup, check that provider’s policy for how it uses and retains your data.</p>
         <h3>Data stored on your device</h3>
         <p>Settings, dictionary entries, snippets, styles, and saved transcript history are stored locally. Notes, stats, and meetings are stored there too. While you dictate, the audio is saved on your computer and deleted once the text is delivered; if a dictation fails, it stays until you transcribe or delete it. Other recording copies are saved only if you enable that option. You can delete dictations in History and change history and recording retention in Settings.</p>
-        <p>On Windows, the local library is under <code>%LOCALAPPDATA%\DesktopDictation</code> and settings are in the user registry. On Ubuntu, Hanasu uses <code>~/.local/share/Flow</code> and <code>~/.config/Flow</code> unless you’ve customized the XDG locations. Custom API keys are scoped to the configured URL and stored in Windows Credential Manager or the Linux Secret Service keyring.</p>
+        <p>On Windows, the local library is under <code>%LOCALAPPDATA%\DesktopDictation</code> and settings are in the user registry. On a Mac, everything is in <code>~/Library/Application Support/Hanasu</code>. On Ubuntu, Hanasu uses <code>~/.local/share/Flow</code> and <code>~/.config/Flow</code> unless you’ve customized the XDG locations. Custom API keys are scoped to the configured URL and stored in Windows Credential Manager, your Mac’s Keychain, or the Linux Secret Service keyring.</p>
         <h3>Downloads, updates, and support</h3>
         <p>The website is hosted on GitHub Pages. App downloads and update checks contact GitHub. See <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a>. You can turn off automatic update checks in About.</p>
         <p>For privacy questions, email <a href="mailto:mantakamahir@gmail.com">mantakamahir@gmail.com</a>. GitHub issues are public, so remove any private transcripts, recordings, and credentials before attaching logs.</p>
