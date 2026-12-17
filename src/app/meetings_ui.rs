@@ -1,7 +1,7 @@
 //! The Meetings view: recording, live transcription, speakers, summaries, and questions.
 //! Background threads report back as `Event::Meeting`, like every other worker.
 
-use super::{App, Event, Phase};
+use super::{App, Event, Phase, platform};
 use crate::audio::Playback;
 use crate::media::MediaReader;
 use crate::meetings::store::{self, Meeting, Status};
@@ -988,7 +988,8 @@ impl App {
                 "recording": recording,
                 "folders": self.meetings.folders,
                 "trash": self.meetings.trash.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
-                "shortcut_limit": self.desktop.shortcut_limit(),
+                // GNOME on Wayland holds the shortcut for Hanasu instead.
+                "shortcut_limit": self.desktop.shortcut_limit().filter(|_| platform::system_shortcut().is_none()),
                 "meetings": self.meetings.list.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
                 "can_assist": self.settings.can_clean_up(),
                 "assist_hint": assist::NEEDS_BACKEND,
@@ -1340,13 +1341,13 @@ impl App {
         if !self.meetings.hotkey.is_some_and(|key| key.id() == id) {
             return false;
         }
-        let shown = Some(Duration::from_secs(3));
         self.toggle_meeting_shortcut();
         true
     }
 
     /// The meeting shortcut, pressed in any app: starts a meeting, or stops the one recording.
     pub(super) fn toggle_meeting_shortcut(&mut self) {
+        let shown = Some(Duration::from_secs(3));
         if let Some(recording) = &self.meetings.recording {
             recording.shared.stop.store(true, Ordering::Relaxed);
             self.play_cue(false);
@@ -1367,12 +1368,20 @@ impl App {
                 Err(error) => self.notice(error, true),
             }
         }
-        true
     }
 
     fn save_meeting_shortcut(&mut self, shortcut: &str) -> Result<(), &'static str> {
         if let Some(limit) = self.desktop.shortcut_limit() {
-            return Err(limit);
+            platform::system_shortcut().ok_or(limit)?;
+            optional_shortcut(shortcut, false)?;
+            platform::set_system_action(super::MEETING_SLOT, shortcut.trim())?;
+            self.meetings.config = Config {
+                shortcut: shortcut.trim().into(),
+                ..self.meetings.config.clone()
+            };
+            self.meetings.config.save(&self.data_dir)?;
+            self.refresh_meetings();
+            return Ok(());
         }
         let key = optional_shortcut(shortcut, false)?;
         if key.is_some() && key == self.meetings.hotkey {

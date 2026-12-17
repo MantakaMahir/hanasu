@@ -44,6 +44,8 @@ mod meetings_ui;
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
 
+/// The system shortcut slot (GNOME on Wayland) that starts and stops a meeting.
+const MEETING_SLOT: usize = 4;
 const APP_NAME: &str = "Hanasu";
 const TICK_MS: u32 = 16;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -1949,6 +1951,7 @@ impl App {
             Command::Meeting { request } => self.meeting_request(request)?,
             Command::Sync(command) => self.sync_command(command)?,
             Command::ToggleRecording | Command::ToggleSystemShortcut => self.toggle_recording()?,
+            Command::ToggleAssist { slot: MEETING_SLOT } => self.toggle_meeting_shortcut(),
             Command::ToggleAssist { slot } => self.toggle_assist(slot)?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),

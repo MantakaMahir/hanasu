@@ -128,10 +128,11 @@ pub fn set_system_shortcut(shortcut: &str) -> Result<(), &'static str> {
     set_binding(KEYBINDING_PATH, APP_NAME, TOGGLE, shortcut)
 }
 
-/// The GNOME actions for Rewrite by voice (slot 2) and Ask Hanasu (slot 3).
-pub(super) const ASSIST_ACTIONS: [(usize, &str, &str); 2] = [
+/// The GNOME actions for Rewrite by voice (slot 2), Ask Hanasu (slot 3), and meetings.
+pub(super) const ASSIST_ACTIONS: [(usize, &str, &str); 3] = [
     (2, "rewrite-by-voice", "Hanasu: Rewrite by voice"),
     (3, "ask-hanasu", "Hanasu: Ask"),
+    (crate::app::MEETING_SLOT, "record-meeting", "Hanasu: Record meeting"),
 ];
 
 /// Lets GNOME hold an extra shortcut slot, or removes it when `shortcut` is empty.
