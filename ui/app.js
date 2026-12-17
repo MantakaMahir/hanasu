@@ -392,14 +392,14 @@ function renderDictionary() {
   else if (sort === "used") words.sort((a, b) => (uses[b] || 0) - (uses[a] || 0));
   else if (sort === "starred") words.sort((a, b) => Number(starred.has(b)) - Number(starred.has(a)));
   list.replaceChildren(...words.map((word) => {
-    const row = el("div", "row");
+    const row = el("div", "row word-chip");
     const count = uses[word] || 0;
+    if (count) row.title = `Used ${prettyNumber.format(count)} ${count === 1 ? "time" : "times"}`;
     const star = iconButton("star", starred.has(word) ? `Unstar ${word}` : `Star ${word}`, "star_word", { word });
     star.setAttribute("aria-pressed", String(starred.has(word)));
     const actions = el("div", "row-actions");
-    if (count) actions.append(el("span", "word-uses", `Used ${prettyNumber.format(count)} ${count === 1 ? "time" : "times"}`));
     actions.append(star, iconButton("trash", `Remove ${word}`, "remove_word", { word }));
-    row.append(el("span", "row-text", word), actions);
+    row.append(el("span", "row-text", word), ...(count ? [el("span", "word-uses", prettyNumber.format(count))] : []), actions);
     return row;
   }));
   if (!state.dictionary.length) list.append(empty("book", "Your dictionary is empty", "Add a name or phrase you want Hanasu to recognize."));
@@ -408,6 +408,7 @@ function renderDictionary() {
 function resetSnippetForm() {
   editingSnippet = null;
   $("snippet-form").reset();
+  $("snippet-text").style.height = "";
   $("save-snippet-label").textContent = "Add snippet";
   $("cancel-snippet").hidden = true;
 }
@@ -420,13 +421,16 @@ function renderSnippets() {
     const row = el("article", "row");
     const text = el("div", "row-text");
     text.append(el("h3", "", trigger), el("p", "helper", expansion));
-    if (inline || rich) {
-      const tags = el("div", "snippet-tags");
-      if (inline) tags.append(el("span", "tag", "Inside sentences"));
-      if (rich) tags.append(el("span", "tag", "Formatted"));
-      text.append(tags);
-    }
     const actions = el("div", "row-actions");
+    // Options switch right on the row, so the form stays two fields and a button.
+    for (const [flag, label, on, hint] of [["inline", "Inside sentences", inline, "Also expand inside sentences. Use two or more words."], ["rich", "Keep formatting", rich, "Bold, italic, links, and lists where the app supports them."]]) {
+      const toggle = el("button", "snippet-flag", label);
+      toggle.type = "button";
+      toggle.title = hint;
+      toggle.setAttribute("aria-pressed", String(on));
+      Object.assign(toggle.dataset, { action: "toggle_snippet_flag", trigger, flag });
+      actions.append(toggle);
+    }
     actions.append(iconButton("pen", `Edit ${trigger}`, "edit_snippet", { trigger }), iconButton("trash", `Delete ${trigger}`, "delete_snippet", { trigger }));
     row.append(text, actions);
     return row;
@@ -1370,6 +1374,7 @@ function handleAction(button) {
       break;
     case "remove_license":
       askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
+      $("snippet-text").dispatchEvent(new Event("input"));
       break;
     case "delete_app_style": send(action, { app, site: button.dataset.site ?? null }); break;
     case "close_answer": $("assistant-answer").hidden = true; break;
@@ -1381,6 +1386,11 @@ function handleAction(button) {
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
     case "check_chatgpt":
+    case "toggle_snippet_flag": {
+      const snippet = state.snippets.find((item) => item.trigger === trigger);
+      if (snippet) send("save_snippet", { previous: snippet.trigger, snippet: { ...snippet, [button.dataset.flag]: !snippet[button.dataset.flag] } });
+      break;
+    }
     case "check_for_updates":
     case "install_update":
     case "sign_in_chatgpt":
@@ -1660,6 +1670,27 @@ function saveSettings() {
       behavior: $("shortcut-behavior").value,
       cancel_shortcut: savedShortcut("cancel-shortcut"),
       languages: selectedLanguages(),
+// Filtering the language list is not a setting: keep it away from the form's save handlers.
+for (const type of ["input", "change"]) $("language-search").addEventListener(type, (event) => event.stopPropagation());
+$("language-search").addEventListener("input", () => {
+  const query = $("language-search").value.trim().toLocaleLowerCase();
+  $("language-options").querySelectorAll("label").forEach((label) => { label.hidden = Boolean(query) && !label.textContent.toLocaleLowerCase().includes(query); });
+});
+document.querySelector(".language-picker").addEventListener("toggle", (event) => {
+  if (event.target.open) $("language-search").focus();
+  else { $("language-search").value = ""; $("language-options").querySelectorAll("label").forEach((label) => { label.hidden = false; }); }
+});
+document.addEventListener("click", (event) => {
+  const picker = document.querySelector(".language-picker");
+  if (picker.open && !picker.contains(event.target)) picker.open = false;
+});
+// Searching models is not a provider change: keep it away from the form's handlers.
+for (const type of ["input", "change"]) $("model-search").addEventListener(type, (event) => event.stopPropagation());
+$("model-search").addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+$("model-search").addEventListener("input", () => {
+  const words = $("model-search").value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  $("local-models-more").querySelectorAll(".model-row").forEach((row) => { row.hidden = !words.every((word) => row.dataset.search.includes(word)); });
+});
       channel: Number($("input-channel").value) || null,
       mute_while_recording: $("mute-while-recording").checked,
       audio_feedback: $("audio-feedback").checked,
@@ -1957,3 +1988,9 @@ if (isMac) {
 
 updateRecordButton();
 send("ready");
+
+// The snippet text box grows with what's typed, from one line.
+$("snippet-text").addEventListener("input", (event) => {
+  event.target.style.height = "";
+  event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+});

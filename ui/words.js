@@ -65,7 +65,7 @@ function resetReplacementForm() {
   editingReplacement = null;
   $("replacement-form").reset();
   $("replacement-title").textContent = "Replacements";
-  $("save-replacement").lastChild.textContent = "Add";
+  $("save-replacement").lastChild.textContent = "Add replacement";
   $("cancel-replacement").hidden = true;
 }
 

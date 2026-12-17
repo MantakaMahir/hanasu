@@ -242,7 +242,7 @@
           <div class="section-heading"><h2 id="replacement-title">Replacements</h2><span class="helper" id="replacement-count"></span></div>
           <p class="section-note">Fixes words after every dictation, like “hana sue” → “Hanasu”.</p>
           <form id="replacement-form">
-            <div class="field-row"><label class="sr-only" for="replacement-from">Words to replace</label><input id="replacement-from" maxlength="100" placeholder="Heard as, e.g. hana sue" required><label class="sr-only" for="replacement-to">Replace with</label><input id="replacement-to" maxlength="200" placeholder="Write as, e.g. Hanasu" required><button class="button primary" type="submit" id="save-replacement"><span data-icon="plus"></span>Add</button><button type="button" class="button quiet" id="cancel-replacement" data-action="cancel_replacement" hidden>Cancel edit</button></div>
+            <div class="field-row"><label class="sr-only" for="replacement-from">Words to replace</label><input id="replacement-from" maxlength="100" placeholder="Heard as, e.g. hana sue" required><label class="sr-only" for="replacement-to">Replace with</label><input id="replacement-to" maxlength="200" placeholder="Write as, e.g. Hanasu" required><button class="button primary" type="submit" id="save-replacement"><span data-icon="plus"></span>Add replacement</button><button type="button" class="button quiet" id="cancel-replacement" data-action="cancel_replacement" hidden>Cancel edit</button></div>
           </form>
           <div id="replacement-list" class="list"></div>
           </div>
@@ -253,7 +253,7 @@
             <label class="sr-only" for="snippet-trigger">Spoken phrase</label><input id="snippet-trigger" maxlength="100" required placeholder="Say, e.g. my email">
             <label class="sr-only" for="snippet-text">Insert this text</label><textarea id="snippet-text" rows="1" maxlength="2000" required placeholder="Type, e.g. hello@example.com"></textarea>
             <div class="snippet-actions"><button type="submit" class="button primary" id="save-snippet"><span data-icon="plus"></span><span id="save-snippet-label">Add snippet</span></button><button type="button" class="button quiet" id="cancel-snippet" data-action="cancel_snippet" hidden>Cancel edit</button></div>
-            <div class="snippet-options"><label title="Also inside sentences. Use two or more words."><input id="snippet-inline" type="checkbox">Inside sentences</label><label title="Bold, italic, links, and lists where the app supports them."><input id="snippet-rich" type="checkbox">Keep formatting</label></div>
+            <div class="snippet-options" hidden><label title="Also inside sentences. Use two or more words."><input id="snippet-inline" type="checkbox">Inside sentences</label><label title="Bold, italic, links, and lists where the app supports them."><input id="snippet-rich" type="checkbox">Keep formatting</label></div>
           </form>
           <div id="snippet-list" class="list"></div>
           <section id="team-snippets" aria-labelledby="team-snippets-title" hidden>
