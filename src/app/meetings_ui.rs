@@ -1341,6 +1341,12 @@ impl App {
             return false;
         }
         let shown = Some(Duration::from_secs(3));
+        self.toggle_meeting_shortcut();
+        true
+    }
+
+    /// The meeting shortcut, pressed in any app: starts a meeting, or stops the one recording.
+    pub(super) fn toggle_meeting_shortcut(&mut self) {
         if let Some(recording) = &self.meetings.recording {
             recording.shared.stop.store(true, Ordering::Relaxed);
             self.play_cue(false);
