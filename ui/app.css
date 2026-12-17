@@ -349,7 +349,7 @@ select option { background: var(--surface); color: var(--foreground); }
 .setting-row > select, .setting-row > input:not([type="checkbox"]), .setting-row > .inline-controls { width: min(46%, 18rem); flex: none; }
 .setting-row > label, .setting-row strong, .setting-row > div > label { font-size: .9375rem; font-weight: 500; }
 .setting-row small { font-size: .875rem; }
-.settings-group .language-row { display: grid; gap: .375rem; }
+
 #app-data-path, #app-log-path { text-overflow: ellipsis; }
 .path-row input[readonly] { font-size: .875rem; color: var(--secondary); }
 .version-label, .volume-value { font-variant-numeric: tabular-nums; color: var(--secondary); }
