@@ -223,9 +223,9 @@ enum Event {
     OpenDashboard,
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
-    ChatGptChecked(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptChecked(Result<chatgpt::Account, chatgpt::SetupError>),
     ChatGptSignInPage(chatgpt::SignInPage),
-    ChatGptSignedIn(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptSignedIn(Result<chatgpt::Account, chatgpt::SetupError>),
     ChatGptLogout(Result<(), chatgpt::SetupError>),
     ModelProgress {
         id: &'static str,
@@ -572,7 +572,7 @@ struct App {
     playback_event_at: Option<Instant>,
     output_mute: Option<OutputMute>,
     chatgpt_connection: ChatGptConnection,
-    chatgpt_account: Option<String>,
+    chatgpt_account: Option<chatgpt::Account>,
     chatgpt_sign_in: Option<chatgpt::SignIn>,
     /// The code to type into the sign-in page, when it needs one.
     chatgpt_code: Option<String>,
@@ -2555,7 +2555,7 @@ impl App {
             Event::ChatGptChecked(result) => {
                 let connection = match result {
                     Ok(account) => {
-                        self.chatgpt_account = account;
+                        self.chatgpt_account = Some(account);
                         ChatGptConnection::SignedIn
                     }
                     Err(error) => error.into(),
@@ -2578,7 +2578,7 @@ impl App {
                 if self.chatgpt_sign_in.take().is_some() {
                     match result {
                         Ok(account) => {
-                            self.chatgpt_account = account;
+                            self.chatgpt_account = Some(account);
                             self.set_chatgpt_connection(ChatGptConnection::SignedIn);
                             self.dashboard.show();
                         }

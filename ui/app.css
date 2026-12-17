@@ -130,9 +130,9 @@ svg { display: block; }
 .profile-button:hover { background: var(--surface); }
 .sidebar-footer:has([aria-current="page"], :popover-open) .profile-button { background: var(--surface-raised); }
 .profile-avatar { position: relative; display: grid; flex: none; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); }
-.profile-identity { display: grid; min-width: 0; font-size: .75rem; line-height: 1rem; }
+.profile-identity { display: grid; min-width: 0; font-size: .875rem; line-height: 1rem; }
 .profile-identity > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-identity strong { font-size: .8125rem; line-height: 1.25rem; font-weight: 500; }
+.profile-identity strong { font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
 #profile-email { color: var(--secondary); }
 .profile-menu { position: fixed; inset: auto auto 4.25rem .625rem; width: 12.6875rem; margin: 0; padding: .5rem; background: var(--surface); color: var(--foreground); border: 1px solid var(--border-strong); border-radius: var(--radius); }
 .profile-menu:popover-open { animation: menu-in .16s var(--ease-out); }
