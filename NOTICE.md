@@ -4,7 +4,7 @@ The bundled Inter font is distributed under the SIL Open Font License; its notic
 
 On-device transcription uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT). The model list in `assets/models.json` is derived from the catalog of [Handy](https://github.com/cjpais/Handy) (MIT, Copyright (c) CJ Pais). Models are downloaded on request from Hugging Face and keep their own licenses, which Setup shows beside each model.
 
-The instructions for meeting summaries in `src/meetings/assist.rs` and the way calls are noticed are adapted from [Yogurt](https://github.com/FrigadeHQ/yogurt), by way of Lipikar, under this license:
+The instructions for meeting summaries in `src/meetings/assist.rs`, the way calls are noticed, the rules for made-up lines in `src/meetings/made_up.rs`, and reading speaker names from call windows in `src/meetings/callnames` are adapted from [Yogurt](https://github.com/FrigadeHQ/yogurt), by way of Lipikar, under this license:
 
 ```text
 MIT License
