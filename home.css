@@ -160,11 +160,11 @@ button.tab[aria-pressed="false"] span { display: none; }
 /* Download and footer */
 .get { padding-block: var(--pad) clamp(56px, 7vw, 96px); border-radius: var(--round) var(--round) 0 0; background: var(--indigo); color: #fff; text-align: center; }
 .get h2 { font-size: clamp(3.25rem, 9vw, 8rem); }
-.dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 64px 0 28px; text-align: left; }
-.dl-card { padding: clamp(26px, 3.5vw, 44px); border-radius: 32px; background: var(--paper); color: var(--ink); }
+.dl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 64px 0 28px; text-align: left; }
+.dl-card { display: flex; flex-direction: column; padding: clamp(26px, 3.5vw, 44px); border-radius: 32px; background: var(--paper); color: var(--ink); }
 .dl-card p { margin-top: 8px; color: var(--soft); }
 .dl-card .package-note { max-width: 46ch; margin: 18px 0 26px; color: var(--ink); }
-.dl-card .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.dl-card .btn-row { margin-top: auto; display: flex; flex-wrap: wrap; gap: 10px; }
 .dl-card .btn:first-child { width: 100%; min-height: 54px; }
 .dl-card .btn.ghost { flex: 1 1 auto; border-color: var(--line); }
 .dl-card .btn.ghost:hover { border-color: var(--ink); }
