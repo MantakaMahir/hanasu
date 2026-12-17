@@ -10,6 +10,11 @@ const meetingState = {
   playTimer: 0,
   searchTimer: 0,
   tab: "summary",
+  summary: "",
+  canEdit: false,
+  lines: [],
+  // The folder shown in the list: null for all meetings, its ID, or "trash".
+  folder: null,
   wasSummarizing: false,
   notesTimer: 0,
   notesRevision: 0,
@@ -44,40 +49,11 @@ const meetingStatusText = {
   incomplete: "Not fully transcribed",
 };
 
-// Writes the small part of Markdown that summaries use: headings, nested bullets, and bold.
-function meetingProse(text) {
-  const inline = (target, value) => {
-    value.split(/(\*\*[^*]+\*\*)/).filter(Boolean).forEach((part) => {
-      target.append(part.startsWith("**") && part.length > 4 ? el("strong", "", part.slice(2, -2)) : part);
-    });
-    return target;
-  };
-  const out = document.createDocumentFragment();
-  let lists = [];
-  for (const raw of text.split("\n")) {
-    if (!raw.trim()) continue;
-    const heading = raw.match(/^\s*#{1,6}\s+(.*)$/);
-    const bullet = raw.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
-    if (bullet) {
-      const depth = bullet[1].replace(/\t/g, "  ").length;
-      while (lists.length && lists.at(-1).depth > depth) lists.pop();
-      if (!lists.length || lists.at(-1).depth < depth) {
-        const list = el("ul");
-        (lists.at(-1)?.list.lastElementChild ?? out).append(list);
-        lists.push({ depth, list });
-      }
-      lists.at(-1).list.append(inline(el("li"), bullet[2]));
-    } else {
-      lists = [];
-      out.append(inline(el(heading ? "h3" : "p"), heading ? heading[1].replace(/\*\*/g, "") : raw.trim()));
-    }
-  }
-  return out;
-}
+const meetingTabs = ["summary", "notes", "transcript", "ask"];
 
 function showMeetingTab(tab) {
   meetingState.tab = tab;
-  for (const name of ["summary", "notes", "transcript"]) {
+  for (const name of meetingTabs) {
     const selected = name === tab;
     const button = $(`meeting-tab-${name}`);
     button.setAttribute("aria-selected", String(selected));
@@ -119,10 +95,15 @@ function renderMeetings(data) {
   $("meeting-model-actions").hidden = !downloading;
   if (downloading) $("meeting-model-status").textContent = `Downloading the speaker model… ${Math.floor(model.received * 100 / model.size)}%`;
   $("meeting-speakers-note").textContent = model.installed || !config.separate_speakers
-    ? "Labels up to four people on a call as Speaker 1, 2, and so on. Runs on this computer."
-    : `Labels up to four people on a call as Speaker 1, 2, and so on. Runs on this computer after a ${Math.round(model.size / 1e6)} MB download (${model.license}).`;
+    ? "Labels up to four people as Speaker 1, 2, and so on, on a call or around one microphone. Runs on this computer."
+    : `Labels up to four people as Speaker 1, 2, and so on, on a call or around one microphone. Runs on this computer after a ${Math.round(model.size / 1e6)} MB download (${model.license}).`;
 
-  document.querySelectorAll("[data-m=start], #record-more").forEach((button) => { button.disabled = Boolean(recording); });
+  document.querySelectorAll("[data-m=start], [data-m=continue], #record-more").forEach((button) => { button.disabled = Boolean(recording); });
+  if (document.activeElement !== $("meeting-shortcut")) $("meeting-shortcut").value = shownShortcut(config.shortcut);
+  $("meeting-shortcut").disabled = Boolean(data.shortcut_limit);
+  $("meeting-shortcut-note").textContent = data.shortcut_limit
+    ? "Global shortcuts aren’t available in this desktop session."
+    : "Starts and stops a recording from any app. Press Delete to remove it.";
   $("meeting-live-text").textContent = recording?.paused ? "Paused" : "Recording";
   $("meeting-live").dataset.paused = String(Boolean(recording?.paused));
   $("meeting-indicator").dataset.paused = String(Boolean(recording?.paused));
@@ -133,11 +114,11 @@ function renderMeetings(data) {
   $("meetings-link").dataset.recording = String(Boolean(recording));
   if (recording) updateMeetingClock(recording.elapsed_ms);
 
-  document.querySelectorAll(".meeting-ask button[type=submit]").forEach((button) => {
-    button.disabled = !data.can_assist || data.thinking;
-  });
-  renderMeetingList(data.meetings);
-  renderAskScope(data.meetings);
+  if (!data.trash.length && meetingState.folder === "trash") meetingState.folder = null;
+  if (typeof meetingState.folder === "number" && !data.folders.some((item) => item.id === meetingState.folder)) meetingState.folder = null;
+  renderFolders(data);
+  renderMeetingList(data);
+  renderAskScope(data);
   renderAsk();
   if (meetingState.open !== null && !data.meetings.some((row) => row.id === meetingState.open)) closeMeeting();
 }
@@ -147,8 +128,72 @@ function updateMeetingClock(ms) {
   $("meeting-indicator-clock").textContent = meetingClock(ms);
 }
 
-function renderMeetingList(rows) {
+// Folder names with their colors and icons, above the list.
+function renderFolders(data) {
+  const chip = (folder, label, iconName, color) => {
+    const button = el("button", "folder-chip");
+    button.type = "button";
+    button.dataset.m = folder === undefined ? "new_folder" : "folder";
+    if (folder !== undefined) {
+      button.dataset.folder = folder ?? "";
+      button.setAttribute("aria-pressed", String(folder === meetingState.folder));
+    }
+    if (color) button.dataset.color = color;
+    button.append(icon(iconName), label);
+    return button;
+  };
+  $("meeting-folders").replaceChildren(
+    chip(null, "All", "people"),
+    ...data.folders.map((folder) => chip(folder.id, folder.name, folder.icon, folder.color)),
+    chip(undefined, data.folders.length ? "New" : "New folder", "plus"),
+  );
+  const trash = meetingState.folder === "trash";
+  $("folder-edit").hidden = typeof meetingState.folder !== "number";
+  $("trash-open").hidden = !data.trash.length;
+  $("trash-open").setAttribute("aria-pressed", String(trash));
+  $("trash-note").hidden = !trash;
+
+  const select = $("meeting-folder");
+  if (document.activeElement === select) return;
+  const option = (value, label) => Object.assign(el("option", "", label), { value });
+  const row = data.meetings.find((item) => item.id === meetingState.open);
+  select.replaceChildren(option("", "No folder"), ...data.folders.map((folder) => option(String(folder.id), folder.name)), option("new", "New folder…"));
+  select.value = String(row?.folder ?? "");
+}
+
+function trashRow(row) {
+  const item = el("div", "meeting-row");
+  const tile = el("span", "meeting-tile");
+  tile.append(icon("trash"));
+  const text = el("span", "meeting-row-text");
+  const left = Math.max(1, 30 - Math.floor((Date.now() - row.deleted_at) / 864e5));
+  text.append(el("strong", "", meetingTitle(row)), el("span", "", `${meetingDate(row.created_at)} · ${left} ${left === 1 ? "day" : "days"} left`));
+  const restore = el("button", "button outline", "Restore");
+  const remove = el("button", "icon-button");
+  for (const [button, action] of [[restore, "restore"], [remove, "delete_forever"]]) {
+    button.type = "button";
+    Object.assign(button.dataset, { m: action, id: row.id });
+  }
+  restore.setAttribute("aria-label", `Restore ${meetingTitle(row)}`);
+  remove.title = "Delete for good";
+  remove.setAttribute("aria-label", `Delete ${meetingTitle(row)} for good`);
+  remove.append(icon("trash"));
+  item.append(tile, text, restore, remove);
+  return item;
+}
+
+function renderMeetingList({ meetings, trash, folders }) {
   const list = $("meeting-list");
+  const { folder } = meetingState;
+  if (folder === "trash") {
+    list.replaceChildren(...trash.map(trashRow));
+    return;
+  }
+  const rows = folder === null ? meetings : meetings.filter((row) => row.folder === folder);
+  if (!rows.length && folder !== null) {
+    list.replaceChildren(empty("folder", "Nothing in this folder", "Meetings you record from here go into this folder. You can also open a meeting and choose a folder for it."));
+    return;
+  }
   if (!rows.length) {
     list.replaceChildren(empty("people", "No meetings yet", "Start recording when a call or a conversation begins. The transcript appears here."));
     return;
@@ -164,7 +209,9 @@ function renderMeetingList(rows) {
     item.dataset.m = "open";
     item.dataset.id = row.id;
     const tile = el("span", "meeting-tile");
-    tile.append(row.status === "recording" ? el("span", "meeting-dot") : icon(row.people.length > 1 ? "people" : "note"));
+    const own = folders.find((item) => item.id === row.folder);
+    if (own) tile.dataset.color = own.color;
+    tile.append(row.status === "recording" ? el("span", "meeting-dot") : icon(own?.icon || (row.people.length > 1 ? "people" : "note")));
     const text = el("span", "meeting-row-text");
     text.append(el("strong", "", meetingTitle(row)), el("span", "", meetingStatusText[row.status] || peopleText(row.people)));
     const when = el("span", "meeting-when");
@@ -205,19 +252,27 @@ function renderMeeting(data) {
   }
   const meeting = data.meeting;
   const switching = meetingState.open !== meeting.id || $("meeting-detail").hidden;
-  if (switching) saveMeetingNotes();
+  if (switching) {
+    saveMeetingNotes();
+    stopEditing();
+    clearFind();
+  }
   meetingState.open = meeting.id;
   meetingState.names = data.speaker_names;
+  meetingState.lines = meeting.lines;
+  if (!summaryEdit.on) meetingState.summary = meeting.summary || "";
+  if (switching && meetingState.data) renderFolders(meetingState.data);
   $("meetings-home").hidden = true;
   $("meeting-detail").hidden = false;
   if (switching || document.activeElement !== $("meeting-title")) $("meeting-title").value = meeting.title;
   $("meeting-title").placeholder = meetingTitle({ ...meeting, title: "" });
   const facts = [meetingDate(meeting.created_at), meetingClock(meeting.duration_ms)];
   if (data.recording) facts.pop();
-  else if (data.transcribing) facts.push("Transcribing");
+  else if (data.transcribing) facts.push(data.again ? "Transcribing again" : meeting.uploaded && !meeting.duration_ms ? "Reading the file" : "Transcribing");
   else if (data.separating) facts.push("Telling speakers apart");
   else if (meeting.status === "incomplete") facts.push("Not fully transcribed");
-  if (!meeting.system_audio) facts.push("Microphone only");
+  if (meeting.uploaded) facts.push("From a file");
+  else if (!meeting.system_audio) facts.push("Microphone only");
   $("meeting-meta").textContent = facts.join(" · ");
   $("meeting-problem").textContent = meeting.problem || "";
   $("meeting-problem").hidden = !meeting.problem;
@@ -225,17 +280,23 @@ function renderMeeting(data) {
   $("meeting-note").hidden = !meeting.note;
   $("meeting-transcribe").hidden = data.recording || data.transcribing || meeting.status !== "incomplete";
   const model = meetingState.data?.speaker_model;
-  $("meeting-separate").hidden = !model?.installed || !meeting.system_audio || data.recording || data.transcribing || data.separating || !meeting.lines.length;
+  $("meeting-separate").hidden = !model?.installed || data.recording || data.transcribing || data.separating || !meeting.lines.length;
   $("meeting-live").hidden = !data.recording;
   $("meeting-tools").hidden = data.recording;
+  $("meeting-again").hidden = data.transcribing || data.separating || !data.has_audio.some(Boolean);
+  document.querySelector("#meeting-tools [data-m=continue]").hidden = data.transcribing || data.separating;
 
   const summarizing = meetingState.data?.summarizing === meeting.id;
   const summary = $("meeting-summary");
   summary.dataset.busy = String(summarizing);
-  if (summarizing) summary.replaceChildren(el("p", "helper", "Writing the summary…"));
+  if (summarizing) stopEditing();
+  if (summaryEdit.on) { /* The text being typed stays. */ }
+  else if (summarizing) summary.replaceChildren(el("p", "helper", "Writing the summary…"));
   else if (meeting.summary) summary.replaceChildren(meetingProse(meeting.summary));
   else summary.replaceChildren(el("p", "helper", summaryHint(meeting, data)));
-  $("meeting-rewrite").hidden = data.recording || data.transcribing || summarizing || !meeting.lines.length || !meetingState.data?.can_assist;
+  meetingState.canEdit = !data.recording && !data.transcribing && !summarizing;
+  showSummaryTools();
+  $("meeting-rewrite").hidden = summaryEdit.on || data.recording || data.transcribing || summarizing || !meeting.lines.length || !meetingState.data?.can_assist;
   $("meeting-summarize").textContent = meeting.summary ? "Write again" : "Write summary";
   $("meeting-summarize").className = meeting.summary ? "button outline" : "button primary";
   $("meeting-summarize").disabled = Boolean(meetingState.data?.thinking);
@@ -260,15 +321,15 @@ function renderMeeting(data) {
     }));
   }
   if (switching) {
-    $("meeting-answer").hidden = true;
     $("meeting-question").value = "";
+    renderMeetingAsk();
     $("meeting-request").value = "";
-    const searched = meetingState.scrollTo !== null && meetingState.scrollTo !== undefined;
-    showMeetingTab(searched ? "transcript" : data.recording ? "notes" : meeting.summary || summarizing ? "summary" : "transcript");
+    showMeetingTab(data.recording ? "notes" : meeting.summary || summarizing ? "summary" : "transcript");
     $("meeting-tab-summary").scrollIntoView?.({ block: "nearest" });
   } else if (summarizing && !meetingState.wasSummarizing && !$("meeting-notes-panel").contains(document.activeElement)) {
     showMeetingTab("summary");
   }
+  if (meetingState.scrollTo !== null && meetingState.scrollTo !== undefined) showMeetingTab("transcript");
   meetingState.wasSummarizing = summarizing;
   renderTranscript(meeting.lines, data.recording || data.transcribing);
 }
@@ -310,6 +371,7 @@ function renderTranscript(lines, live) {
   }
   list.replaceChildren(...lines.map(transcriptLine));
   markTurns();
+  if ($("transcript-find").value) markFound();
   markPlaying();
 }
 
@@ -324,6 +386,7 @@ function markTurns() {
 
 function closeMeeting() {
   saveMeetingNotes();
+  stopEditing();
   meetingState.open = null;
   $("meeting-detail").hidden = true;
   $("meetings-home").hidden = false;
@@ -362,15 +425,6 @@ function renderSearch(data) {
   }));
 }
 
-function showAnswer(target, data) {
-  const box = $(target);
-  box.hidden = false;
-  box.dataset.failed = String(data.failed);
-  const text = el("div", "meeting-prose");
-  text.append(data.failed ? el("p", "", data.text) : meetingProse(data.text));
-  box.replaceChildren(el("strong", "", data.question), text);
-}
-
 // The Ask page: chats about every meeting, or the ones chosen under the question.
 const askState = { chats: [], asking: null, chat: null };
 
@@ -384,16 +438,22 @@ function askRange(scope) {
     case "week": return { from: day(monday) };
     case "last_week": return { from: day(monday - 7), to: day(monday) };
     case "all": return {};
-    default: return { meeting: Number(scope) };
+    default: return scope.startsWith("folder:") ? { folder: Number(scope.slice(7)) } : { meeting: Number(scope) };
   }
 }
 
-function renderAskScope(rows) {
+function renderAskScope({ meetings: rows, folders }) {
   const select = $("ask-scope");
   const option = (value, label) => Object.assign(el("option", "", label), { value });
   const chosen = select.value || "all";
   const times = [["all", "All meetings"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "This week"], ["last_week", "Last week"]];
   const items = times.map(([value, label]) => option(value, label));
+  if (folders.length) {
+    const group = el("optgroup");
+    group.label = "A folder";
+    group.append(...folders.map((folder) => option(`folder:${folder.id}`, folder.name)));
+    items.push(group);
+  }
   if (rows.length) {
     const group = el("optgroup");
     group.label = "One meeting";
@@ -407,11 +467,40 @@ function renderAskScope(rows) {
 
 function askReady() {
   const data = meetingState.data;
-  $("ask-send").disabled = !data?.can_assist || data.thinking || !$("ask-question").value.trim();
+  const ready = data?.can_assist && !data.thinking;
+  $("ask-send").disabled = !ready || !$("ask-question").value.trim();
+  $("meeting-ask-send").disabled = !ready || !$("meeting-question").value.trim();
+}
+
+// The questions and answers of one chat.
+function askTurns(turns, asking, waiting) {
+  const thread = turns.flatMap((turn) => {
+    const answer = el("div", "meeting-prose ask-answer");
+    answer.dataset.failed = String(turn.failed);
+    answer.append(turn.failed ? el("p", "", turn.text) : meetingProse(turn.text));
+    return [el("p", "ask-asked", turn.question), answer];
+  });
+  if (asking) thread.push(el("p", "ask-asked", asking.question), el("p", "helper ask-wait", waiting));
+  return thread;
+}
+
+// The Ask tab of the open meeting. Its chat has the meeting's ID.
+function renderMeetingAsk() {
+  const id = meetingState.open;
+  const turns = askState.chats.find((item) => item.id === id)?.turns ?? [];
+  const asking = id !== null && askState.asking?.chat === id ? askState.asking : null;
+  const data = meetingState.data;
+  $("meeting-thread").replaceChildren(...askTurns(turns, asking, "Reading the meeting…"));
+  $("meeting-ask-panel").dataset.started = String(turns.length > 0 || Boolean(asking));
+  $("meeting-ideas").hidden = turns.length > 0 || Boolean(asking);
+  $("meeting-ask-clear").hidden = !turns.length || Boolean(asking);
+  $("meeting-ask-hint").textContent = data && !data.can_assist ? data.assist_hint : "";
+  askReady();
 }
 
 function renderAsk() {
-  const chat = askState.chats.find((item) => item.id === askState.chat);
+  const chats = askState.chats.filter((item) => !item.of_meeting);
+  const chat = chats.find((item) => item.id === askState.chat);
   const asking = askState.chat !== null && askState.asking?.chat === askState.chat ? askState.asking : null;
   const turns = chat?.turns ?? [];
   const started = turns.length > 0 || Boolean(asking);
@@ -419,22 +508,14 @@ function renderAsk() {
   $("ask-page").dataset.started = String(started);
   $("ask-title").classList.toggle("sr-only", started);
   $("ask-new").hidden = !started;
-  $("ask-history").hidden = !askState.chats.length;
+  $("ask-history").hidden = !chats.length;
   $("ask-ideas").hidden = started;
   if (data && !data.can_assist) $("ask-hint").textContent = data.assist_hint;
   else $("ask-hint").textContent = started ? "" : "Hanasu sends the parts that fit your question to the cleanup model you chose in Styles.";
-  askReady();
+  $("ask-thread").replaceChildren(...askTurns(turns, asking, "Looking through your meetings…"));
+  renderMeetingAsk();
 
-  const thread = turns.flatMap((turn) => {
-    const answer = el("div", "meeting-prose ask-answer");
-    answer.dataset.failed = String(turn.failed);
-    answer.append(turn.failed ? el("p", "", turn.text) : meetingProse(turn.text));
-    return [el("p", "ask-asked", turn.question), answer];
-  });
-  if (asking) thread.push(el("p", "ask-asked", asking.question), el("p", "helper ask-wait", "Looking through your meetings…"));
-  $("ask-thread").replaceChildren(...thread);
-
-  $("ask-chats").replaceChildren(...askState.chats.map((item) => {
+  $("ask-chats").replaceChildren(...chats.map((item) => {
     const row = el("div", "ask-chat");
     const question = item.turns[0].question;
     const open = el("button", "record-menu-item", question);
@@ -456,7 +537,19 @@ function renderAsk() {
 
 // Puts the newest question at the top, so a long answer reads from its start.
 function showLastQuestion() {
-  [...document.querySelectorAll(".ask-asked")].at(-1)?.scrollIntoView({ block: "start" });
+  const thread = currentView === "ask" ? "#ask-thread" : "#meeting-thread";
+  [...document.querySelectorAll(`${thread} .ask-asked`)].at(-1)?.scrollIntoView({ block: "start" });
+}
+
+const askToday = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+function sendMeetingQuestion() {
+  const box = $("meeting-question");
+  const question = box.value.trim();
+  if (!question || $("meeting-ask-send").disabled || !meetingState.open) return;
+  meetingSend("chat", { chat: meetingState.open, meeting: meetingState.open, question, today: askToday() });
+  box.value = "";
+  askReady();
 }
 
 function sendQuestion() {
@@ -464,8 +557,7 @@ function sendQuestion() {
   const question = box.value.trim();
   if (!question || $("ask-send").disabled) return;
   askState.chat ??= Date.now();
-  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  meetingSend("chat", { chat: askState.chat, question, today, ...askRange($("ask-scope").value) });
+  meetingSend("chat", { chat: askState.chat, question, today: askToday(), ...askRange($("ask-scope").value) });
   box.value = "";
   askReady();
 }
@@ -476,18 +568,21 @@ function toggleMenu([button, menu], open = menu.hidden) {
 }
 const recordMenu = [$("record-more"), $("record-menu")];
 const chatMenu = [$("ask-history"), $("ask-chats")];
+const meetingMenu = [$("meeting-more"), $("meeting-menu")];
+const menus = [recordMenu, chatMenu, meetingMenu];
 
 $("record-more").addEventListener("click", () => toggleMenu(recordMenu));
+$("meeting-more").addEventListener("click", () => toggleMenu(meetingMenu));
 document.addEventListener("click", (event) => {
   // A deleted chat row is already gone from the page when its click arrives here.
   if (!event.target.isConnected) return;
-  for (const pair of [recordMenu, chatMenu]) {
+  for (const pair of menus) {
     if (!pair[1].hidden && !pair.some((node) => node.contains(event.target))) toggleMenu(pair, false);
   }
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
-    for (const pair of [recordMenu, chatMenu]) {
+    for (const pair of menus) {
       if (pair[1].hidden) continue;
       toggleMenu(pair, false);
       pair[0].focus();
@@ -495,6 +590,13 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const command = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+  if (command && event.key.toLowerCase() === "f" && currentView === "meetings" && meetingState.open !== null && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    showMeetingTab("transcript");
+    $("transcript-find").focus();
+    $("transcript-find").select();
+    return;
+  }
   if (!command || event.key.toLowerCase() !== "k") return;
   if (!["meetings", "ask"].includes(currentView) || document.querySelector("dialog[open]")) return;
   event.preventDefault();
@@ -518,10 +620,21 @@ $("ask-form").addEventListener("submit", (event) => {
   sendQuestion();
 });
 $("ask-question").addEventListener("input", askReady);
-$("ask-question").addEventListener("keydown", (event) => {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-  event.preventDefault();
-  sendQuestion();
+$("meeting-question").addEventListener("input", askReady);
+for (const [box, ask] of [["ask-question", sendQuestion], ["meeting-question", sendMeetingQuestion]]) {
+  $(box).addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    ask();
+  });
+}
+$("meeting-ideas").addEventListener("click", (event) => {
+  const idea = event.target.closest("[data-ask-one]");
+  if (!idea) return;
+  $("meeting-question").value = idea.dataset.askOne;
+  askReady();
+  $("meeting-question").focus();
+  sendMeetingQuestion();
 });
 $("ask-ideas").addEventListener("click", (event) => {
   const idea = event.target.closest("[data-ask]");
@@ -533,7 +646,63 @@ $("ask-ideas").addEventListener("click", (event) => {
   sendQuestion();
 });
 
+// Recording waits for the reminder to ask everyone, which is shown once.
+let recordRequest = ["start", {}];
+function requestRecording(...request) {
+  recordRequest = request;
+  if (meetingState.data?.config.consent_acknowledged) meetingSend(...request);
+  else $("meeting-consent").showModal();
+}
+const chosenFolder = () => (typeof meetingState.folder === "number" ? { folder: meetingState.folder } : {});
+
+const folderColors = ["gray", "violet", "blue", "teal", "green", "yellow", "orange", "red"];
+const folderIcons = ["folder", "people", "star", "home", "book", "message", "pen", "clock", "terminal", "speed"];
+// `id` is the folder being changed, and `meeting` goes into a new folder.
+const folderEdit = { id: null, meeting: null };
+
+for (const [box, name, values] of [["folder-colors", "folder-color", folderColors], ["folder-icons", "folder-icon", folderIcons]]) {
+  $(box).append(...values.map((value) => {
+    const label = el("label", "folder-choice");
+    const input = Object.assign(el("input", "sr-only"), { type: "radio", name, value });
+    const mark = name === "folder-icon" ? icon(value) : el("span", "folder-swatch");
+    if (name === "folder-color") mark.dataset.color = value;
+    input.setAttribute("aria-label", value[0].toUpperCase() + value.slice(1));
+    label.title = input.getAttribute("aria-label");
+    label.append(input, mark);
+    return label;
+  }));
+}
+
+function openFolder(folder, meeting = null) {
+  Object.assign(folderEdit, { id: folder?.id ?? null, meeting });
+  $("folder-title").textContent = folder ? "Change folder" : "New folder";
+  $("folder-save").textContent = folder ? "Save" : "Create folder";
+  $("folder-delete").hidden = !folder;
+  $("folder-name").value = folder?.name ?? "";
+  const next = folderColors[1 + (meetingState.data?.folders.length ?? 0) % (folderColors.length - 1)];
+  document.querySelector(`[name=folder-color][value=${folder?.color ?? next}]`).checked = true;
+  document.querySelector(`[name=folder-icon][value=${folder?.icon ?? "folder"}]`).checked = true;
+  $("folder-dialog").showModal();
+  $("folder-name").focus();
+}
+$("folder-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const chosen = (name) => document.querySelector(`[name=${name}]:checked`).value;
+  meetingSend("save_folder", { id: folderEdit.id, name: $("folder-name").value, color: chosen("folder-color"), icon: chosen("folder-icon") });
+});
+$("meeting-folder").addEventListener("change", (event) => {
+  const { value } = event.target;
+  event.target.blur();
+  if (value === "new") {
+    renderFolders(meetingState.data);
+    openFolder(null, meetingState.open);
+  } else {
+    meetingSend("move", { id: meetingState.open, folder: value ? Number(value) : null });
+  }
+});
+
 function meetingAction(button) {
+  if (button.closest("#meeting-menu")) toggleMenu(meetingMenu, false);
   const id = Number(button.dataset.id) || meetingState.open;
   switch (button.dataset.m) {
     case "options": toggleMenu(recordMenu, false); $("meeting-options").showModal(); break;
@@ -560,24 +729,64 @@ function meetingAction(button) {
     case "start":
       toggleMenu(recordMenu, false);
       showView("meetings");
-      if (meetingState.data?.config.consent_acknowledged) meetingSend("start");
-      else $("meeting-consent").showModal();
+      requestRecording("start", chosenFolder());
       break;
+    case "continue":
+      saveMeetingNotes();
+      requestRecording("continue", { id });
+      break;
+    case "upload":
+      toggleMenu(recordMenu, false);
+      meetingSend("upload", chosenFolder());
+      break;
+    case "folder":
+      meetingState.folder = button.dataset.folder === "trash" ? "trash" : Number(button.dataset.folder) || null;
+      renderFolders(meetingState.data);
+      renderMeetingList(meetingState.data);
+      document.querySelector(".folder-chip[aria-pressed=true]")?.focus();
+      break;
+    case "new_folder": openFolder(null); break;
+    case "edit_folder": openFolder(meetingState.data.folders.find((item) => item.id === meetingState.folder)); break;
+    case "close_folder": $("folder-dialog").close(); break;
+    case "delete_folder":
+      $("folder-dialog").close();
+      askConfirmation("Delete this folder?", "Its meetings stay in the list.", "Delete folder", () => meetingSend("delete_folder", { id: folderEdit.id }));
+      break;
+    case "restore": meetingSend("restore", { id }); break;
+    case "delete_forever":
+      askConfirmation("Delete this meeting for good?", "The recording, transcript, and summary are removed from this computer. This can’t be undone.", "Delete", () => meetingSend("delete_forever", { id }));
+      break;
+    case "empty_trash":
+      askConfirmation("Empty the trash?", "Every meeting in the trash is removed from this computer. This can’t be undone.", "Empty trash", () => meetingSend("empty_trash"));
+      break;
+    case "transcribe_again":
+      askConfirmation("Transcribe this meeting again?", "Hanasu writes a new transcript with the speech model you use now. The current one stays until the new one is complete.", "Transcribe again", () => meetingSend("transcribe_again", { id }));
+      break;
+    case "copy_tab": copyMeetingTab(); break;
+    case "edit_summary": editSummary(); break;
+    case "done_summary":
+      stopEditing();
+      meetingSend("open", { id });
+      break;
+    case "clear_ask": meetingSend("delete_chat", { chat: id }); break;
     case "stop": saveMeetingNotes(); meetingSend("stop"); break;
     case "pause": meetingSend("pause"); break;
     case "resume": meetingSend("resume"); break;
     case "show_echoes": meetingSend("show_echoes", { id }); break;
     case "open":
       meetingState.scrollTo = button.dataset.start === undefined ? null : Number(button.dataset.start);
+      if (currentView !== "meetings") showView("meetings", false);
       meetingSend("open", { id });
       break;
     case "back": closeMeeting(); meetingSend("close"); break;
     case "transcribe": meetingSend("transcribe", { id }); break;
     case "separate": meetingSend("separate_speakers", { id }); break;
-    case "export": meetingSend("export", { id, format: $("meeting-format").value }); break;
+    case "export": meetingSend("export", { id, format: button.dataset.format }); break;
     case "show_exports": meetingSend("show_exports"); break;
     case "delete":
-      askConfirmation("Delete this meeting?", "The recording, transcript, and summary are removed from this computer.", "Delete", () => meetingSend("delete", { id }));
+      saveMeetingNotes();
+      stopEditing();
+      meetingSend("delete", { id });
       break;
     case "play": meetingSend("play", { id, start_ms: Number(button.dataset.start) }); break;
     case "stop_playback": meetingSend("stop_playback"); break;
@@ -611,7 +820,12 @@ function saveMeetingOptions() {
 $("meeting-consent").addEventListener("close", () => {
   if ($("meeting-consent").returnValue !== "confirm") return;
   meetingSend("acknowledge_consent");
-  meetingSend("start");
+  meetingSend(...recordRequest);
+});
+$("meeting-shortcut").addEventListener("change", (event) => {
+  event.stopPropagation();
+  const shortcut = savedShortcut("meeting-shortcut");
+  if (shortcut !== (meetingState.data?.config.shortcut || "")) meetingSend("save_shortcut", { shortcut });
 });
 
 document.querySelector(".meeting-tabs").addEventListener("click", (event) => {
@@ -621,8 +835,7 @@ document.querySelector(".meeting-tabs").addEventListener("click", (event) => {
 document.querySelector(".meeting-tabs").addEventListener("keydown", (event) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
   if (!step) return;
-  const tabs = ["summary", "notes", "transcript"];
-  const next = tabs[(tabs.indexOf(meetingState.tab) + step + tabs.length) % tabs.length];
+  const next = meetingTabs[(meetingTabs.indexOf(meetingState.tab) + step + meetingTabs.length) % meetingTabs.length];
   showMeetingTab(next);
   $(`meeting-tab-${next}`).focus();
 });
@@ -658,10 +871,9 @@ $("meeting-search").addEventListener("input", () => {
   meetingState.searchTimer = setTimeout(() => meetingSend("search", { query }), 150);
 });
 
-$("meeting-ask-one").addEventListener("submit", (event) => {
+$("meeting-ask-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const question = $("meeting-question").value.trim();
-  if (question && meetingState.open) meetingSend("ask", { id: meetingState.open, question });
+  sendMeetingQuestion();
 });
 
 function scrollToLine() {
@@ -669,6 +881,7 @@ function scrollToLine() {
   const row = document.querySelector(`.meeting-line[data-start="${meetingState.scrollTo}"]`);
   meetingState.scrollTo = null;
   row?.scrollIntoView({ block: "center" });
+  row?.setAttribute("data-found", "");
 }
 
 const receiveBeforeMeetings = window.hanasuReceive;
@@ -688,7 +901,9 @@ window.hanasuReceive = (message) => {
         // Follow new lines only when the end of the transcript is already in view.
         const end = list.getBoundingClientRect().bottom <= window.innerHeight + 80;
         data.lines.forEach((line) => list.append(transcriptLine(line)));
+        meetingState.lines = [...meetingState.lines, ...data.lines];
         markTurns();
+        if ($("transcript-find").value) markFound();
         if (end && meetingState.tab === "transcript") list.lastElementChild?.scrollIntoView({ block: "nearest" });
         const count = list.querySelectorAll(".meeting-line").length;
         $("meeting-line-count").textContent = `${count} ${count === 1 ? "line" : "lines"}`;
@@ -701,17 +916,26 @@ window.hanasuReceive = (message) => {
     }
     case "meeting_view":
       showView("meetings");
-      if (data.ask_consent) $("meeting-consent").showModal();
+      if (data.ask_consent) {
+        recordRequest = ["start", {}];
+        if (!$("meeting-consent").open) $("meeting-consent").showModal();
+      }
       break;
     case "meeting_chats":
       Object.assign(askState, { chats: data.chats, asking: data.asking });
       if (!data.chats.length) toggleMenu(chatMenu, false);
       renderAsk();
-      if (currentView === "ask") showLastQuestion();
+      showLastQuestion();
       break;
     case "meeting_search": renderSearch(data); break;
-    case "meeting_answer":
-      if (data.id === meetingState.open) showAnswer("meeting-answer", data);
+    case "meeting_folder":
+      $("folder-dialog").close();
+      if (folderEdit.meeting !== null) meetingSend("move", { id: folderEdit.meeting, folder: data.id });
+      else {
+        meetingState.folder = data.id;
+        renderFolders(meetingState.data);
+        renderMeetingList(meetingState.data);
+      }
       break;
     case "meeting_playback":
       clearTimeout(meetingState.playTimer);
