@@ -91,6 +91,12 @@ body:has(#meetings:not([hidden]) #meeting-detail:not([hidden]) #meeting-live:not
 .record-split > .button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
 .record-split > .record-more { min-width: 0; padding-inline: .5rem; border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start: 1px solid rgb(255 255 255 / .22); }
 .record-more svg { transform: rotate(90deg); }
+.record-menu { position: absolute; z-index: 3; inset: calc(100% + .375rem) 0 auto auto; width: min(20rem, calc(100vw - 5rem)); padding: .375rem; background: var(--surface-raised); border: 1px solid var(--border-strong); border-radius: .625rem; box-shadow: 0 8px 28px rgb(0 0 0 / .28); }
+.record-menu[hidden] { display: none; }
+.record-menu .switch-row { padding: .5rem; border-bottom: 0; }
+.record-menu-item { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2rem; padding: .375rem .5rem; background: none; border: 0; border-radius: var(--radius-sm); color: var(--foreground); font-size: .8125rem; font-weight: 500; text-align: left; }
+.record-menu-item:hover, .record-menu-item[aria-current] { background: var(--accent-wash); }
+.record-menu-item svg { width: 1rem; height: 1rem; color: var(--secondary); }
 #meeting-options { max-height: calc(100vh - 4rem); overflow-y: auto; }
 #meeting-options .switch-row:last-of-type { border-bottom: 0; }
 
@@ -118,6 +124,7 @@ body:has(#meetings:not([hidden]) #meeting-detail:not([hidden]) #meeting-live:not
 .ask-top { position: relative; display: flex; justify-content: flex-end; align-items: center; gap: .5rem; }
 .ask-chats { max-height: 24rem; overflow-y: auto; }
 .ask-chat { display: flex; align-items: center; gap: .25rem; }
+.ask-chat .record-menu-item { display: block; flex: 1; width: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-chat .icon-button { background: none; border-color: transparent; color: var(--secondary); }
 .ask-thread { display: flex; flex-direction: column; gap: 1rem; }
 .ask-page[data-started="true"] .ask-thread { flex: 1; padding: 1.25rem 0 2rem; }
@@ -226,3 +233,7 @@ span.meeting-source { color: var(--secondary); background: var(--surface-raised)
 #meeting-options .switch-row small, .meeting-shortcut-row small { margin-top: .25rem; line-height: 1.25rem; }
 .meeting-shortcut-row label { display: block; font-size: .9375rem; font-weight: 500; }
 .meeting-shortcut-row small { font-size: .875rem; }
+.record-menu { padding: .5rem; }
+.record-menu .switch-row { gap: 1rem; padding: .75rem; margin-bottom: .25rem; border-bottom: 1px solid var(--border); border-radius: 0; }
+.record-menu .switch-row small { margin-top: .25rem; }
+.record-menu-item { gap: .75rem; min-height: 2.5rem; padding: .5rem .75rem; font-size: .875rem; }
