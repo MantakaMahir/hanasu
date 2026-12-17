@@ -1401,6 +1401,118 @@ function handleAction(button) {
 }
 
 document.querySelectorAll("[data-icon]").forEach((node) => drawIcon(node, node.dataset.icon));
+
+// Dictionary shows one of its three lists at a time.
+document.querySelectorAll(".tabs").forEach((tabs) => tabs.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-tab]");
+  if (!tab) return;
+  tabs.querySelectorAll("[data-tab]").forEach((item) => item.setAttribute("aria-selected", String(item === tab)));
+  tabs.parentElement.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== tab.dataset.tab; });
+}));
+
+// WebKitGTK shows a <select> list as a system window that can run off the app and ignores its theme,
+// so every list opens inside the page instead.
+const selectMenu = el("div", "select-menu");
+selectMenu.popover = "auto";
+selectMenu.setAttribute("role", "listbox");
+let menuSelect = null;
+let menuClosedAt = 0;
+selectMenu.addEventListener("toggle", (event) => { if (event.newState === "closed") menuClosedAt = performance.now(); });
+
+function openSelectMenu(select) {
+  menuSelect = select;
+  selectMenu.replaceChildren(...[...select.options].filter((option) => !option.hidden).map((option) => {
+    const item = el("button", "select-option", option.text);
+    item.type = "button";
+    item.setAttribute("role", "option");
+    item.disabled = option.disabled;
+    item.dataset.value = option.value;
+    item.setAttribute("aria-selected", String(option.selected));
+    return item;
+  }));
+  // A modal dialog makes the rest of the page inert, so the list goes inside it.
+  (select.closest("dialog") || document.body).append(selectMenu);
+  const box = select.getBoundingClientRect();
+  const below = innerHeight - box.bottom - 8;
+  const above = box.top - 8;
+  const down = below >= 200 || below >= above;
+  Object.assign(selectMenu.style, {
+    minWidth: `${box.width}px`,
+    maxHeight: `${Math.max(120, down ? below : above)}px`,
+    top: down ? `${box.bottom + 4}px` : "auto",
+    bottom: down ? "auto" : `${innerHeight - box.top + 4}px`,
+    left: `${box.left}px`,
+  });
+  selectMenu.showPopover();
+  selectMenu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - selectMenu.offsetWidth - 8))}px`;
+  const current = selectMenu.querySelector('[aria-selected="true"]') || selectMenu.querySelector("button:not(:disabled)");
+  current?.focus();
+  current?.scrollIntoView({ block: "nearest" });
+}
+
+function chooseSelectOption(item) {
+  const select = menuSelect;
+  selectMenu.hidePopover();
+  select.focus();
+  if (!item || item.disabled || select.value === item.dataset.value) return;
+  select.value = item.dataset.value;
+  select.dispatchEvent(new Event("input", { bubbles: true }));
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+const listSelect = (event) => {
+  const select = event.target.closest?.("select");
+  return select && !select.disabled && !select.multiple && event.button === 0 ? select : null;
+};
+// Stopping mousedown keeps the system list closed. The list opens on click, after the button is
+// released, because a release outside an open popover would close it again.
+document.addEventListener("mousedown", (event) => {
+  const select = listSelect(event);
+  if (!select) return;
+  event.preventDefault();
+  select.focus();
+}, true);
+document.addEventListener("click", (event) => {
+  const select = listSelect(event);
+  if (!select) return;
+  // A click on the open field closes the list rather than opening it again.
+  if (menuSelect === select && performance.now() - menuClosedAt < 400) return;
+  openSelectMenu(select);
+}, true);
+document.addEventListener("keydown", (event) => {
+  const select = event.target;
+  if (!(select instanceof HTMLSelectElement) || select.disabled || select.multiple) return;
+  if ([" ", "Enter", "ArrowDown", "ArrowUp"].includes(event.key)) {
+    event.preventDefault();
+    openSelectMenu(select);
+  }
+});
+selectMenu.addEventListener("click", (event) => {
+  const item = event.target.closest(".select-option");
+  if (item) chooseSelectOption(item);
+});
+selectMenu.addEventListener("keydown", (event) => {
+  const items = [...selectMenu.querySelectorAll("button:not(:disabled)")];
+  const index = items.indexOf(document.activeElement);
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (next !== undefined) {
+    event.preventDefault();
+    items[Math.max(0, Math.min(items.length - 1, next))]?.focus();
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    selectMenu.hidePopover();
+    menuSelect.focus();
+  }
+});
+for (const target of [window, $("content")]) {
+  target.addEventListener(target === window ? "resize" : "scroll", () => {
+    if (selectMenu.matches(":popover-open")) selectMenu.hidePopover();
+  });
+}
+// Popups open focused on themselves, so no button shows a focus ring until Tab is pressed.
+document.querySelectorAll("dialog").forEach((dialog) => { dialog.tabIndex = -1; });
+const showModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () { showModal.call(this); this.focus(); };
 document.querySelectorAll("[data-shortcut]").forEach((field) => {
   let saved;
   let capturedKey;
