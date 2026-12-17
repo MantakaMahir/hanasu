@@ -126,16 +126,6 @@ svg { display: block; }
 .nav-link[aria-current="page"] [data-icon] { color: var(--accent-text); }
 .settings-link { margin-top: .875rem; }
 .sidebar-footer { margin-top: auto; padding-top: 1.5rem; }
-.connection { display: flex; align-items: center; text-align: left; gap: .625rem; width: 100%; padding: .625rem; background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; transition: border-color .15s var(--ease-out); }
-.connection:hover { border-color: var(--border-strong); }
-.connection > span:nth-child(2) { min-width: 0; }
-.connection strong, .connection small { display: block; }
-.connection strong { font-size: .8125rem; font-weight: 500; }
-.connection small { color: var(--secondary); font-size: .75rem; }
-.connection [data-icon="chevron"] { margin-left: auto; color: var(--secondary); }
-.connection [data-icon="chevron"] svg { width: .875rem; height: .875rem; }
-.connection-light { display: inline-block; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
-.connection[data-connected="true"] .connection-light { background: var(--success); }
 .sidebar-footer > p { padding: .625rem 0 0 .5rem; color: var(--secondary); font-size: .75rem; }
 
 .main { overflow: auto; min-width: 0; }

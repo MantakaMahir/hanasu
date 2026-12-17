@@ -968,9 +968,6 @@ function renderProvider() {
     : `Hanasu uses ${state.key_store} to store keys for the exact transcription URL.`;
 
   const status = providerStatus();
-  $("connection-provider").textContent = { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
-  $("connection-status").textContent = status.label;
-  document.querySelector(".connection").dataset.connected = String(Boolean(status.ready));
   const tag = $("provider-status");
   const label = providerPending ? "Saving…" : providerDirty ? "Not finished" : status.label;
   if ($("provider-status-text").textContent !== label) $("provider-status-text").textContent = label;
