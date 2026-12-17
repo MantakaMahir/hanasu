@@ -1774,7 +1774,7 @@ $("entry-dialog").addEventListener("close", () => {
   currentEntry = null;
 });
 
-// Onboarding on a fresh install: welcome, connect, shortcut, plan.
+// Onboarding on a fresh install: welcome, sign in, plan, shortcut. Sign-in comes before the plans.
 let welcomeStep = 0;
 let welcomeShown = false;
 const welcomeSteps = [...document.querySelectorAll(".welcome-step")];
@@ -1789,35 +1789,46 @@ function renderWelcome() {
   welcomeSteps.forEach((step, index) => { step.hidden = index !== welcomeStep; });
   document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
   $("welcome-back").hidden = welcomeStep === 0;
-  $("welcome-skip").hidden = welcomeStep === welcomeSteps.length - 1;
-  $("welcome-next").textContent = welcomeStep === welcomeSteps.length - 1 ? "Start dictating" : "Next";
-  const status = providerStatus();
+  // Sign-in can't be skipped.
+  $("welcome-skip").hidden = !status.ready || welcomeStep === last;
+  const advance = () => { welcomeStep += 1; renderWelcome(); };
   const chatgpt = state.settings.provider === "chatgpt";
-  $("welcome-status").dataset.ready = String(Boolean(status.ready));
-  $("welcome-status-text").textContent = status.ready ? (state.chatgpt_account?.email ? `Signed in as ${state.chatgpt_account.email}` : "Ready to dictate") : status.label;
-  $("welcome-connect-text").textContent = chatgpt
-    ? "Sign in with your ChatGPT account. You don’t need an API key."
-    : "Finish setting up your transcription provider in Settings.";
-  const signIn = $("welcome-sign-in");
-  signIn.hidden = !chatgpt || status.ready || !status.action;
-  signIn.textContent = status.button || "";
-  signIn.dataset.action = status.action || "";
+  const name = state.chatgpt_account?.name || state.chatgpt_account?.email;
+  $("welcome-sign-title").textContent = status.ready ? "You’re in." : "Sign in to\nstart dictating.";
+  const connect = $("welcome-connect-text");
+  if (status.ready && name) connect.replaceChildren("Signed in as ", el("strong", "", name), ".");
+  else connect.textContent = status.ready ? "Your transcription service is ready."
+    : chatgpt ? "Use your ChatGPT account. No API key needed." : "Finish setting up your transcription service in Settings.";
+  document.querySelectorAll('.welcome-plan').forEach((plan) => plan.setAttribute("aria-checked", String(plan.dataset.plan === welcomePlan)));
+  let label = "Continue";
+  welcomeNext = advance;
+  if (welcomeStep === 0) label = "Get started";
+  else if (welcomeStep === 1 && !status.ready) {
+    label = chatgpt && status.action ? status.button : "Open Settings";
+    welcomeNext = () => {
+      if (chatgpt && status.action) send(status.action);
+      else { $("welcome-dialog").close(); showView("settings"); }
+    };
+  } else if (welcomeStep === 2 && welcomePlan === "pro") {
+    label = "See Pro pricing";
+    welcomeNext = () => { send("open_pro"); advance(); };
+  } else if (welcomeStep === last) {
+    label = "Start dictating";
+    welcomeNext = () => $("welcome-dialog").close();
+  }
+  $("welcome-next").textContent = label;
   const system = state.system_shortcut;
   const key = system || state.settings.shortcut;
   $("welcome-shortcut").parentElement.hidden = !key || (Boolean(state.shortcut_limit) && !system);
   $("welcome-change-shortcut").hidden = Boolean(state.shortcut_limit) && system === null;
   $("welcome-shortcut").textContent = shownShortcut(key || "").replaceAll("+", " + ");
   $("welcome-shortcut-text").textContent = state.shortcut_limit && !system
-    ? "Shortcuts don’t work in this desktop session. Record from Home and paste from your clipboard."
-    : system ? "Press it in any app to start recording, and again to stop. The text is pasted where you type."
-    : `${shortcutText[state.settings.dictation.behavior][2]} The text is pasted where you type.`;
+    ? "Shortcuts don’t work in this desktop session. Record from Home, then paste."
+    : system ? "Press it in any app to start, and again to stop."
+    : shortcutText[state.settings.dictation.behavior][2];
 }
 
-$("welcome-next").addEventListener("click", () => {
-  if (welcomeStep === welcomeSteps.length - 1) $("welcome-dialog").close();
-  else welcomeStep += 1;
-  renderWelcome();
-});
+$("welcome-next").addEventListener("click", () => welcomeNext());
 $("welcome-back").addEventListener("click", () => { welcomeStep = Math.max(0, welcomeStep - 1); renderWelcome(); });
 $("welcome-skip").addEventListener("click", () => $("welcome-dialog").close());
 // Leaving for Settings or a license key ends onboarding there.
@@ -1843,8 +1854,12 @@ window.hanasuReceive = ({ type, data }) => {
       level = data;
       peak = Math.max(peak, level);
       break;
+let welcomeWasReady = null;
     case "model_progress": {
       const model = state && findModel(data.id);
+let welcomePlan = "free";
+let welcomeNext = () => {};
+
       if (state?.model_download) state.model_download.received = data.received;
       const progress = $(`model-progress-${data.id}`);
       if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;
@@ -1852,6 +1867,11 @@ window.hanasuReceive = ({ type, data }) => {
     }
     case "entry":
       // The app sends a saved edit back; keep what is being typed and keep a closed dialog closed.
+  const status = providerStatus();
+  // Signing in on the sign-in step moves on to the plans.
+  if (welcomeStep === 1 && status.ready && welcomeWasReady === false) welcomeStep = 2;
+  welcomeWasReady = Boolean(status.ready);
+  const last = welcomeSteps.length - 1;
       if (data.id === entryEcho && (!$("entry-dialog").open || currentEntry?.id === data.id)) {
         if ($("entry-dialog").open) currentEntry = data;
         break;
@@ -1886,11 +1906,14 @@ window.hanasuReceive = ({ type, data }) => {
     }
     case "cleanup_saved":
       cleanupPending = false;
+document.querySelectorAll(".welcome-plan").forEach((plan) => plan.addEventListener("click", () => { welcomePlan = plan.dataset.plan; renderWelcome(); }));
       if (data.error) cleanupDirty = true;
       else if ($("cleanup-key").value === sentCleanupKey) $("cleanup-key").value = "";
       sentCleanupKey = "";
       renderStyles();
       showCleanupMessage(data.error || "Cleanup settings saved.", Boolean(data.error));
+// Esc can't skip sign-in.
+$("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
       saveQueued();
       break;
     case "settings_saved":
