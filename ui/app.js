@@ -60,7 +60,7 @@ const navLinks = [...document.querySelectorAll("[data-view]")];
 const chatgptSetup = {
   unchecked: { label: "Not checked", title: "Connect ChatGPT", description: "Hanasu will check for a saved ChatGPT sign-in.", action: "check_chatgpt", button: "Check sign-in" },
   checking: { label: "Checking…", title: "Checking your ChatGPT sign-in…", description: "Hanasu is checking for a saved ChatGPT sign-in." },
-  sign_in_required: { label: "Sign-in required", title: "Connect ChatGPT", description: "Sign in with your ChatGPT account in your browser. Hanasu finishes setup when you return.", action: "sign_in_chatgpt", button: "Sign in with ChatGPT", icon: "arrow" },
+  sign_in_required: { label: "Sign-in required", title: "Sign in to start dictating", description: "Use your ChatGPT account. Your browser opens to sign in.", action: "sign_in_chatgpt", button: "Sign in with ChatGPT", icon: "arrow" },
   signing_in: { label: "Waiting for sign-in…", title: "Finish signing in", description: "Complete sign-in in your browser. Hanasu continues automatically.", action: "cancel_chatgpt_sign_in", button: "Cancel sign-in", icon: "close" },
   signing_out: { label: "Signing out…", title: "Signing out of ChatGPT…", description: "Wait for Hanasu to finish signing out." },
   signed_in: { label: "Ready to dictate", ready: true },
@@ -933,8 +933,7 @@ function renderChatgptSetup() {
   $("first-dictation-hint").hidden = !chatgpt || setup || state.history.length > 0 || !$("dictation-preview").hidden;
   document.querySelector(".metrics").hidden = state.metrics.words === 0;
   $("recent-dictations").hidden = setup && state.history.length === 0;
-  $("home-title").textContent = setup ? "Set up dictation" : "Home";
-  if (!setup) {
+    if (!setup) {
     if (currentView === "home" && (actionWasFocused || focusAfterChatgptSetup)) $("try-button").focus({ preventScroll: true });
     focusAfterChatgptSetup = false;
     return;
@@ -957,9 +956,6 @@ function renderChatgptSetup() {
   panel.dataset.state = status;
   primary.classList.toggle("primary", status !== "signing_in");
   primary.classList.toggle("quiet", status === "signing_in");
-  $("setup-help").hidden = !["failed", "sign_in_required"].includes(status);
-  $("setup-diagnostic").textContent = state.chatgpt.message || "If your browser didn't open, select Sign in with ChatGPT again. Sign-in needs an internet connection.";
-  $("setup-recheck").hidden = status === "failed";
   if (currentView === "home" && actionWasFocused && primary.hidden) {
     focusAfterChatgptSetup = true;
     $("content").focus({ preventScroll: true });
@@ -1083,6 +1079,10 @@ function renderProvider() {
   const busy = phase !== "idle";
   const sameEndpoint = settings.provider === "custom" && $("endpoint-url").value.trim() === endpoint?.url;
   $("provider").disabled = checking;
+  document.querySelectorAll("[data-provider]").forEach((tab) => {
+    tab.setAttribute("aria-checked", String(tab.dataset.provider === $("provider").value));
+    tab.disabled = checking;
+  });
   $("custom-fields").hidden = chatgpt || local;
   $("chatgpt-fields").hidden = !chatgpt;
   $("local-fields").hidden = !local;
@@ -1104,7 +1104,7 @@ function renderProvider() {
   $("check-chatgpt").disabled = providerDirty || chatgptBusy || providerPending || busy;
   const signedIn = savedChatgpt && state.chatgpt.status === "signed_in";
   $("chatgpt-hint").hidden = signedIn;
-  $("logout-chatgpt").hidden = !signedIn;
+  $("logout-chatgpt-row").hidden = !signedIn;
   $("logout-chatgpt").disabled = providerDirty || providerPending || chatgptBusy || busy;
   $("key-hint").textContent = sameEndpoint && state.has_key
     ? `A key is saved in ${state.key_store}. Leave this blank to keep it.`
@@ -1112,10 +1112,10 @@ function renderProvider() {
 
   const status = providerStatus();
   const account = state.chatgpt_account;
-  $("profile-name").textContent = account?.name || { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
-  $("profile-email").textContent = account?.email || status.label;
-  $("connection-status").textContent = status.label;
-  $("profile-status").hidden = Boolean(status.ready);
+  const offline = settings.provider === "local" && status.ready;
+  $("profile-name").textContent = offline ? "Offline" : account?.name || { chatgpt: "ChatGPT", local: "On-device" }[settings.provider] || "Custom endpoint";
+  $("profile-email").textContent = offline ? "" : account?.email || status.label;
+  $("profile-email").hidden = offline;
   const profile = $("profile-button");
   const waiting = settings.provider === "chatgpt" && ["unchecked", "checking", "signing_in", "signing_out"].includes(state.chatgpt.status);
   document.querySelector(".sidebar-footer").dataset.connection = status.ready ? "ready" : waiting ? "waiting" : "action";
@@ -1755,7 +1755,6 @@ document.querySelectorAll("[data-provider]").forEach((tab) => tab.addEventListen
   $("provider").dispatchEvent(new Event("input", { bubbles: true }));
   $("provider").dispatchEvent(new Event("change", { bubbles: true }));
 }));
-}
 $("provider-form").addEventListener("input", (event) => {
   if (!state) return;
   providerDirty = true;
@@ -1857,6 +1856,11 @@ function renderWelcome() {
   document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
   $("welcome-back").hidden = welcomeStep === 0;
   // Sign-in can't be skipped.
+  const status = providerStatus();
+  // Signing in on the sign-in step moves on to the plans.
+  if (welcomeStep === 1 && status.ready && welcomeWasReady === false) welcomeStep = 2;
+  welcomeWasReady = Boolean(status.ready);
+  const last = welcomeSteps.length - 1;
   $("welcome-skip").hidden = !status.ready || welcomeStep === last;
   const advance = () => { welcomeStep += 1; renderWelcome(); };
   const chatgpt = state.settings.provider === "chatgpt";
@@ -1908,6 +1912,8 @@ window.hanasuReceive = ({ type, data }) => {
   switch (type) {
     case "state":
       renderState(data);
+// Esc can't skip sign-in.
+$("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
       renderWelcome();
       break;
     case "dictation_preview":
@@ -1934,11 +1940,6 @@ let welcomeNext = () => {};
     }
     case "entry":
       // The app sends a saved edit back; keep what is being typed and keep a closed dialog closed.
-  const status = providerStatus();
-  // Signing in on the sign-in step moves on to the plans.
-  if (welcomeStep === 1 && status.ready && welcomeWasReady === false) welcomeStep = 2;
-  welcomeWasReady = Boolean(status.ready);
-  const last = welcomeSteps.length - 1;
       if (data.id === entryEcho && (!$("entry-dialog").open || currentEntry?.id === data.id)) {
         if ($("entry-dialog").open) currentEntry = data;
         break;
@@ -1979,8 +1980,6 @@ document.querySelectorAll(".welcome-plan").forEach((plan) => plan.addEventListen
       sentCleanupKey = "";
       renderStyles();
       showCleanupMessage(data.error || "Cleanup settings saved.", Boolean(data.error));
-// Esc can't skip sign-in.
-$("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
       saveQueued();
       break;
     case "settings_saved":

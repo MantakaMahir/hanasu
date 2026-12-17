@@ -40,13 +40,6 @@
           <span class="profile-avatar"><span data-icon="user"></span><span class="connection-light"></span></span>
           <span class="profile-identity"><strong id="profile-name">Transcription</strong><span id="profile-email">Loading…</span></span>
         </button>
-        <div class="profile-menu" id="profile-menu" popover>
-          <p class="profile-status" id="profile-status"><span class="connection-light"></span><span id="connection-status">Loading…</span></p>
-          <nav class="profile-links" aria-label="Profile">
-            <button class="nav-link" data-view="about"><span data-icon="info"></span><span>About</span></button>
-            <button type="button" class="nav-link" id="logout-chatgpt" data-action="logout_chatgpt" hidden><span data-icon="logout"></span><span>Sign out</span></button>
-          </nav>
-        </div>
       </footer>
     </aside>
 
@@ -63,8 +56,8 @@
               <span title="Estimated against typing at 40 words per minute"><strong id="saved">0 min</strong> faster than typing</span>
             </section>
           </header>
-          <section id="chatgpt-setup" class="panel setup-panel" aria-labelledby="setup-title" hidden>
-            <div class="setup-symbol" data-icon="terminal"></div>
+          <section id="chatgpt-setup" class="setup-panel" aria-labelledby="setup-title" hidden>
+            <span class="setup-symbol" data-icon="mic"></span>
             <div class="setup-copy" role="status" aria-atomic="true">
               <h2 id="setup-title">Checking your ChatGPT sign-in…</h2>
               <p id="setup-description">Hanasu is checking for a saved ChatGPT sign-in.</p>
@@ -72,16 +65,8 @@
             </div>
             <div class="setup-actions">
               <button type="button" class="button primary" id="setup-action" hidden><span id="setup-action-icon" data-icon="arrow"></span><span id="setup-action-text"></span></button>
-              <button type="button" class="button outline" id="setup-alternative" data-go="settings">Use your own endpoint</button>
+              <button type="button" class="hero-link" id="setup-alternative" data-go="settings">Other ways to set up</button>
             </div>
-            <details id="setup-help" hidden>
-              <summary>Troubleshoot setup</summary>
-              <div class="setup-help">
-              <p class="helper" id="setup-diagnostic"></p>
-              <button type="button" class="text-button" id="setup-recheck" data-action="check_chatgpt" hidden>Check again</button>
-              <button type="button" class="text-button" data-go="settings">Open provider settings</button>
-              </div>
-            </details>
           </section>
           <div class="hero" id="dictation-hero">
             <div class="hero-signal" id="signal" aria-hidden="true"></div>
@@ -364,7 +349,7 @@
               <p class="helper detail" id="key-hint"></p>
             </div>
             <div id="chatgpt-fields" class="provider-fields" hidden>
-              <p class="helper detail" id="chatgpt-hint">No API key needed.</p>
+              <p class="helper detail" id="chatgpt-hint">No API key needed.</p><div class="chatgpt-account" id="logout-chatgpt-row" hidden><p class="helper row-text">Connected. No API key needed.</p><button type="button" class="button quiet" id="logout-chatgpt" data-action="logout_chatgpt">Sign out</button></div>
               <div id="chatgpt-code-help" role="status" hidden><p class="helper detail">Enter this code on the OpenAI page. It works for 15 minutes.</p><p class="sign-in-code" data-sign-in-code></p></div>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
