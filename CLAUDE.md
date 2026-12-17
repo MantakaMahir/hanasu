@@ -121,6 +121,8 @@ With `DictationOptions::live_preview` and an on-device model, `live.rs` transcri
 
 `src/meetings/` holds meeting notes: `capture.rs` records the microphone and the computer's sound (WASAPI loopback on Windows, the PulseAudio monitor of the default sink on Linux, a Core Audio tap on macOS 14.6+) into two 16 kHz WAV tracks that are written as they grow; `transcribe.rs` cuts them at pauses (`chunks.rs`) and transcribes with the same `Source` as dictation; `speakers.rs` optionally splits "Others" with the Sortformer diarization model through transcribe-cpp; `assist.rs` writes summaries and answers through one `(instructions, text) -> text` function backed by the cleanup endpoint. Meetings live in `<data>/meetings/<id>/`. `src/app/meetings_ui.rs` is the `App` glue (`Event::Meeting`, `Command::Meeting`), and `ui/meetings.js` is the view.
 
+After transcription, `Meeting::hide_echoes` moves microphone lines that repeat the other track into `echoes`, then speakers are split, then `App::auto_summarize` writes the summary and title. Auto-summary must stay skipped when transcription is on-device but the cleanup model is not, so text never leaves the computer by surprise. `calls.rs` (Windows only) reads which apps hold the microphone from the registry; `windows.rs` shows the offer to record as a notification. Pausing stops the `Clock` in `capture.rs`, so both tracks stay aligned.
+
 `hanasu-dictation mcp` (`src/mcp.rs`) is a stdio MCP server with read-only meeting tools. It refuses every tool call unless "Let AI assistants read your meetings" is on, and it must never print anything but protocol messages to stdout.
 
 ## Legacy identifiers
