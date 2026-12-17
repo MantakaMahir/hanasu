@@ -1601,7 +1601,6 @@ impl App {
                     ..self.settings.clone()
                 })?;
                 self.refresh_dashboard();
-                self.notice("Post-processing prompt selected.", false);
             }
             Command::SaveCleanupEngine { engine } => {
                 self.update_settings(Settings {
