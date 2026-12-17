@@ -398,7 +398,7 @@ function renderDictionary() {
     const actions = el("div", "row-actions");
     if (count) actions.append(el("span", "word-uses", `Used ${prettyNumber.format(count)} ${count === 1 ? "time" : "times"}`));
     actions.append(star, iconButton("trash", `Remove ${word}`, "remove_word", { word }));
-    row.append(icon("book", "row-leading"), el("span", "row-text", word), actions);
+    row.append(el("span", "row-text", word), actions);
     return row;
   }));
   if (!state.dictionary.length) list.append(empty("book", "Your dictionary is empty", "Add a name or phrase you want Hanasu to recognize."));
@@ -407,13 +407,14 @@ function renderDictionary() {
 function resetSnippetForm() {
   editingSnippet = null;
   $("snippet-form").reset();
-  $("save-snippet").textContent = "Add snippet";
+  $("save-snippet-label").textContent = "Add snippet";
   $("cancel-snippet").hidden = true;
 }
 
 function renderSnippets() {
   if (!changed("snippets", state.snippets)) return;
   const list = $("snippet-list");
+  $("snippet-count").textContent = `${state.snippets.length} / 50`;
   list.replaceChildren(...state.snippets.map(({ trigger, expansion, inline, rich }) => {
     const row = el("article", "row");
     const text = el("div", "row-text");
@@ -1333,7 +1334,7 @@ function handleAction(button) {
       $("snippet-text").value = snippet.expansion;
       $("snippet-inline").checked = snippet.inline;
       $("snippet-rich").checked = snippet.rich;
-      $("save-snippet").textContent = "Update snippet";
+      $("save-snippet-label").textContent = "Update snippet";
       $("cancel-snippet").hidden = false;
       $("snippet-trigger").focus();
       break;

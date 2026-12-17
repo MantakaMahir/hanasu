@@ -69,7 +69,7 @@ function renderStats() {
 function resetReplacementForm() {
   editingReplacement = null;
   $("replacement-form").reset();
-  $("replacement-title").textContent = "Replace words automatically";
+  $("replacement-title").textContent = "Replacements";
   $("save-replacement").lastChild.textContent = "Add";
   $("cancel-replacement").hidden = true;
 }
@@ -85,10 +85,10 @@ function renderReplacements() {
     text.append(el("span", "", from), el("span", "replacement-arrow", "→"), el("strong", "", to));
     const actions = el("div", "row-actions");
     actions.append(iconButton("pen", `Edit the replacement for ${from}`, "edit_replacement", { from }), iconButton("trash", `Remove the replacement for ${from}`, "delete_replacement", { from }));
-    row.append(icon("refresh", "row-leading"), text, actions);
+    row.append(text, actions);
     return row;
   }));
-  if (!rules.length) list.append(empty("refresh", "No replacements yet", "Add one above, or correct a transcript in History and choose Always fix."));
+  if (!rules.length) list.append(empty("refresh", "No replacements yet", "Add one above, or choose Always fix in History."));
 }
 
 const lower = (text) => text.toLocaleLowerCase();

@@ -232,36 +232,45 @@
         </section>
 
         <section id="dictionary" class="view" aria-labelledby="dictionary-title" hidden>
-          <header class="page-title"><h1 id="dictionary-title">Dictionary</h1></header>
+          <header class="page-title page-head"><div><h1 id="dictionary-title">Dictionary</h1></div><div class="page-actions"><button type="button" class="button quiet" data-action="import_words" title="JSON, CSV, or one word per line"><span data-icon="download"></span>Import</button><button type="button" class="button quiet" data-action="export_words"><span data-icon="publish"></span>Export</button></div></header>
+          <div class="tabs" role="tablist" aria-label="Dictionary">
+            <button type="button" role="tab" data-tab="words" aria-selected="true">Words</button>
+            <button type="button" role="tab" data-tab="replacements" aria-selected="false">Replacements</button>
+            <button type="button" role="tab" data-tab="snippets" aria-selected="false">Snippets</button>
+          </div>
+          <div class="tab-panel" data-panel="words" role="tabpanel">
           <div class="section-heading"><h2>Words</h2><div class="inline-controls"><span class="helper" id="dictionary-count"></span><label class="sr-only" for="dictionary-sort">Sort words</label><select id="dictionary-sort" class="compact-select"><option value="added">Order added</option><option value="starred">Starred first</option><option value="used">Most used</option><option value="name">A to Z</option></select></div></div>
           <p class="section-note">Names and terms that get misheard. Hanasu sends them to your transcription provider with your audio.</p>
           <form id="dictionary-form" class="field-row"><label class="sr-only" for="dictionary-word">Word or phrase</label><input id="dictionary-word" maxlength="100" placeholder="e.g. Nabila or Shadhin" required><button class="button primary" type="submit"><span data-icon="plus"></span>Add word</button></form>
           <div id="dictionary-list" class="list"></div>
-          <form id="replacement-form" class="panel form-panel replacement-panel next-section">
-            <h2 id="replacement-title">Replace words automatically</h2><p>Hanasu fixes these on your device after every transcription, such as “hana sue” to “Hanasu.” Matches ignore case and only replace whole words.</p>
-            <div class="field-row"><label class="sr-only" for="replacement-from">Words to replace</label><input id="replacement-from" maxlength="100" placeholder="Heard as, e.g. hana sue" required><label class="sr-only" for="replacement-to">Replace with</label><input id="replacement-to" maxlength="200" placeholder="Write as, e.g. Hanasu" required><button class="button primary" type="submit" id="save-replacement"><span data-icon="plus"></span>Add</button><button type="button" class="button quiet" id="cancel-replacement" data-action="cancel_replacement" hidden>Cancel edit</button></div>
-          </form>
-          <div class="section-heading"><h2>Replacements</h2><span class="helper" id="replacement-count"></span></div>
-          <div id="replacement-list" class="list"></div>
-          <div class="section-heading"><h2>Replacements</h2><span class="helper" id="replacement-count"></span></div>
-          <div id="replacement-list" class="list"></div>
-          <div class="section-heading next-section"><h2>Snippets</h2></div>
-          <p class="section-note">Say the phrase by itself and Hanasu inserts your text instead. This happens on your device.</p>
-          <form id="snippet-form" class="snippet-form">
-            <div><label class="field-label" for="snippet-trigger">Spoken phrase</label><input id="snippet-trigger" maxlength="100" required placeholder="e.g. my email"></div>
-            <div><label class="field-label" for="snippet-text">Insert this text</label><textarea id="snippet-text" rows="1" maxlength="2000" required placeholder="e.g. hello@example.com"></textarea></div>
-            <label class="switch-row"><span><strong>Expand inside sentences</strong><small>Replace the phrase wherever you say it, such as “send it to my address.” Use at least two words so it doesn’t fire by accident.</small></span><input id="snippet-inline" type="checkbox" role="switch"></label>
-            <label class="switch-row"><span><strong>Keep formatting</strong><small>Write **bold**, *italic*, [links](https://example.com), and lists that start with - or 1. Apps that accept formatting get it, and others get plain text.</small></span><input id="snippet-rich" type="checkbox" role="switch"></label>
-            <div class="snippet-actions"><button type="submit" class="button primary" id="save-snippet">Add snippet</button><button type="button" class="button quiet" id="cancel-snippet" data-action="cancel_snippet" hidden>Cancel edit</button></div>
-          </form>
-          <div id="snippet-list" class="list"></div>
           <section id="team-words" aria-labelledby="team-words-title" hidden>
             <div class="section-heading"><h2 id="team-words-title">From your team</h2><span class="helper">Shared through your team folder. You can remove only what you published.</span></div>
             <div id="team-word-list" class="list"></div>
-            <section id="team-snippets" aria-labelledby="team-snippets-title" hidden>
+          </section>
+          </div>
+          <div class="tab-panel" data-panel="replacements" role="tabpanel" hidden>
+          <div class="section-heading"><h2 id="replacement-title">Replacements</h2><span class="helper" id="replacement-count"></span></div>
+          <p class="section-note">Fixes words after every dictation, like “hana sue” → “Hanasu”.</p>
+          <form id="replacement-form">
+            <div class="field-row"><label class="sr-only" for="replacement-from">Words to replace</label><input id="replacement-from" maxlength="100" placeholder="Heard as, e.g. hana sue" required><label class="sr-only" for="replacement-to">Replace with</label><input id="replacement-to" maxlength="200" placeholder="Write as, e.g. Hanasu" required><button class="button primary" type="submit" id="save-replacement"><span data-icon="plus"></span>Add</button><button type="button" class="button quiet" id="cancel-replacement" data-action="cancel_replacement" hidden>Cancel edit</button></div>
+          </form>
+          <div id="replacement-list" class="list"></div>
+          </div>
+          <div class="tab-panel" data-panel="snippets" role="tabpanel" hidden>
+          <div class="section-heading"><h2>Snippets</h2><span class="helper" id="snippet-count"></span></div>
+          <p class="section-note">Say the phrase and Hanasu types your text.</p>
+          <form id="snippet-form" class="snippet-form">
+            <label class="sr-only" for="snippet-trigger">Spoken phrase</label><input id="snippet-trigger" maxlength="100" required placeholder="Say, e.g. my email">
+            <label class="sr-only" for="snippet-text">Insert this text</label><textarea id="snippet-text" rows="1" maxlength="2000" required placeholder="Type, e.g. hello@example.com"></textarea>
+            <div class="snippet-actions"><button type="submit" class="button primary" id="save-snippet"><span data-icon="plus"></span><span id="save-snippet-label">Add snippet</span></button><button type="button" class="button quiet" id="cancel-snippet" data-action="cancel_snippet" hidden>Cancel edit</button></div>
+            <div class="snippet-options"><label title="Also inside sentences. Use two or more words."><input id="snippet-inline" type="checkbox">Inside sentences</label><label title="Bold, italic, links, and lists where the app supports them."><input id="snippet-rich" type="checkbox">Keep formatting</label></div>
+          </form>
+          <div id="snippet-list" class="list"></div>
+          <section id="team-snippets" aria-labelledby="team-snippets-title" hidden>
             <div class="section-heading"><h2 id="team-snippets-title">From your team</h2><span class="helper">Shared through your team folder. You can remove only what you published.</span></div>
             <div id="team-snippet-list" class="list"></div>
-            <div class="form-actions transfer-actions"><button type="button" class="button outline" data-action="import_words"><span data-icon="plus"></span>Import</button><button type="button" class="button outline" data-action="export_words"><span data-icon="copy"></span>Export</button><p class="helper">Move words, replacements, and snippets between computers or from another app. Import reads JSON, CSV, or a text file with one word per line.</p></div>
+          </section>
+          </div>
         </section>
 
         <section id="styles" class="view" aria-labelledby="styles-title" hidden>
@@ -410,7 +419,7 @@
             </div>
             <h2 class="group-heading" id="sync-title">Sync</h2>
             <div class="panel settings-group" id="sync-panel" aria-labelledby="sync-title">
-              <div class="setting-row path-row"><label for="sync-folder">Sync folder</label><p class="helper">Keep your dictionary, replacements, snippets, prompts, and app styles the same on your computers through a folder you already sync, such as Dropbox, OneDrive, iCloud Drive, Syncthing, or a network share. API keys, sign-ins, and your license stay on this computer.</p><div class="field-row"><input id="sync-folder" readonly placeholder="No folder chosen" spellcheck="false"><button type="button" class="button outline" data-action="sync_choose_folder"><span data-icon="folder"></span>Choose folder</button><button type="button" class="button quiet" id="sync-stop" data-action="sync_stop" hidden>Stop syncing</button></div></div>
+              <div class="setting-row path-row"><div><label for="sync-folder">Sync folder</label><p class="helper">Keep words, snippets, and styles the same on your computers through a folder you sync, like Dropbox. Keys and sign-ins stay here.</p></div><div class="field-row"><input id="sync-folder" readonly placeholder="No folder chosen" spellcheck="false"><button type="button" class="button outline" data-action="sync_choose_folder"><span data-icon="folder"></span>Choose folder</button><button type="button" class="button quiet" id="sync-stop" data-action="sync_stop" hidden>Stop syncing</button></div></div>
               <div class="setting-row" id="sync-status-row" hidden><div><strong>Status</strong><p id="sync-status" class="helper" role="status"></p></div><button type="button" class="button outline" id="sync-now" data-action="sync_now"><span data-icon="refresh"></span>Sync now</button></div>
               <div class="setting-row path-row" id="sync-passphrase-row" hidden><label for="sync-passphrase">Passphrase <span class="helper">(optional)</span></label><p class="helper" id="sync-passphrase-help">Encrypt everything Hanasu writes to the folder. Use the same passphrase on every computer.</p><div class="field-row"><input id="sync-passphrase" type="password" maxlength="200" autocomplete="new-password" spellcheck="false" placeholder="Not encrypted"><button type="button" class="button quiet" id="sync-remove-passphrase" data-action="sync_remove_passphrase" hidden>Stop encrypting</button></div></div>
               <label class="switch-row setting-row" id="sync-preferences-row" hidden><span><strong>Sync preferences</strong><small>The selected style, languages, shortcut behavior, trailing space, and theme.</small></span><input id="sync-preferences" type="checkbox" role="switch"></label>
@@ -418,7 +427,7 @@
             </div>
             <h2 class="group-heading" id="team-title">Team dictionary</h2>
             <div class="panel settings-group" id="team-panel" aria-labelledby="team-title">
-              <div class="setting-row path-row"><label for="team-folder">Team folder</label><p class="helper">Share dictionary words and snippets with your team through a folder you all can open. Team entries appear in Dictionary and Snippets. Anyone who can add files to the folder can publish entries.</p><div class="field-row"><input id="team-folder" readonly placeholder="No team folder" spellcheck="false"><button type="button" class="button outline" data-action="team_choose_folder"><span data-icon="folder"></span>Choose folder</button><button type="button" class="button quiet" id="team-leave" data-action="team_leave" hidden>Leave team</button></div><p id="team-status" class="helper" role="status" hidden></p></div>
+              <div class="setting-row path-row"><div><label for="team-folder">Team folder</label><p class="helper">Share words and snippets through a folder your team can open.</p></div><div class="field-row"><input id="team-folder" readonly placeholder="No team folder" spellcheck="false"><button type="button" class="button outline" data-action="team_choose_folder"><span data-icon="folder"></span>Choose folder</button><button type="button" class="button quiet" id="team-leave" data-action="team_leave" hidden>Leave team</button></div><p id="team-status" class="helper" role="status" hidden></p></div>
             </div>
             <h2 class="group-heading" id="pro-title">Hanasu Pro</h2>
             <div id="license-panel" class="panel settings-group" role="group" aria-labelledby="pro-title">
@@ -484,7 +493,7 @@
     <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><select id="entry-export" class="export-select" aria-label="Export transcript"><option value="">Export</option><option value="txt">Text (.txt)</option><option value="md">Markdown (.md)</option><option value="srt">Subtitles (.srt)</option></select><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
     <section id="entry-suggestions" class="entry-suggestions" aria-labelledby="entry-suggestions-title" hidden>
       <h3 id="entry-suggestions-title">Teach Hanasu your corrections</h3>
-      <p class="helper">Add a word to your dictionary, or fix it automatically next time. Nothing is saved until you choose.</p>
+      <p class="helper">Add a word, or fix it automatically next time.</p>
       <div id="entry-suggestion-list" class="list"></div>
     </section>
   </dialog>
