@@ -21,7 +21,7 @@ pub(super) fn started() -> Session {
 pub(super) fn shortcut_limit() -> Option<&'static str> {
     if !is_x11() {
         Some(
-            "On Wayland, use Try dictation on Home and paste the result yourself. Use an X11 session for hold-to-talk and auto-paste.",
+            "On Wayland, Hanasu adds its shortcut to your system settings. Hold-to-talk needs an X11 session.",
         )
     } else if !crate::delivery::x11_available() {
         Some(
@@ -33,7 +33,7 @@ pub(super) fn shortcut_limit() -> Option<&'static str> {
 }
 
 /// Only X11 lets an app listen for keys and paste for you.
-fn is_x11() -> bool {
+pub(super) fn is_x11() -> bool {
     use gtk::prelude::ObjectExt;
     let display = gtk::gdk::Display::default();
     display.is_some_and(|display| display.type_().name() == "GdkX11Display")

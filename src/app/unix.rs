@@ -116,6 +116,10 @@ impl Desktop {
     }
 
     pub(super) fn focused_target(&self) -> Option<Target> {
+        #[cfg(target_os = "linux")]
+        if self.hotkeys.is_none() && !os::is_x11() {
+            return Target::wayland();
+        }
         self.hotkeys.as_ref()?;
         Target::snapshot()
     }
@@ -234,7 +238,7 @@ fn start(
         let toggle = gtk::gio::SimpleAction::new(os::TOGGLE, None);
         let notify = waker.clone();
         toggle.connect_activate(move |_, _| {
-            notify.post(Event::Dashboard(Command::ToggleRecording));
+            notify.post(Event::Dashboard(Command::ToggleSystemShortcut));
         });
         application.add_action(&toggle);
         for (slot, action, _) in os::ASSIST_ACTIONS {

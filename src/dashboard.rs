@@ -240,6 +240,8 @@ pub enum Command {
     /// Private sync and the team folder; see `sync::SyncCommand`.
     Sync(crate::sync::SyncCommand),
     ToggleRecording,
+    /// The dictation shortcut added to the system settings (GNOME on Wayland) was pressed.
+    ToggleSystemShortcut,
     CancelRecording,
     /// Everything in the Meetings view.
     Meeting {

@@ -157,12 +157,7 @@ impl X11 {
     }
 
     fn paste(&self, target: Focus, shortcut: PasteShortcut) -> Option<()> {
-        let symbols: &[u32] = match shortcut {
-            PasteShortcut::CtrlV => &[CONTROL_LEFT, LETTER_V],
-            PasteShortcut::CtrlShiftV => &[CONTROL_LEFT, SHIFT_LEFT, LETTER_V],
-            PasteShortcut::ShiftInsert => &[SHIFT_LEFT, INSERT],
-        };
-        self.press(target, symbols)
+        self.press(target, paste_keys(shortcut))
     }
 
     /// Presses and releases keys in `target`, given as keysyms.
@@ -260,26 +255,183 @@ struct Focus {
     focused: u32,
 }
 
-pub(crate) struct Target(Focus);
+/// The X11 window to paste into, or `None` for whatever has focus under Wayland, where
+/// Hanasu presses the keys through the desktop's remote desktop portal.
+pub(crate) struct Target(Option<Focus>);
 
 impl Target {
     pub(crate) fn snapshot() -> Option<Self> {
         with_x11(|x11| {
             let focus = x11.focus()?;
-            x11.permits_paste(focus.window)?.then_some(Self(focus))
+            x11.permits_paste(focus.window)?.then_some(Self(Some(focus)))
         })
     }
 
+    /// Wayland doesn't say which app has focus, so the paste goes wherever the keys land.
+    pub(crate) fn wayland() -> Option<Self> {
+        Some(Self(None))
+    }
+
     pub(crate) fn is_current(&self) -> bool {
-        with_x11(X11::focus) == Some(self.0)
+        self.0.is_none_or(|focus| with_x11(X11::focus) == Some(focus))
     }
 
     pub(crate) fn keys_released(&self) -> bool {
-        with_x11(X11::keys_released) == Some(true)
+        self.0.is_none() || with_x11(X11::keys_released) == Some(true)
     }
 
     pub(crate) fn paste(&self, shortcut: PasteShortcut) -> bool {
-        with_x11(|x11| x11.paste(self.0, shortcut)).is_some()
+        match self.0 {
+            Some(focus) => with_x11(|x11| x11.paste(focus, shortcut)).is_some(),
+            None => portal::press(paste_keys(shortcut)),
+        }
+    }
+}
+
+fn paste_keys(shortcut: PasteShortcut) -> &'static [u32] {
+    match shortcut {
+        PasteShortcut::CtrlV => &[CONTROL_LEFT, LETTER_V],
+        PasteShortcut::CtrlShiftV => &[CONTROL_LEFT, SHIFT_LEFT, LETTER_V],
+        PasteShortcut::ShiftInsert => &[SHIFT_LEFT, INSERT],
+    }
+}
+
+/// Key presses through the RemoteDesktop portal (GNOME, KDE). The desktop asks once; the
+/// restore token it returns lets later sessions start without asking again.
+mod portal {
+    use dbus::arg::{PropMap, RefArg, Variant};
+    use dbus::blocking::Connection;
+    use dbus::message::MatchRule;
+    use dbus::{Error, Path};
+    use std::collections::HashMap;
+    use std::sync::mpsc::{self, Sender};
+    use std::sync::{Arc, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    const DESKTOP: &str = "org.freedesktop.portal.Desktop";
+    const PATH: &str = "/org/freedesktop/portal/desktop";
+    const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
+    const KEYBOARD: u32 = 1;
+    const UNTIL_REVOKED: u32 = 2;
+    const CALL: Duration = Duration::from_secs(5);
+    /// Long enough to read and answer the desktop's prompt.
+    const ANSWER: Duration = Duration::from_secs(120);
+
+    /// Queues the keys. A thread presses them, since the first time waits for the person
+    /// to answer the desktop's prompt.
+    pub(super) fn press(keys: &'static [u32]) -> bool {
+        static KEYS: OnceLock<Option<Sender<&'static [u32]>>> = OnceLock::new();
+        let sender = KEYS.get_or_init(|| {
+            let (sender, receiver) = mpsc::channel::<&'static [u32]>();
+            std::thread::Builder::new()
+                .name("paste".into())
+                .spawn(move || {
+                    for keys in receiver {
+                        if let Err(error) = session_press(keys) {
+                            eprintln!("Couldn't paste through the remote desktop portal: {error}");
+                        }
+                    }
+                })
+                .ok()
+                .map(|_| sender)
+        });
+        sender.as_ref().is_some_and(|sender| sender.send(keys).is_ok())
+    }
+
+    fn token_file() -> Option<std::path::PathBuf> {
+        crate::library::data_dir().ok().map(|dir| dir.join("paste-permission"))
+    }
+
+    fn option(value: impl RefArg + 'static) -> Variant<Box<dyn RefArg>> {
+        Variant(Box::new(value))
+    }
+
+    fn session_press(keys: &[u32]) -> Result<(), Error> {
+        let conn = Connection::new_session()?;
+        let results = request(&conn, |token, mut options| {
+            options.insert("session_handle_token".into(), option(token));
+            conn.with_proxy(DESKTOP, PATH, CALL)
+                .method_call(REMOTE_DESKTOP, "CreateSession", (options,))
+        })?;
+        let session = results
+            .get("session_handle")
+            .and_then(|path| Path::new(path.clone()).ok())
+            .ok_or_else(|| Error::new_failed("The portal returned no session."))?;
+        let pressed = (|| {
+            let saved = token_file().and_then(|file| std::fs::read_to_string(file).ok());
+            request(&conn, |_, mut options| {
+                options.insert("types".into(), option(KEYBOARD));
+                options.insert("persist_mode".into(), option(UNTIL_REVOKED));
+                if let Some(saved) = &saved {
+                    options.insert("restore_token".into(), option(saved.trim().to_owned()));
+                }
+                conn.with_proxy(DESKTOP, PATH, CALL)
+                    .method_call(REMOTE_DESKTOP, "SelectDevices", (session.clone(), options))
+            })?;
+            let started = request(&conn, |_, options| {
+                conn.with_proxy(DESKTOP, PATH, CALL)
+                    .method_call(REMOTE_DESKTOP, "Start", (session.clone(), "", options))
+            })?;
+            if let (Some(file), Some(restore)) =
+                (token_file(), started.get("restore_token"))
+            {
+                let _ = std::fs::write(file, restore);
+            }
+            let portal = conn.with_proxy(DESKTOP, PATH, CALL);
+            let presses = keys.iter().map(|key| (*key, 1u32));
+            for (key, state) in presses.chain(keys.iter().rev().map(|key| (*key, 0))) {
+                portal.method_call::<(), _, _, _>(
+                    REMOTE_DESKTOP,
+                    "NotifyKeyboardKeysym",
+                    (session.clone(), PropMap::new(), key as i32, state),
+                )?;
+            }
+            Ok(())
+        })();
+        // Closing removes the desktop's "being controlled" indicator until the next paste.
+        let _ = conn
+            .with_proxy(DESKTOP, &session, CALL)
+            .method_call::<(), _, _, _>("org.freedesktop.portal.Session", "Close", ());
+        pressed
+    }
+
+    /// The response code, and the results that are text.
+    type Answer = (u32, HashMap<String, String>);
+
+    /// Calls a portal method that answers through a Request object, and waits for the answer.
+    fn request(
+        conn: &Connection,
+        call: impl FnOnce(String, PropMap) -> Result<(Path<'static>,), Error>,
+    ) -> Result<HashMap<String, String>, Error> {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let token = format!("hanasu{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let sender = conn.unique_name().trim_start_matches(':').replace('.', "_");
+        let path = Path::new(format!("{PATH}/request/{sender}/{token}")).map_err(|error| Error::new_failed(&error))?;
+        // Listen before calling, so a quick answer isn't missed.
+        // Only the text results are needed: session handle and restore token.
+        let answer: Arc<Mutex<Option<Answer>>> = Arc::default();
+        let store = answer.clone();
+        let rule = MatchRule::new_signal("org.freedesktop.portal.Request", "Response").with_path(path);
+        let id = conn.add_match(rule, move |response: (u32, PropMap), _, _| {
+            let text = response.1.iter().filter_map(|(key, value)| Some((key.clone(), value.0.as_str()?.to_owned())));
+            *store.lock().unwrap() = Some((response.0, text.collect()));
+            false
+        })?;
+        let mut options = PropMap::new();
+        options.insert("handle_token".into(), option(token.clone()));
+        let called = call(token, options);
+        let started = Instant::now();
+        while called.is_ok() && answer.lock().unwrap().is_none() && started.elapsed() < ANSWER {
+            conn.process(Duration::from_millis(200))?;
+        }
+        let _ = conn.remove_match(id);
+        called?;
+        let answer = answer.lock().unwrap().take();
+        match answer {
+            Some((0, results)) => Ok(results),
+            Some(_) => Err(Error::new_failed("The desktop didn't allow Hanasu to paste.")),
+            None => Err(Error::new_failed("The desktop didn't answer.")),
+        }
     }
 }
 
@@ -406,9 +558,10 @@ impl Grab {
             if !self.target.keys_released() {
                 return (self.started.elapsed() >= Duration::from_secs(1)).then_some(None);
             }
-            if !self.target.is_current() {
+            // Under Wayland the selection can't be read back from the clipboard.
+            let Some(focus) = self.target.0.filter(|_| self.target.is_current()) else {
                 return Some(None);
-            }
+            };
             let Some(display) = gdk::Display::default() else {
                 return Some(None);
             };
@@ -417,7 +570,6 @@ impl Grab {
             // An empty clipboard tells a copied selection apart from text copied earlier.
             clipboard.set_text("");
             display.sync();
-            let focus = self.target.0;
             if with_x11(|x11| x11.press(focus, &[CONTROL_LEFT, LETTER_C])).is_none() {
                 if let Some(saved) = &saved {
                     clipboard.set_text(saved);

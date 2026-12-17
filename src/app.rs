@@ -1931,10 +1931,21 @@ impl App {
             Command::ExportWords => self.export_words()?,
             Command::ImportWords => self.import_words()?,
             // The system still sends its shortcut while a new one is being chosen.
-            Command::ToggleRecording if self.capturing_shortcut => (),
+            Command::ToggleRecording | Command::ToggleSystemShortcut if self.capturing_shortcut => (),
+            // Started from the system shortcut, so the result is pasted where the person was.
+            Command::ToggleSystemShortcut if matches!(self.phase, Phase::Idle) => self.start(
+                Some(ShortcutPress {
+                    id: SYSTEM_SHORTCUT,
+                    at: Instant::now(),
+                    behavior: ShortcutBehavior::Toggle,
+                    released: None,
+                    hands_free: true,
+                }),
+                false,
+            )?,
             Command::Meeting { request } => self.meeting_request(request)?,
             Command::Sync(command) => self.sync_command(command)?,
-            Command::ToggleRecording => self.toggle_recording()?,
+            Command::ToggleRecording | Command::ToggleSystemShortcut => self.toggle_recording()?,
             Command::ToggleAssist { slot } => self.toggle_assist(slot)?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
