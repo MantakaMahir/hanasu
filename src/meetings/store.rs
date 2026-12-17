@@ -1,6 +1,7 @@
 //! Meetings on disk: one folder per meeting under `<data>/meetings/<id>/`, with
 //! `meeting.json` (title, transcript, summary) and one WAV file per track.
 
+use super::callnames::Timeline;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,6 +13,8 @@ pub const YOU: &str = "you";
 pub const OTHERS: &str = "others";
 /// Microphone lines of several people in one room are `room-1`, `room-2`, and so on.
 pub const ROOM: &str = "room-";
+/// Before a name that the call app showed.
+const CALL: &str = "call-";
 /// Deleted meetings stay in the trash this long.
 const TRASH_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 const SAVE_ERROR: &str = "Hanasu couldn't save the meeting on this computer.";
@@ -32,7 +35,7 @@ pub struct Line {
     pub start_ms: u64,
     pub end_ms: u64,
     /// `you` or `others`. Once speakers are told apart, `speaker-N` for the others
-    /// and `room-N` for people around one microphone.
+    /// and `room-N` for people around one microphone. `call-` comes before a name from the call app.
     pub speaker: String,
     pub text: String,
 }
@@ -60,6 +63,9 @@ pub struct Meeting {
     pub folder: Option<u64>,
     /// When it went to the trash, in milliseconds since 1970.
     pub deleted_at: Option<u64>,
+    /// Who the call app showed as talking.
+    #[serde(skip_serializing_if = "Timeline::is_empty")]
+    pub call_names: Timeline,
     /// What the user typed before, during, or after the meeting. It guides the summary.
     pub notes: String,
     /// Microphone lines that repeat what the speakers played, kept out of the transcript.
@@ -92,6 +98,7 @@ impl Meeting {
         }
         match key {
             YOU => "You".into(),
+            _ if key.starts_with(CALL) => key[CALL.len()..].into(),
             OTHERS if self.uploaded => "Speaker".into(),
             OTHERS => "Others".into(),
             _ => key
@@ -137,6 +144,49 @@ impl Meeting {
         let moved = echoes.len();
         self.echoes.extend(echoes);
         moved
+    }
+
+    /// Gives the other side's lines the names the call app showed. A voice that has one name in
+    /// most of its lines gets it in the rest too.
+    pub fn name_callers(&mut self) {
+        if self.call_names.is_empty() {
+            return;
+        }
+        let times: Vec<(u64, u64)> = self
+            .lines
+            .iter()
+            .map(|line| (line.start_ms, line.end_ms))
+            .collect();
+        let mut names = self.call_names.names(&times);
+        let mut voices: BTreeMap<&str, (u64, BTreeMap<&str, u64>)> = BTreeMap::new();
+        for (line, name) in self.lines.iter().zip(&mut names) {
+            if from_microphone(&line.speaker) {
+                *name = None;
+            }
+        }
+        for (line, name) in self.lines.iter().zip(&names) {
+            if line.speaker.starts_with("speaker-") {
+                let length = line.end_ms.saturating_sub(line.start_ms);
+                let (total, named) = voices.entry(&line.speaker).or_default();
+                *total += length;
+                if let Some(name) = name {
+                    *named.entry(name).or_default() += length;
+                }
+            }
+        }
+        let known: BTreeMap<String, String> = voices
+            .into_iter()
+            .filter_map(|(voice, (total, named))| {
+                let all: u64 = named.values().sum();
+                let (name, time) = named.into_iter().max_by_key(|(_, time)| *time)?;
+                (time * 2 > total && time * 5 >= all * 4).then(|| (voice.into(), name.into()))
+            })
+            .collect();
+        for (line, name) in self.lines.iter_mut().zip(names) {
+            if let Some(name) = name.or_else(|| known.get(&line.speaker).cloned()) {
+                line.speaker = format!("{CALL}{name}");
+            }
+        }
     }
 
     /// Puts every hidden line back.
@@ -446,6 +496,46 @@ mod tests {
         delete(dir.path(), 10).unwrap();
         delete(dir.path(), 10).unwrap();
         assert_eq!(load_all(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn names_from_the_call_go_to_lines_and_their_voices() {
+        let mut meeting = Meeting::new(1, true);
+        let line = |start_ms, speaker: &str| Line {
+            start_ms,
+            end_ms: start_ms + 8_000,
+            speaker: speaker.into(),
+            text: String::new(),
+        };
+        meeting.add_lines(vec![
+            line(0, "speaker-1"),
+            line(10_000, "speaker-1"),
+            line(20_000, YOU),
+            line(30_000, "speaker-1"),
+            line(40_000, "speaker-2"),
+        ]);
+        meeting.name_callers();
+        assert_eq!(meeting.lines[0].speaker, "speaker-1");
+        meeting.call_names = serde_json::from_value(serde_json::json!({
+            "names": ["Dana Smith", "Ann Lee", "Alex Morgan"],
+            "me": [2],
+            "spans": [
+                {"start": 0, "end": 29_000, "speaking": [0], "people": [0, 1, 2]},
+                {"start": 29_000, "end": 50_000, "people": [0, 1, 2]},
+            ],
+        }))
+        .unwrap();
+        meeting.name_callers();
+        let names: Vec<_> = meeting
+            .lines
+            .iter()
+            .map(|line| meeting.speaker_name(&line.speaker))
+            .collect();
+        // The fourth line has no mark of its own, but it is Dana's voice.
+        assert_eq!(
+            names,
+            ["Dana Smith", "Dana Smith", "You", "Dana Smith", "Speaker 2"]
+        );
     }
 
     #[test]

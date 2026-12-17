@@ -3,8 +3,8 @@
 
 pub mod assist;
 pub mod awake;
-// Only Windows reads call windows so far, and nothing starts it yet.
-#[allow(dead_code, unused_imports)]
+// Only Windows reads call windows. The names it saved are used everywhere.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod callnames;
 #[cfg(windows)]
 pub mod calls;
@@ -37,6 +37,8 @@ pub struct Config {
     pub auto_summary: bool,
     /// Offers to record when a call starts, and stops when it ends.
     pub watch_calls: bool,
+    /// Names the other side from what the call app shows.
+    pub call_names: bool,
     /// Starts and stops a recording from any app. Empty for none.
     pub shortcut: String,
 }
@@ -50,6 +52,7 @@ impl Default for Config {
             separate_speakers: false,
             auto_summary: true,
             watch_calls: true,
+            call_names: true,
             shortcut: String::new(),
         }
     }
@@ -99,6 +102,7 @@ pub enum Request {
         separate_speakers: bool,
         auto_summary: bool,
         watch_calls: bool,
+        call_names: bool,
     },
     /// What the user typed about a meeting, in parts like `workspace::Command::SaveNote`.
     SaveNotes {

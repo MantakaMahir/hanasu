@@ -85,6 +85,8 @@ function renderMeetings(data) {
   $("meeting-auto").checked = config.auto_summary;
   $("meeting-calls").checked = config.watch_calls;
   $("meeting-calls-row").hidden = !data.can_watch_calls;
+  $("meeting-names").checked = config.call_names;
+  $("meeting-names-row").hidden = !data.can_watch_calls;
   $("meeting-call").hidden = !data.call || Boolean(recording);
   $("meeting-call").textContent = data.call ? `A ${data.call} call is going on.` : "";
   $("meeting-mcp").hidden = !config.ai_access;
@@ -813,9 +815,10 @@ function saveMeetingOptions() {
     separate_speakers: $("meeting-speakers").checked,
     auto_summary: $("meeting-auto").checked,
     watch_calls: $("meeting-calls").checked,
+    call_names: $("meeting-names").checked,
   });
 }
-["meeting-system", "meeting-ai", "meeting-speakers", "meeting-auto", "meeting-calls"].forEach((id) => $(id).addEventListener("change", saveMeetingOptions));
+["meeting-system", "meeting-ai", "meeting-speakers", "meeting-auto", "meeting-calls", "meeting-names"].forEach((id) => $(id).addEventListener("change", saveMeetingOptions));
 
 $("meeting-consent").addEventListener("close", () => {
   if ($("meeting-consent").returnValue !== "confirm") return;

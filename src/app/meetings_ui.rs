@@ -67,6 +67,12 @@ pub(super) enum Update {
         id: u64,
         result: Result<u64, &'static str>,
     },
+    /// What a call app showed while a meeting recorded.
+    #[cfg(windows)]
+    Names {
+        id: u64,
+        timeline: meetings::callnames::Timeline,
+    },
     ModelProgress(u64),
     ModelDownloaded(Result<(), &'static str>),
 }
@@ -81,6 +87,9 @@ struct Recording {
     on_call: bool,
     call_ended: Option<Instant>,
     last_sound: Instant,
+    /// Stops the thread that reads names from the call app.
+    #[cfg(windows)]
+    names: Option<Arc<AtomicBool>>,
 }
 
 pub(super) struct Meetings {
@@ -263,6 +272,7 @@ impl App {
                 separate_speakers,
                 auto_summary,
                 watch_calls,
+                call_names,
             } => {
                 let config = Config {
                     record_system_audio,
@@ -270,6 +280,7 @@ impl App {
                     separate_speakers,
                     auto_summary,
                     watch_calls,
+                    call_names,
                     ..self.meetings.config.clone()
                 };
                 config.save(&self.data_dir)?;
@@ -576,6 +587,10 @@ impl App {
                     let mut continued = false;
                     if let Some(mut recording) = self.meetings.recording.take() {
                         continued = recording.continued;
+                        #[cfg(windows)]
+                        if let Some(stop) = &recording.names {
+                            stop.store(true, Ordering::Relaxed);
+                        }
                         if let Some(thread) = recording.thread.take() {
                             let _ = thread.join();
                         }
@@ -695,6 +710,7 @@ impl App {
                     meeting.problem = failed.map(Into::into);
                     if finished {
                         meeting.hide_echoes();
+                        meeting.name_callers();
                     }
                 });
                 self.settle(id);
@@ -725,6 +741,7 @@ impl App {
                         let mut found = 0;
                         let _ = self.edit_meeting(id, |meeting| {
                             found = speakers::label(&mut meeting.lines, &turns, room);
+                            meeting.name_callers();
                         });
                         self.notice(
                             &if found > 1 {
@@ -765,6 +782,19 @@ impl App {
                         self.notice(error, true);
                         self.refresh_meetings();
                     }
+                }
+            }
+            #[cfg(windows)]
+            Update::Names { id, timeline } => {
+                let waiting = self.meetings.transcribing.contains_key(&id);
+                if !timeline.is_empty() {
+                    let _ = self.edit_meeting(id, |meeting| {
+                        meeting.call_names.extend(timeline);
+                        // A transcript still being written gets its names when it is done.
+                        if !waiting {
+                            meeting.name_callers();
+                        }
+                    });
                 }
             }
             #[cfg(windows)]
@@ -1118,7 +1148,11 @@ impl App {
             on_call: self.meetings.call.is_some(),
             call_ended: None,
             last_sound: Instant::now(),
+            #[cfg(windows)]
+            names: None,
         });
+        #[cfg(windows)]
+        self.read_call_names();
         #[cfg(windows)]
         self.desktop.withdraw_call_offer();
         let problem = match source {
@@ -1556,6 +1590,39 @@ impl App {
             .event("meeting_view", serde_json::json!({"ask_consent": !ready}));
     }
 
+    /// Starts reading who is talking from the call app, for the meeting being recorded.
+    #[cfg(windows)]
+    fn read_call_names(&mut self) {
+        let (Some(call), Some(recording)) = (self.meetings.call, &mut self.meetings.recording)
+        else {
+            return;
+        };
+        if !self.meetings.config.call_names {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        // Another call app may have taken over from the last one.
+        if let Some(last) = recording.names.replace(Arc::clone(&stop)) {
+            last.store(true, Ordering::Relaxed);
+        }
+        let id = recording.id;
+        let shared = Arc::clone(&recording.shared);
+        let waker = self.waker.clone();
+        let started = spawn("meeting-names", move || {
+            let elapsed = move || {
+                let running =
+                    !shared.paused.load(Ordering::Relaxed) && !shared.done.load(Ordering::Relaxed);
+                running.then(|| shared.elapsed_ms.load(Ordering::Relaxed))
+            };
+            if let Ok(timeline) = meetings::callnames::watch(call, elapsed, stop).join() {
+                waker.post(Event::Meeting(Update::Names { id, timeline }));
+            }
+        });
+        if let Err(error) = started {
+            self.log(error);
+        }
+    }
+
     #[cfg(windows)]
     fn call_changed(&mut self, call: Option<&'static str>) {
         self.meetings.call = call;
@@ -1563,8 +1630,14 @@ impl App {
             (Some(recording), Some(_)) => {
                 recording.on_call = true;
                 recording.call_ended = None;
+                self.read_call_names();
             }
-            (Some(recording), None) => recording.call_ended = Some(Instant::now()),
+            (Some(recording), None) => {
+                recording.call_ended = Some(Instant::now());
+                if let Some(stop) = recording.names.take() {
+                    stop.store(true, Ordering::Relaxed);
+                }
+            }
             (None, Some(name)) => self.desktop.offer_call(name),
             (None, None) => self.desktop.withdraw_call_offer(),
         }
