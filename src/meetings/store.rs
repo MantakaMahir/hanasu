@@ -48,6 +48,10 @@ pub struct Meeting {
     /// Names the user gave to speakers, by speaker key.
     pub speakers: BTreeMap<String, String>,
     pub summary: Option<String>,
+    /// What the user typed before, during, or after the meeting. It guides the summary.
+    pub notes: String,
+    /// Microphone lines that repeat what the speakers played, kept out of the transcript.
+    pub echoes: Vec<Line>,
     /// Why the meeting isn't fully transcribed, in a sentence for the user.
     pub problem: Option<String>,
     /// Something about the recording itself, such as the computer's sound being unavailable.
@@ -102,6 +106,31 @@ impl Meeting {
             .sort_by(|a, b| a.start_ms.cmp(&b.start_ms).then(a.end_ms.cmp(&b.end_ms)));
     }
 
+    /// Moves microphone lines that only repeat the computer's sound out of the transcript.
+    /// Without headphones the microphone hears the other people too, so their words land on
+    /// both tracks. Returns how many lines moved.
+    pub fn hide_echoes(&mut self) -> usize {
+        let others: Vec<(u64, u64, Vec<String>)> = self
+            .lines
+            .iter()
+            .filter(|line| line.speaker != YOU)
+            .map(|line| (line.start_ms, line.end_ms, words(&line.text)))
+            .collect();
+        let (echoes, lines): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lines)
+            .into_iter()
+            .partition(|line| line.speaker == YOU && is_echo(line, &others));
+        self.lines = lines;
+        let moved = echoes.len();
+        self.echoes.extend(echoes);
+        moved
+    }
+
+    /// Puts every hidden line back.
+    pub fn show_echoes(&mut self) {
+        let echoes = std::mem::take(&mut self.echoes);
+        self.add_lines(echoes);
+    }
+
     pub fn text_for_reading(&self) -> String {
         let mut text = String::new();
         for line in &self.lines {
@@ -124,9 +153,60 @@ impl Meeting {
             "status": self.status,
             "lines": self.lines.len(),
             "has_summary": self.summary.is_some(),
+            "preview": self.summary.as_deref().and_then(preview),
             "problem": self.problem,
         })
     }
+}
+
+/// How far apart the two tracks can be and still hold the same words.
+const ECHO_SLACK_MS: u64 = 1_500;
+/// Shorter replies, such as “yes, Friday works”, can repeat the other side on purpose.
+const ECHO_MIN_WORDS: usize = 6;
+
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether at least four in five words of `line` were said on the other track at that moment.
+fn is_echo(line: &Line, others: &[(u64, u64, Vec<String>)]) -> bool {
+    let mine = words(&line.text);
+    if mine.len() < ECHO_MIN_WORDS {
+        return false;
+    }
+    let mut heard: BTreeMap<&str, usize> = BTreeMap::new();
+    for (start, end, words) in others {
+        if *start <= line.end_ms + ECHO_SLACK_MS && line.start_ms <= end + ECHO_SLACK_MS {
+            for word in words {
+                *heard.entry(word).or_default() += 1;
+            }
+        }
+    }
+    let shared = mine
+        .iter()
+        .filter(|word| match heard.get_mut(word.as_str()) {
+            Some(left) if *left > 0 => {
+                *left -= 1;
+                true
+            }
+            _ => false,
+        })
+        .count();
+    shared * 5 >= mine.len() * 4
+}
+
+/// The first point of a summary, for the list of meetings.
+fn preview(summary: &str) -> Option<String> {
+    summary
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.trim_start_matches(['-', '*', ' ']).replace("**", ""))
+        .find(|line| !line.is_empty())
+        .map(|line| line.chars().take(160).collect())
 }
 
 /// `m:ss`, or `h:mm:ss` past an hour.
@@ -253,6 +333,9 @@ pub fn search(meetings: &[Meeting], query: &str, limit: usize) -> Vec<Hit> {
         {
             hits.push(hit(0, "Summary".into(), summary));
         }
+        if matches(&meeting.notes) {
+            hits.push(hit(0, "My notes".into(), &meeting.notes));
+        }
         for line in &meeting.lines {
             if matches(&line.text) {
                 hits.push(hit(
@@ -312,6 +395,34 @@ mod tests {
         delete(dir.path(), 10).unwrap();
         delete(dir.path(), 10).unwrap();
         assert_eq!(load_all(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn microphone_lines_that_repeat_the_call_are_hidden_and_can_come_back() {
+        let mut meeting = Meeting::new(1, true);
+        let said = "We should ship the new build on Friday morning";
+        meeting.add_lines(vec![
+            line(1_000, OTHERS, said),
+            line(1_400, YOU, "we should ship the new build on friday"),
+            line(1_500, YOU, "Friday morning"),
+            line(60_000, YOU, said),
+            line(1_600, YOU, "I will write the notes and send them to Nabila"),
+        ]);
+        assert_eq!(meeting.hide_echoes(), 1);
+        assert_eq!(meeting.lines.len(), 4);
+        assert_eq!(meeting.hide_echoes(), 0);
+        meeting.show_echoes();
+        assert_eq!((meeting.lines.len(), meeting.echoes.len()), (5, 0));
+        assert_eq!(meeting.lines[1].start_ms, 1_400);
+    }
+
+    #[test]
+    fn the_list_previews_the_first_point_of_a_summary() {
+        assert_eq!(
+            preview("## Launch\n\n- **Decided:** ship Friday\n- More").as_deref(),
+            Some("Decided: ship Friday")
+        );
+        assert_eq!(preview("## Launch\n"), None);
     }
 
     #[test]
