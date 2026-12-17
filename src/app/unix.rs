@@ -23,7 +23,7 @@ mod mouse;
 
 pub use os::message_box;
 pub use os::set_autostart;
-pub use os::{set_system_shortcut, system_shortcut};
+pub use os::{set_system_action, set_system_shortcut, system_shortcut};
 
 const APP_ID: &str = "com.mantakamahir.hanasu";
 
@@ -237,6 +237,14 @@ fn start(
             notify.post(Event::Dashboard(Command::ToggleRecording));
         });
         application.add_action(&toggle);
+        for (slot, action, _) in os::ASSIST_ACTIONS {
+            let assist = gtk::gio::SimpleAction::new(action, None);
+            let notify = waker.clone();
+            assist.connect_activate(move |_, _| {
+                notify.post(Event::Dashboard(Command::ToggleAssist { slot }));
+            });
+            application.add_action(&assist);
+        }
     }
     let notify = waker.clone();
     let dashboard = Dashboard::new(target, &data_dir, move |command| {

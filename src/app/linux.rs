@@ -125,15 +125,45 @@ pub fn system_shortcut() -> Option<String> {
 }
 
 pub fn set_system_shortcut(shortcut: &str) -> Result<(), &'static str> {
-    use gtk::gio;
+    set_binding(KEYBINDING_PATH, APP_NAME, TOGGLE, shortcut)
+}
+
+/// The GNOME actions for Rewrite by voice (slot 2) and Ask Hanasu (slot 3).
+pub(super) const ASSIST_ACTIONS: [(usize, &str, &str); 2] = [
+    (2, "rewrite-by-voice", "Hanasu: Rewrite by voice"),
+    (3, "ask-hanasu", "Hanasu: Ask"),
+];
+
+/// Lets GNOME hold an extra shortcut slot, or removes it when `shortcut` is empty.
+pub fn set_system_action(slot: usize, shortcut: &str) -> Result<(), &'static str> {
+    let (_, action, name) = ASSIST_ACTIONS
+        .iter()
+        .find(|(id, ..)| *id == slot)
+        .ok_or("That shortcut can't be set here.")?;
+    let path = format!("/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/{action}/");
+    set_binding(&path, name, action, shortcut)
+}
+
+fn set_binding(
+    keybinding_path: &str,
+    name: &str,
+    action: &str,
+    shortcut: &str,
+) -> Result<(), &'static str> {
+    use gtk::gio::{Settings, SettingsSchemaSource};
     use gtk::prelude::{SettingsExt, SettingsExtManual};
     let error = "Couldn't change your system's keyboard shortcuts.";
-    let (list, entry) = keybindings().ok_or(error)?;
+    let (list, _) = keybindings().ok_or(error)?;
+    let entry_schema = format!("{KEYBINDINGS}.custom-keybinding");
+    SettingsSchemaSource::default()
+        .and_then(|source| source.lookup(&entry_schema, true))
+        .ok_or(error)?;
+    let entry = Settings::with_path(&entry_schema, keybinding_path);
     let mut paths: Vec<String> = list
         .strv("custom-keybindings")
         .iter()
         .map(|path| path.to_string())
-        .filter(|path| path != KEYBINDING_PATH)
+        .filter(|path| path != keybinding_path)
         .collect();
     if shortcut.is_empty() {
         entry.reset("name");
@@ -143,17 +173,17 @@ pub fn set_system_shortcut(shortcut: &str) -> Result<(), &'static str> {
         crate::settings::parse_shortcut(shortcut, false)?;
         let accelerator = to_accelerator(shortcut)
             .ok_or("Your system can't use that key in a shortcut. Choose another one.")?;
-        let command = format!("gapplication action {APP_ID} {TOGGLE}");
-        entry.set_string("name", APP_NAME).map_err(|_| error)?;
+        let command = format!("gapplication action {APP_ID} {action}");
+        entry.set_string("name", name).map_err(|_| error)?;
         entry.set_string("command", &command).map_err(|_| error)?;
         entry
             .set_string("binding", &accelerator)
             .map_err(|_| error)?;
-        paths.push(KEYBINDING_PATH.into());
+        paths.push(keybinding_path.into());
     }
     list.set_strv("custom-keybindings", paths)
         .map_err(|_| error)?;
-    gio::Settings::sync();
+    Settings::sync();
     Ok(())
 }
 

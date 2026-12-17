@@ -108,6 +108,10 @@ pub enum Command {
     SetSystemShortcut {
         shortcut: String,
     },
+    /// A system shortcut for Rewrite by voice (2) or Ask Hanasu (3) was pressed.
+    ToggleAssist {
+        slot: usize,
+    },
     SaveCleanupShortcut {
         shortcut: String,
         apply_to_regular: bool,

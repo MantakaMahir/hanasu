@@ -525,18 +525,21 @@ function renderAssist() {
     $("assist-coding").checked = assist.coding_help;
     $("write-in").value = assist.write_in || "";
   }
+  // On Wayland, GNOME holds Rewrite by voice and Ask Hanasu for us. Selected text can't be read there.
+  const limited = Boolean(state.shortcut_limit);
+  const viaSystem = limited && state.system_shortcut !== null;
   assistShortcuts.forEach(([id, key, text], index) => {
-    $(id).disabled = Boolean(state.shortcut_limit);
-    $(`${id}-hint`).textContent = state.shortcut_limit
-      || (assist[key] && !state.assist.available[index] ? "This shortcut is unavailable. Choose another shortcut." : text);
+    const transform = id === "transform-shortcut";
+    $(id).disabled = limited && (!viaSystem || transform);
+    $(`${id}-hint`).textContent = limited ? (viaSystem && !transform ? text : "")
+      : (assist[key] && !state.assist.available[index] ? "This shortcut is unavailable. Choose another shortcut." : text);
   });
+  for (const id of ["transform-label", "transform-row", "transform-shortcut-hint"]) $(id).hidden = limited;
   choice.disabled = phase !== "idle";
-  const need = "These need a cleanup model. Set one up above.";
-  $("assist-hint").textContent = "Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter” or “fix the grammar.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it."
-    + (state.can_clean_up ? "" : ` ${need}`);
-  $("assist-options-hint").textContent = state.can_clean_up
-    ? "Context and coding help refine the style you chose above. Write in works with any style, including Verbatim."
-    : need;
+  const need = "Needs a cleanup model.";
+  $("assist-hint").textContent = !state.can_clean_up ? need
+    : limited && !viaSystem ? state.shortcut_limit : "";
+  $("assist-options-hint").textContent = state.can_clean_up ? "" : need;
 }
 
 function saveAssist() {

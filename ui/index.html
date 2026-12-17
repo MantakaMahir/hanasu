@@ -357,16 +357,12 @@
             <div class="form-actions"><button type="button" class="button quiet" data-action="disconnect_cleanup" id="disconnect-cleanup" hidden>Disconnect</button></div>
           </form>
           </details>
-          <form id="assist-form" class="panel form-panel" autocomplete="off" aria-labelledby="assist-title">
-            <h2 id="assist-title">Edit by voice</h2>
-            <p id="assist-hint">Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter” or “fix the grammar.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it.</p>
-            <label class="field-label" for="edit-shortcut">Edit shortcut <span class="helper">(optional)</span></label><input id="edit-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="edit-shortcut-hint">
-            <p class="helper" id="edit-shortcut-hint"></p>
-            <label class="field-label" for="transform-shortcut">Quick edit shortcut <span class="helper">(optional)</span></label>
-            <div class="field-row"><input id="transform-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="transform-shortcut-hint"><select id="transform-choice" aria-label="Quick edit to apply"></select></div>
-            <p class="helper" id="transform-shortcut-hint"></p>
-            <label class="field-label" for="assistant-shortcut">Assistant shortcut <span class="helper">(optional)</span></label><input id="assistant-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="assistant-shortcut-hint">
-            <p class="helper" id="assistant-shortcut-hint"></p>
+          <h2 class="group-heading" id="assist-title">Voice editing</h2>
+          <p class="section-note" id="assist-hint"></p>
+          <form id="assist-form" class="panel settings-group" autocomplete="off" aria-labelledby="assist-title">
+            <div class="setting-row"><div><label for="edit-shortcut">Rewrite by voice</label><p class="helper" id="edit-shortcut-hint"></p></div><input id="edit-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="edit-shortcut-hint"></div>
+            <div class="setting-row" id="transform-row"><div><label for="transform-shortcut" id="transform-label">One-key rewrite</label><p class="helper" id="transform-shortcut-hint"></p></div><div class="inline-controls"><input id="transform-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="transform-shortcut-hint"><select id="transform-choice" aria-label="Rewrite to apply"></select></div></div>
+            <div class="setting-row"><div><label for="assistant-shortcut">Ask Hanasu</label><p class="helper" id="assistant-shortcut-hint"></p></div><input id="assistant-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="assistant-shortcut-hint"></div>
           </form>
           <form id="assist-options-form" class="panel form-panel" autocomplete="off" aria-labelledby="assist-options-title">
             <h2 id="assist-options-title">Context and language</h2>

@@ -61,6 +61,8 @@ const TAP_TIME: Duration = Duration::from_millis(250);
 const DOUBLE_TAP: Duration = Duration::from_millis(400);
 /// The id that a chosen mouse button reports in place of a keyboard shortcut.
 const MOUSE_SHORTCUT: u32 = 0xFFFF_FF01;
+/// The id of a press that came from a shortcut the system holds.
+const SYSTEM_SHORTCUT: u32 = 0xFFFF_FF02;
 
 /// Whether a press at `now` completes a double tap: a quick first tap, then a quick press.
 fn is_double_tap(first_press: Instant, released: Option<Instant>, now: Instant) -> bool {
@@ -1939,6 +1941,7 @@ impl App {
             Command::Meeting { request } => self.meeting_request(request)?,
             Command::Sync(command) => self.sync_command(command)?,
             Command::ToggleRecording => self.toggle_recording()?,
+            Command::ToggleAssist { slot } => self.toggle_assist(slot)?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
             Command::Quit => unreachable!("quit is handled by the event loop"),
@@ -2297,6 +2300,24 @@ impl App {
         self.update_from = None;
         self.refresh_dashboard();
         Ok(())
+    }
+
+    /// A system shortcut starts Rewrite by voice or Ask Hanasu, and a second press stops it.
+    fn toggle_assist(&mut self, slot: usize) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return self.toggle_recording();
+        }
+        if !(2..=3).contains(&slot) {
+            return Err("That shortcut can't be used here.");
+        }
+        let press = ShortcutPress {
+            id: SYSTEM_SHORTCUT,
+            at: Instant::now(),
+            behavior: ShortcutBehavior::Toggle,
+            released: None,
+            hands_free: true,
+        };
+        self.start_assist(press, assist::Mode::for_slot(slot))
     }
 
     fn toggle_recording(&mut self) -> Result<(), &'static str> {

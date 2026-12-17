@@ -4,7 +4,7 @@
 //! copy keystroke and the clipboard belong there. The cleanup request runs on its own thread
 //! and comes back as `Event::Rewritten`.
 
-use super::{App, Event, Feedback, Job, Phase, ShortcutPress};
+use super::{platform, App, Event, Feedback, Job, Phase, ShortcutPress};
 use crate::assist::{self, AssistOptions, Context, Extras, JobAssist, Mode};
 use crate::delivery::{self, Grab, PendingDelivery, Target};
 use crate::settings::Settings;
@@ -332,6 +332,11 @@ impl App {
 
     pub(super) fn save_assist(&mut self, assist: AssistOptions) -> Result<(), &'static str> {
         let assist = assist.normalized()?;
+        // Where the system holds shortcuts (GNOME on Wayland), hand it these two as well.
+        if platform::system_shortcut().is_some() {
+            platform::set_system_action(2, &assist.edit_shortcut)?;
+            platform::set_system_action(3, &assist.assistant_shortcut)?;
+        }
         let result = self.update_settings(Settings {
             assist,
             ..self.settings.clone()
