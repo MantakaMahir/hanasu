@@ -1374,6 +1374,7 @@ function handleAction(button) {
       editingSnippet = snippet.trigger;
       $("snippet-trigger").value = snippet.trigger;
       $("snippet-text").value = snippet.expansion;
+      $("snippet-text").dispatchEvent(new Event("input"));
       $("snippet-inline").checked = snippet.inline;
       $("snippet-rich").checked = snippet.rich;
       $("save-snippet-label").textContent = "Update snippet";
@@ -1385,6 +1386,11 @@ function handleAction(button) {
       askConfirmation("Delete this snippet?", `Hanasu will stop expanding “${trigger}.”`, "Delete snippet", () => send("delete_snippet", { trigger }));
       break;
     case "cancel_snippet": resetSnippetForm(); break;
+    case "toggle_snippet_flag": {
+      const snippet = state.snippets.find((item) => item.trigger === trigger);
+      if (snippet) send("save_snippet", { previous: snippet.trigger, snippet: { ...snippet, [button.dataset.flag]: !snippet[button.dataset.flag] } });
+      break;
+    }
     case "window_minimize": send("window", { action: "minimize" }); break;
     case "window_maximize": send("window", { action: "toggle_maximize" }); break;
     case "window_close": send("window", { action: "close" }); break;
@@ -1414,7 +1420,6 @@ function handleAction(button) {
       break;
     case "remove_license":
       askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
-      $("snippet-text").dispatchEvent(new Event("input"));
       break;
     case "delete_app_style": send(action, { app, site: button.dataset.site ?? null }); break;
     case "close_answer": $("assistant-answer").hidden = true; break;
@@ -1426,11 +1431,6 @@ function handleAction(button) {
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
     case "check_chatgpt":
-    case "toggle_snippet_flag": {
-      const snippet = state.snippets.find((item) => item.trigger === trigger);
-      if (snippet) send("save_snippet", { previous: snippet.trigger, snippet: { ...snippet, [button.dataset.flag]: !snippet[button.dataset.flag] } });
-      break;
-    }
     case "check_for_updates":
     case "install_update":
     case "sign_in_chatgpt":
@@ -1669,6 +1669,7 @@ $("dictionary-form").addEventListener("submit", (event) => {
 $("snippet-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("save_snippet", { previous: editingSnippet, snippet: { trigger: $("snippet-trigger").value, expansion: $("snippet-text").value, inline: $("snippet-inline").checked, rich: $("snippet-rich").checked } });
+});
 // Filtering the language list is not a setting: keep it away from the form's save handlers.
 for (const type of ["input", "change"]) $("language-search").addEventListener(type, (event) => event.stopPropagation());
 $("language-search").addEventListener("input", () => {
@@ -1689,7 +1690,6 @@ $("model-search").addEventListener("keydown", (event) => { if (event.key === "En
 $("model-search").addEventListener("input", () => {
   const words = $("model-search").value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   $("local-models-more").querySelectorAll(".model-row").forEach((row) => { row.hidden = !words.every((word) => row.dataset.search.includes(word)); });
-});
 });
 $("settings-form").addEventListener("input", (event) => {
   if (!state) return;
@@ -1748,6 +1748,7 @@ function saveSettings() {
       recording_days: Number($("recording-days").value) || null,
     },
   });
+}
 document.querySelectorAll("[data-provider]").forEach((tab) => tab.addEventListener("click", () => {
   if ($("provider").value === tab.dataset.provider) return;
   $("provider").value = tab.dataset.provider;
@@ -1842,7 +1843,11 @@ $("entry-dialog").addEventListener("close", () => {
 // Onboarding on a fresh install: welcome, sign in, plan, shortcut. Sign-in comes before the plans.
 let welcomeStep = 0;
 let welcomeShown = false;
+let welcomeWasReady = null;
 const welcomeSteps = [...document.querySelectorAll(".welcome-step")];
+
+let welcomePlan = "free";
+let welcomeNext = () => {};
 
 function renderWelcome() {
   if (!state) return;
@@ -1851,15 +1856,15 @@ function renderWelcome() {
     $("welcome-dialog").showModal();
   }
   if (!$("welcome-dialog").open) return;
-  welcomeSteps.forEach((step, index) => { step.hidden = index !== welcomeStep; });
-  document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
-  $("welcome-back").hidden = welcomeStep === 0;
-  // Sign-in can't be skipped.
   const status = providerStatus();
   // Signing in on the sign-in step moves on to the plans.
   if (welcomeStep === 1 && status.ready && welcomeWasReady === false) welcomeStep = 2;
   welcomeWasReady = Boolean(status.ready);
   const last = welcomeSteps.length - 1;
+  welcomeSteps.forEach((step, index) => { step.hidden = index !== welcomeStep; });
+  document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
+  $("welcome-back").hidden = welcomeStep === 0;
+  // Sign-in can't be skipped.
   $("welcome-skip").hidden = !status.ready || welcomeStep === last;
   const advance = () => { welcomeStep += 1; renderWelcome(); };
   const chatgpt = state.settings.provider === "chatgpt";
@@ -1901,18 +1906,19 @@ function renderWelcome() {
 $("welcome-next").addEventListener("click", () => welcomeNext());
 $("welcome-back").addEventListener("click", () => { welcomeStep = Math.max(0, welcomeStep - 1); renderWelcome(); });
 $("welcome-skip").addEventListener("click", () => $("welcome-dialog").close());
+document.querySelectorAll(".welcome-plan").forEach((plan) => plan.addEventListener("click", () => { welcomePlan = plan.dataset.plan; renderWelcome(); }));
 // Leaving for Settings or a license key ends onboarding there.
 $("welcome-dialog").addEventListener("click", (event) => {
   if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
 });
 $("welcome-dialog").addEventListener("close", () => send("dismiss_welcome"));
+// Esc can't skip sign-in.
+$("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
 
 window.hanasuReceive = ({ type, data }) => {
   switch (type) {
     case "state":
       renderState(data);
-// Esc can't skip sign-in.
-$("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
       renderWelcome();
       break;
     case "dictation_preview":
@@ -1926,12 +1932,8 @@ $("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus(
       level = data;
       peak = Math.max(peak, level);
       break;
-let welcomeWasReady = null;
     case "model_progress": {
       const model = state && findModel(data.id);
-let welcomePlan = "free";
-let welcomeNext = () => {};
-
       if (state?.model_download) state.model_download.received = data.received;
       const progress = $(`model-progress-${data.id}`);
       if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;
@@ -1973,7 +1975,6 @@ let welcomeNext = () => {};
     }
     case "cleanup_saved":
       cleanupPending = false;
-document.querySelectorAll(".welcome-plan").forEach((plan) => plan.addEventListener("click", () => { welcomePlan = plan.dataset.plan; renderWelcome(); }));
       if (data.error) cleanupDirty = true;
       else if ($("cleanup-key").value === sentCleanupKey) $("cleanup-key").value = "";
       sentCleanupKey = "";
