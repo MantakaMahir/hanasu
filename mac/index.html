@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-radius="soft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F4F5FB">
+  <title>Open-source voice typing for Mac | Hanasu</title>
+  <meta name="description" content="Install Hanasu on a Mac with Apple silicon, then dictate into your apps with ChatGPT or a model that runs offline.">
+  <link rel="canonical" href="https://hanasu.gotiq.co/mac/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Open-source voice typing for Mac | Hanasu">
+  <meta property="og:description" content="Install Hanasu on a Mac with Apple silicon, then dictate into your apps with ChatGPT or a model that runs offline.">
+  <meta property="og:url" content="https://hanasu.gotiq.co/mac/">
+  <meta property="og:image" content="https://hanasu.gotiq.co/assets/home-windows.png">
+  <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header"><div class="wrap site-bar">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
+    <nav class="site-nav" aria-label="Main"><a class="wide-nav" href="../#how">How it works</a><a href="../pricing/#business">Business</a><a href="../pricing/">Pricing</a><a class="wide-nav" href="../docs/">Docs</a><a class="wide-nav" href="../compare/">Compare</a><a class="github-nav" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <a class="btn btn--primary header-download" href="../#download">Download</a>
+  </div></header>
+  <main id="main" class="wrap docs-layout">
+    <aside class="docs-nav" aria-label="Related guides">
+        <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../mac/">Mac dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT sign-in</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
+    <article class="docs-content">
+      <h1>Open-source voice typing for Mac</h1>
+      <p class="docs-lead">Install Hanasu on a Mac with Apple silicon, then dictate into your apps with ChatGPT or a model that runs offline.</p>
+      <section>
+        <h2 id="install">Install it</h2>
+        <p>You need a Mac with Apple silicon (M1 or newer) and macOS 13 or later. Intel Macs aren’t supported.</p>
+        <ol><li>Download <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-macOS-arm64.dmg">Hanasu for Mac</a>, open it, and drag Hanasu to Applications.</li><li>Open Hanasu. macOS blocks it because the app isn’t verified by Apple yet. Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and select <strong>Open Anyway</strong>.</li><li>When macOS asks, allow <strong>Accessibility</strong> so Hanasu can paste for you. Then quit and reopen Hanasu.</li><li>Allow the microphone the first time you dictate.</li></ol>
+        <h2>Start dictating</h2>
+        <p><a href="../docs/#connect">Sign in with ChatGPT or download an on-device model</a> in Setup. Then click into a text field, hold <kbd>Ctrl+Shift+Space</kbd>, speak, and let go. You can change the shortcut in Settings, or use <strong>Try dictation</strong> on Home.</p>
+        <p>Your ChatGPT sign-in and API keys are stored in your Mac’s Keychain.</p>
+        <h2>What’s different on a Mac</h2>
+        <ul><li>Terminals get the text on the clipboard instead of a paste.</li><li>The recording pill shows your voice but has no buttons.</li><li>Meetings can record the other people on a call on macOS 14.6 or later. Older versions record your microphone only.</li><li>The app doesn’t update itself yet. Download the new DMG and replace the app.</li></ul>
+        <p>The Mac version is new. If something doesn’t work, check <a href="../docs/#troubleshooting">troubleshooting</a> or <a href="https://github.com/MantakaMahir/hanasu/issues">report it on GitHub</a> with your Mac model and macOS version.</p>
+      </section>
+      <section><h2>Try Hanasu</h2>
+        <p>Download the current preview or read the setup guide before choosing a provider.</p><div class="btn-row"><a class="btn btn--primary" href="../#download">Download Hanasu</a><a class="btn btn--secondary" href="../docs/">Read setup instructions</a></div></section>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../pricing/#business">Hanasu for Business</a><a class="link" href="../pricing/">Pricing</a><a class="link" href="../terms/">Terms</a><a class="link" href="../privacy/">Privacy</a><a class="link" href="../refund/">Refunds</a><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+</body>
+</html>
