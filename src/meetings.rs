@@ -2,6 +2,8 @@
 //! transcribe it with the user's own speech service, and keep everything local.
 
 pub mod assist;
+#[cfg(windows)]
+pub mod calls;
 pub mod capture;
 pub mod chunks;
 pub mod export;
@@ -24,6 +26,10 @@ pub struct Config {
     pub ai_access: bool,
     /// Tells remote speakers apart with a model on this computer.
     pub separate_speakers: bool,
+    /// Writes the summary and a title when a meeting ends.
+    pub auto_summary: bool,
+    /// Offers to record when a call starts, and stops when it ends.
+    pub watch_calls: bool,
 }
 
 impl Default for Config {
@@ -33,6 +39,8 @@ impl Default for Config {
             record_system_audio: true,
             ai_access: false,
             separate_speakers: false,
+            auto_summary: true,
+            watch_calls: true,
         }
     }
 }
@@ -69,11 +77,27 @@ pub enum Request {
     Close,
     Start,
     Stop,
+    Pause,
+    Resume,
     AcknowledgeConsent,
     SaveOptions {
         record_system_audio: bool,
         ai_access: bool,
         separate_speakers: bool,
+        auto_summary: bool,
+        watch_calls: bool,
+    },
+    /// What the user typed about a meeting, in parts like `workspace::Command::SaveNote`.
+    SaveNotes {
+        id: u64,
+        revision: u64,
+        part: u32,
+        parts: u32,
+        text: String,
+    },
+    /// Puts microphone lines that repeat the call back in the transcript.
+    ShowEchoes {
+        id: u64,
     },
     Rename {
         id: u64,
@@ -110,6 +134,9 @@ pub enum Request {
     CancelSpeakerModel,
     Summarize {
         id: u64,
+        /// How to write it this time, such as “shorter”.
+        #[serde(default)]
+        request: String,
     },
     Ask {
         id: Option<u64>,
@@ -176,6 +203,7 @@ mod tests {
     fn meeting_settings_default_to_private_and_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let config = Config::load(dir.path());
+        assert!(config.auto_summary && config.watch_calls);
         assert!(!config.ai_access && !config.consent_acknowledged && config.record_system_audio);
         Config {
             ai_access: true,

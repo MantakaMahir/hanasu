@@ -739,6 +739,8 @@ impl App {
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
         app.register_notes_shortcut();
+        #[cfg(windows)]
+        app.watch_calls();
         app.prune_saved_history();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
         let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));

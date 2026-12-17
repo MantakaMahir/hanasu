@@ -5,15 +5,23 @@ use super::{App, Event, Phase};
 use crate::audio::Playback;
 use crate::meetings::store::{self, Meeting, Status};
 use crate::meetings::{self, Config, Request, assist, capture, export, speakers, transcribe, wav};
-use crate::transcription::{Source, TranscriptionClient};
+use crate::settings::Provider;
+use crate::transcription::{Source, TextBackend, TranscriptionClient};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Audio played from a transcript line, at most.
 const PLAY_WINDOW_MS: u64 = 5 * 60 * 1000;
+/// How long a call app must be off the microphone, and everyone quiet, before Hanasu stops.
+#[cfg(windows)]
+const CALL_POLL: Duration = Duration::from_secs(3);
+const CALL_GONE: Duration = Duration::from_secs(4);
+const CALL_QUIET: Duration = Duration::from_secs(60);
+/// Levels above this, in thousandths, count as someone talking.
+const QUIET_LEVEL: u32 = 20;
 const NOT_FOUND: &str = "That meeting is no longer on this computer.";
 
 pub(super) enum Update {
@@ -36,8 +44,12 @@ pub(super) enum Update {
     },
     Summary {
         id: u64,
-        result: Result<String, &'static str>,
+        /// The summary and a title for it.
+        result: Result<(String, Option<String>), &'static str>,
     },
+    /// A call started or ended in another app.
+    #[cfg(windows)]
+    Call(Option<&'static str>),
     Answer {
         id: Option<u64>,
         question: String,
@@ -51,7 +63,10 @@ struct Recording {
     id: u64,
     shared: Arc<capture::Shared>,
     thread: Option<JoinHandle<()>>,
-    started: Instant,
+    /// Whether this recording covers a call, and since when that call has been over.
+    on_call: bool,
+    call_ended: Option<Instant>,
+    last_sound: Instant,
 }
 
 pub(super) struct Meetings {
@@ -64,6 +79,13 @@ pub(super) struct Meetings {
     /// Meetings deleted while a thread was still reading their files.
     deleted: HashSet<u64>,
     thinking: bool,
+    notes_draft: crate::notes::Draft,
+    /// The meeting whose summary is being written.
+    summarizing: Option<u64>,
+    /// The call going on in another app.
+    call: Option<&'static str>,
+    /// Read by the thread that watches for calls.
+    watching_calls: Arc<AtomicBool>,
     model_download: Option<(u64, Arc<AtomicBool>)>,
     open: Option<u64>,
 }
@@ -90,14 +112,19 @@ impl Meetings {
             meeting.status = Status::Incomplete;
             let _ = store::save(data_dir, meeting);
         }
+        let config = Config::load(data_dir);
         Self {
-            config: Config::load(data_dir),
+            watching_calls: Arc::new(AtomicBool::new(config.watch_calls)),
+            config,
             list,
             recording: None,
             transcribing: HashMap::new(),
             separating: HashMap::new(),
             deleted: HashSet::new(),
             thinking: false,
+            notes_draft: Default::default(),
+            summarizing: None,
+            call: None,
             model_download: None,
             open: None,
         }
@@ -149,6 +176,13 @@ impl App {
                     recording.shared.stop.store(true, Ordering::Relaxed);
                 }
             }
+            Request::Pause | Request::Resume => {
+                if let Some(recording) = &self.meetings.recording {
+                    let paused = matches!(request, Request::Pause);
+                    recording.shared.paused.store(paused, Ordering::Relaxed);
+                }
+                self.refresh_meetings();
+            }
             Request::AcknowledgeConsent => {
                 self.meetings.config.consent_acknowledged = true;
                 self.meetings.config.save(&self.data_dir)?;
@@ -157,15 +191,22 @@ impl App {
                 record_system_audio,
                 ai_access,
                 separate_speakers,
+                auto_summary,
+                watch_calls,
             } => {
                 let config = Config {
                     record_system_audio,
                     ai_access,
                     separate_speakers,
+                    auto_summary,
+                    watch_calls,
                     ..self.meetings.config.clone()
                 };
                 config.save(&self.data_dir)?;
                 self.meetings.config = config;
+                self.meetings
+                    .watching_calls
+                    .store(watch_calls, Ordering::Relaxed);
                 if separate_speakers
                     && !speakers::installed()
                     && self.meetings.model_download.is_none()
@@ -174,6 +215,22 @@ impl App {
                 }
                 self.refresh_meetings();
             }
+            Request::SaveNotes {
+                id,
+                revision,
+                part,
+                parts,
+                text,
+            } => {
+                if let Some(text) = self
+                    .meetings
+                    .notes_draft
+                    .add(id, revision, part, parts, text)?
+                {
+                    self.edit_meeting(id, |meeting| meeting.notes = text)?;
+                }
+            }
+            Request::ShowEchoes { id } => self.edit_meeting(id, Meeting::show_echoes)?,
             Request::Rename { id, title } => {
                 let title: String = title.trim().chars().take(200).collect();
                 self.edit_meeting(id, |meeting| meeting.title = title)?;
@@ -242,14 +299,7 @@ impl App {
                     cancel.store(true, Ordering::Relaxed);
                 }
             }
-            Request::Summarize { id } => {
-                let transcript = self.meeting(id)?.text_for_reading();
-                let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
-                self.think(move || Update::Summary {
-                    id,
-                    result: assist::summarize(&transcript, size, &*ask),
-                })?;
-            }
+            Request::Summarize { id, request } => self.summarize(id, request)?,
             Request::Ask { id, question } => {
                 let question: String = question.trim().chars().take(1000).collect();
                 if question.is_empty() {
@@ -292,20 +342,31 @@ impl App {
                     }
                 }
                 capture::Report::Progress => {
-                    if let Some(recording) = &self.meetings.recording {
+                    if let Some(recording) = &mut self.meetings.recording {
                         let levels = recording
                             .shared
                             .levels
                             .each_ref()
                             .map(|level| level.swap(0, Ordering::Relaxed));
+                        if levels.iter().any(|&level| level > QUIET_LEVEL) {
+                            recording.last_sound = Instant::now();
+                        }
                         self.dashboard.event(
                             "meeting_progress",
                             serde_json::json!({
                                 "id": recording.id,
-                                "elapsed_ms": recording.started.elapsed().as_millis() as u64,
+                                "elapsed_ms": recording.shared.elapsed_ms.load(Ordering::Relaxed),
                                 "levels": levels,
                             }),
                         );
+                        let over = |since: Instant, limit| since.elapsed() >= limit;
+                        if recording.on_call
+                            && recording.call_ended.is_some_and(|at| over(at, CALL_GONE))
+                            && over(recording.last_sound, CALL_QUIET)
+                            && !recording.shared.stop.swap(true, Ordering::Relaxed)
+                        {
+                            self.notice("The call ended, so Hanasu stopped recording.", false);
+                        }
                     }
                 }
                 capture::Report::Finished(result) => {
@@ -386,15 +447,27 @@ impl App {
                 if let Some(error) = failed {
                     self.notice(error, true);
                 }
-                let _ = self.edit_meeting(id, |meeting| meeting.problem = failed.map(Into::into));
+                let finished = result.is_ok();
+                let _ = self.edit_meeting(id, |meeting| {
+                    meeting.problem = failed.map(Into::into);
+                    if finished {
+                        meeting.hide_echoes();
+                    }
+                });
                 self.settle(id);
                 if failed.is_none()
                     && self.meetings.config.separate_speakers
                     && speakers::installed()
                     && self.meeting(id).is_ok_and(|meeting| meeting.system_audio)
-                    && let Err(error) = self.separate_speakers(id)
                 {
-                    self.notice(error, true);
+                    // The summary waits for the speakers, so it can tell them apart.
+                    match self.separate_speakers(id) {
+                        Ok(()) => return,
+                        Err(error) => self.notice(error, true),
+                    }
+                }
+                if finished {
+                    self.auto_summarize(id);
                 }
             }
             Update::Speakers { id, result } => {
@@ -421,15 +494,22 @@ impl App {
                     Err(error) if error == transcribe::STOPPED => {}
                     Err(error) => self.notice(error, true),
                 }
+                self.auto_summarize(id);
                 self.refresh_meetings();
             }
             Update::Summary { id, result } => {
                 self.meetings.thinking = false;
+                self.meetings.summarizing = None;
                 match result {
-                    Ok(summary) => {
-                        if let Err(error) =
-                            self.edit_meeting(id, |meeting| meeting.summary = Some(summary))
-                        {
+                    Ok((summary, title)) => {
+                        if let Err(error) = self.edit_meeting(id, |meeting| {
+                            meeting.summary = Some(summary);
+                            if let Some(title) = title
+                                && meeting.title.trim().is_empty()
+                            {
+                                meeting.title = title;
+                            }
+                        }) {
                             self.notice(error, true);
                         }
                     }
@@ -439,6 +519,8 @@ impl App {
                     }
                 }
             }
+            #[cfg(windows)]
+            Update::Call(call) => self.call_changed(call),
             Update::Answer {
                 id,
                 question,
@@ -536,7 +618,8 @@ impl App {
         let recording = self.meetings.recording.as_ref().map(|recording| {
             serde_json::json!({
                 "id": recording.id,
-                "elapsed_ms": recording.started.elapsed().as_millis() as u64,
+                "elapsed_ms": recording.shared.elapsed_ms.load(Ordering::Relaxed),
+                "paused": recording.shared.paused.load(Ordering::Relaxed),
             })
         });
         let model = speakers::model();
@@ -549,6 +632,9 @@ impl App {
                 "can_assist": self.settings.can_clean_up(),
                 "assist_hint": assist::NEEDS_BACKEND,
                 "thinking": self.meetings.thinking,
+                "summarizing": self.meetings.summarizing,
+                "call": self.meetings.call,
+                "can_watch_calls": cfg!(windows),
                 "transcribing": self.meetings.transcribing.keys().collect::<Vec<_>>(),
                 "separating": self.meetings.separating.keys().collect::<Vec<_>>(),
                 "system_audio": {
@@ -646,8 +732,12 @@ impl App {
             id,
             shared: Arc::clone(&shared),
             thread: Some(thread),
-            started: Instant::now(),
+            on_call: self.meetings.call.is_some(),
+            call_ended: None,
+            last_sound: Instant::now(),
         });
+        #[cfg(windows)]
+        self.desktop.withdraw_call_offer();
         if let Ok(source) = source
             && let Err(error) = self.start_transcription(id, source, Some(shared))
         {
@@ -817,6 +907,113 @@ impl App {
         })?;
         self.meetings.model_download = Some((0, cancel));
         Ok(())
+    }
+
+    fn summarize(&mut self, id: u64, request: String) -> Result<(), &'static str> {
+        let meeting = self.meeting(id)?;
+        let transcript = meeting.text_for_reading();
+        let needs_title = meeting.title.trim().is_empty();
+        let guide = assist::Guide {
+            notes: meeting.notes.clone(),
+            request: request.trim().chars().take(500).collect(),
+        };
+        let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
+        self.meetings.summarizing = Some(id);
+        let started = self.think(move || Update::Summary {
+            id,
+            result: assist::summarize(&transcript, &guide, size, &*ask).map(|summary| {
+                let title = needs_title
+                    .then(|| assist::title(&summary, &*ask))
+                    .flatten();
+                (summary, title)
+            }),
+        });
+        if started.is_err() && !self.meetings.thinking {
+            self.meetings.summarizing = None;
+        }
+        started
+    }
+
+    /// Writes the summary when a meeting ends, if the user wants that and a model is ready.
+    fn auto_summarize(&mut self, id: u64) {
+        let Ok(meeting) = self.meeting(id) else {
+            return;
+        };
+        if !self.meetings.config.auto_summary
+            || self.meetings.thinking
+            || meeting.summary.is_some()
+            || meeting.lines.is_empty()
+        {
+            return;
+        }
+        let Some(backend) = self.settings.text_backend() else {
+            return;
+        };
+        // Someone who transcribes on this computer decides for themselves when text leaves it.
+        if self.settings.provider == Provider::Local && !matches!(backend, TextBackend::OnDevice(_))
+        {
+            return;
+        }
+        if let Err(error) = self.summarize(id, String::new()) {
+            self.notice(error, true);
+        }
+    }
+
+    /// Starts the thread that notices calls in other apps.
+    #[cfg(windows)]
+    pub(super) fn watch_calls(&self) {
+        let waker = self.waker.clone();
+        let watching = Arc::clone(&self.meetings.watching_calls);
+        let started = spawn("call-watcher", move || {
+            let mut watcher = meetings::calls::Watcher::default();
+            let mut last = None;
+            loop {
+                let call = if watching.load(Ordering::Relaxed) {
+                    watcher.poll()
+                } else {
+                    watcher = meetings::calls::Watcher::default();
+                    None
+                };
+                if call != last {
+                    last = call;
+                    waker.post(Event::Meeting(Update::Call(call)));
+                }
+                std::thread::sleep(CALL_POLL);
+            }
+        });
+        if let Err(error) = started {
+            self.log(error);
+        }
+    }
+
+    /// The user chose the notification about a call.
+    #[cfg(windows)]
+    pub(super) fn record_call(&mut self) {
+        self.dashboard.show();
+        let ready = self.meetings.config.consent_acknowledged;
+        if ready
+            && self.meetings.recording.is_none()
+            && let Err(error) = self.start_meeting()
+        {
+            self.notice(error, true);
+        }
+        self.dashboard
+            .event("meeting_view", serde_json::json!({"ask_consent": !ready}));
+    }
+
+    #[cfg(windows)]
+    fn call_changed(&mut self, call: Option<&'static str>) {
+        self.meetings.call = call;
+        match (&mut self.meetings.recording, call) {
+            (Some(recording), Some(_)) => {
+                recording.on_call = true;
+                recording.call_ended = None;
+            }
+            (Some(recording), None) => recording.call_ended = Some(Instant::now()),
+            (None, Some(name)) => self.desktop.offer_call(name),
+            (None, None) => self.desktop.withdraw_call_offer(),
+        }
+        self.refresh_meetings();
     }
 
     /// Runs one summary or answer at a time on a background thread.

@@ -17,6 +17,11 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows_sys::Win32::UI::Shell::{
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_NOSOUND, NIIF_RESPECT_QUIET_TIME, NIIF_USER,
+    NIM_ADD, NIM_DELETE, NIN_BALLOONHIDE, NIN_BALLOONTIMEOUT, NIN_BALLOONUSERCLICK,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 #[path = "windows_hook.rs"]
@@ -26,6 +31,9 @@ mod mouse;
 
 const WM_OPEN_DASHBOARD: u32 = WM_APP + 4;
 const WM_WAKE: u32 = WM_APP + 1;
+const WM_CALL_OFFER: u32 = WM_APP + 5;
+const WM_RECORD_CALL: u32 = WM_APP + 6;
+const CALL_OFFER_ICON: u32 = 77;
 const TIMER_ID: usize = 1;
 
 /// Windows apps hold their own shortcuts.
@@ -95,6 +103,36 @@ impl Desktop {
         (self.hotkeys.register(hotkey).is_ok() || hook::register(hotkey))
             .then_some(())
             .ok_or("Windows couldn't register that shortcut. Choose one that isn't in use.")
+    }
+
+    /// Shows a Windows notification that offers to record a call. It never takes focus.
+    pub(super) fn offer_call(&self, name: &str) {
+        let mut data = self.call_icon();
+        data.uFlags = NIF_INFO | NIF_ICON | NIF_MESSAGE | NIF_TIP;
+        data.uCallbackMessage = WM_CALL_OFFER;
+        data.hIcon = unsafe { LoadIconW(GetModuleHandleW(null()), 101 as *const u16) };
+        data.dwInfoFlags = NIIF_USER | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
+        copy_text(&mut data.szTip, "Hanasu: record this call");
+        copy_text(&mut data.szInfoTitle, &format!("Record this {name} call?"));
+        copy_text(
+            &mut data.szInfo,
+            "Select this to start. Ask everyone on the call first.",
+        );
+        self.withdraw_call_offer();
+        unsafe { Shell_NotifyIconW(NIM_ADD, &data) };
+    }
+
+    pub(super) fn withdraw_call_offer(&self) {
+        unsafe { Shell_NotifyIconW(NIM_DELETE, &self.call_icon()) };
+    }
+
+    fn call_icon(&self) -> NOTIFYICONDATAW {
+        NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: self.window.0,
+            uID: CALL_OFFER_ICON,
+            ..Default::default()
+        }
     }
 
     pub(super) fn unregister(&self, hotkey: HotKey) {
@@ -233,6 +271,10 @@ pub fn run() -> Result<(), &'static str> {
             (true, WM_WAKE) => {}
             (true, WM_TIMER) if message.wParam == TIMER_ID => app.tick(),
             (true, WM_OPEN_DASHBOARD) => app.dashboard.show(),
+            (true, WM_RECORD_CALL) => {
+                app.desktop.withdraw_call_offer();
+                app.record_call();
+            }
             _ => unsafe {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
@@ -349,7 +391,33 @@ unsafe extern "system" fn window_proc(
         unsafe { PostQuitMessage(0) };
         return 0;
     }
+    if message == WM_CALL_OFFER {
+        match lparam as u32 {
+            NIN_BALLOONUSERCLICK | WM_LBUTTONUP => {
+                unsafe { PostMessageW(hwnd, WM_RECORD_CALL, 0, 0) };
+            }
+            NIN_BALLOONTIMEOUT | NIN_BALLOONHIDE => {
+                let data = NOTIFYICONDATAW {
+                    cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                    hWnd: hwnd,
+                    uID: CALL_OFFER_ICON,
+                    ..Default::default()
+                };
+                unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };
+            }
+            _ => {}
+        }
+        return 0;
+    }
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+/// Copies `text` into a fixed Windows text field, cut to fit and ended with a zero.
+fn copy_text(field: &mut [u16], text: &str) {
+    let room = field.len() - 1;
+    for (slot, unit) in field[..room].iter_mut().zip(text.encode_utf16()) {
+        *slot = unit;
+    }
 }
 
 pub fn message_box(text: &str) {
