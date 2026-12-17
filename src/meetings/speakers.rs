@@ -2,7 +2,7 @@
 //! Streaming Sortformer (up to four speakers) run by the bundled transcription engine.
 //! The model is downloaded only when the user turns this on.
 
-use super::store::{Line, OTHERS};
+use super::store::{self, Line, OTHERS, ROOM, YOU};
 use super::wav::{self, PER_MS};
 use crate::local::{self, CatalogModel};
 use std::path::Path;
@@ -85,13 +85,18 @@ pub fn turns(track: &Path, cancel: &AtomicBool) -> Result<Vec<Turn>, &'static st
         .collect())
 }
 
-/// Labels each line from the computer's sound with the speaker heard most during it,
-/// numbered in order of appearance. With only one voice, the lines stay "Others".
-pub fn label(lines: &mut [Line], turns: &[Turn]) -> usize {
+/// Labels each line of one track with the speaker heard most during it, numbered in order
+/// of appearance. With only one voice, the lines stay "Others", or "You" for the microphone.
+pub fn label(lines: &mut [Line], turns: &[Turn], microphone: bool) -> usize {
+    let (prefix, one) = if microphone {
+        (ROOM, YOU)
+    } else {
+        ("speaker-", OTHERS)
+    };
     let mut order: Vec<i32> = Vec::new();
     let mut chosen = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        if line.speaker != OTHERS && !line.speaker.starts_with("speaker-") {
+        if store::from_microphone(&line.speaker) != microphone {
             continue;
         }
         let mut overlap: Vec<(i32, u64)> = Vec::new();
@@ -130,9 +135,9 @@ pub fn label(lines: &mut [Line], turns: &[Turn]) -> usize {
                     .position(|&known| known == speaker)
                     .unwrap_or(0)
                     + 1;
-                format!("speaker-{number}")
+                format!("{prefix}{number}")
             }
-            _ => OTHERS.into(),
+            _ => one.into(),
         };
     }
     if order.len() > 1 { order.len() } else { 0 }
@@ -141,7 +146,6 @@ pub fn label(lines: &mut [Line], turns: &[Turn]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meetings::store::YOU;
 
     fn line(start_ms: u64, end_ms: u64, speaker: &str) -> Line {
         Line {
@@ -174,7 +178,7 @@ mod tests {
             turn(10_000, 12_000, 3),
             turn(20_000, 21_000, 0),
         ];
-        assert_eq!(label(&mut lines, &turns), 2);
+        assert_eq!(label(&mut lines, &turns, false), 2);
         let speakers: Vec<_> = lines.iter().map(|line| line.speaker.as_str()).collect();
         assert_eq!(speakers, [YOU, "speaker-1", "speaker-2", OTHERS]);
     }
@@ -182,8 +186,19 @@ mod tests {
     #[test]
     fn a_single_remote_voice_stays_others() {
         let mut lines = [line(0, 5_000, "speaker-2"), line(6_000, 8_000, OTHERS)];
-        assert_eq!(label(&mut lines, &[turn(0, 9_000, 1)]), 0);
+        assert_eq!(label(&mut lines, &[turn(0, 9_000, 1)], false), 0);
         assert!(lines.iter().all(|line| line.speaker == OTHERS));
+    }
+
+    #[test]
+    fn people_around_one_microphone_are_told_apart() {
+        let mut lines = [line(0, 5_000, YOU), line(6_000, 8_000, YOU)];
+        let turns = [turn(0, 5_000, 2), turn(6_000, 8_000, 0)];
+        assert_eq!(label(&mut lines, &turns, true), 2);
+        assert_eq!(lines[0].speaker, "room-1");
+        assert_eq!(lines[1].speaker, "room-2");
+        assert_eq!(label(&mut lines, &turns[..1], true), 0);
+        assert!(lines.iter().all(|line| line.speaker == YOU));
     }
 
     /// Downloads the real model, so CI runs it with the other model tests.

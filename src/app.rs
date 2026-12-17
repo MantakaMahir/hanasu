@@ -739,6 +739,7 @@ impl App {
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
         app.register_notes_shortcut();
+        app.register_meeting_shortcut();
         #[cfg(windows)]
         app.watch_calls();
         app.prune_saved_history();
@@ -1338,6 +1339,7 @@ impl App {
                     self.capturing_shortcut = active;
                     self.desktop.capture_shortcut(active);
                     self.notes_capture(active);
+                    self.meeting_capture(active);
                     if active {
                         for key in self.registered.into_iter().flatten() {
                             self.desktop.unregister(key);
@@ -2823,7 +2825,7 @@ impl App {
     }
 
     fn press(&mut self, id: u32) {
-        if self.notes_shortcut_pressed(id) {
+        if self.notes_shortcut_pressed(id) || self.meeting_shortcut_pressed(id) {
             return;
         }
         if self

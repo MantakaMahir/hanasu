@@ -1,8 +1,7 @@
 //! Questions asked across meetings, kept as chats in `<data>/meetings/chats.json`.
 
-use super::store;
+use super::{assist, store};
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::Path;
 
 const KEEP: usize = 50;
@@ -18,35 +17,32 @@ pub struct Turn {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Chat {
-    /// When the chat began, in milliseconds since 1970.
+    /// When the chat began, in milliseconds since 1970, or the ID of the meeting it is about.
     pub id: u64,
+    /// Shown on its meeting's page instead of the Ask page.
+    #[serde(default)]
+    pub of_meeting: bool,
     pub turns: Vec<Turn>,
 }
 
 pub fn load(data_dir: &Path) -> Vec<Chat> {
-    fs::read(store::root(data_dir).join("chats.json"))
-        .ok()
-        .and_then(|data| serde_json::from_slice(&data).ok())
-        .unwrap_or_default()
+    store::read_json(data_dir, "chats.json")
 }
 
 pub fn save(data_dir: &Path, chats: &[Chat]) -> Result<(), &'static str> {
-    let root = store::root(data_dir);
-    fs::create_dir_all(&root).map_err(|_| SAVE_ERROR)?;
-    let mut file = tempfile::NamedTempFile::new_in(&root).map_err(|_| SAVE_ERROR)?;
-    serde_json::to_writer(&mut file, chats).map_err(|_| SAVE_ERROR)?;
-    file.as_file().sync_all().map_err(|_| SAVE_ERROR)?;
-    file.persist(root.join("chats.json"))
-        .map_err(|_| SAVE_ERROR)?;
-    Ok(())
+    store::write_json(data_dir, "chats.json", chats).map_err(|_| SAVE_ERROR)
 }
 
 /// Adds an answer to its chat and moves that chat to the top.
-pub fn add(chats: &mut Vec<Chat>, id: u64, turn: Turn) {
-    let mut chat = chats
-        .iter()
-        .position(|chat| chat.id == id)
-        .map_or_else(|| Chat { id, turns: vec![] }, |index| chats.remove(index));
+pub fn add(chats: &mut Vec<Chat>, id: u64, of_meeting: bool, turn: Turn) {
+    let mut chat = chats.iter().position(|chat| chat.id == id).map_or_else(
+        || Chat {
+            id,
+            of_meeting,
+            turns: vec![],
+        },
+        |index| chats.remove(index),
+    );
     chat.turns.push(turn);
     chats.insert(0, chat);
     chats.truncate(KEEP);
@@ -61,7 +57,10 @@ pub fn earlier(chats: &[Chat], id: u64) -> String {
     turns[turns.len().saturating_sub(3)..]
         .iter()
         .map(|turn| {
-            let answer: String = turn.text.chars().take(800).collect();
+            let answer: String = assist::without_links(&turn.text)
+                .chars()
+                .take(800)
+                .collect();
             format!("User: {}\nYou: {answer}\n", turn.question)
         })
         .collect()
@@ -85,9 +84,9 @@ mod tests {
         assert!(load(dir.path()).is_empty());
         let mut chats = Vec::new();
         for id in 0..60 {
-            add(&mut chats, id, turn("price", false));
+            add(&mut chats, id, false, turn("price", false));
         }
-        add(&mut chats, 30, turn("date", false));
+        add(&mut chats, 30, false, turn("date", false));
         save(dir.path(), &chats).unwrap();
         let chats = load(dir.path());
         assert_eq!((chats.len(), chats[0].id), (KEEP, 30));
@@ -99,7 +98,7 @@ mod tests {
     fn a_follow_up_sees_the_last_answers_that_worked() {
         let mut chats = Vec::new();
         for question in ["one", "two", "three", "four"] {
-            add(&mut chats, 1, turn(question, question == "four"));
+            add(&mut chats, 1, true, turn(question, question == "four"));
         }
         let text = earlier(&chats, 1);
         assert!(text.starts_with("User: one\nYou: about one\n"));

@@ -3,13 +3,16 @@
 
 use super::{App, Event, Phase};
 use crate::audio::Playback;
+use crate::media::MediaReader;
 use crate::meetings::store::{self, Meeting, Status};
 use crate::meetings::{
-    self, Config, Request, assist, capture, chats, export, speakers, transcribe, wav,
+    self, Config, Request, assist, capture, chats, export, folders, speakers, transcribe, wav,
 };
-use crate::settings::Provider;
+use crate::settings::{Provider, optional_shortcut};
 use crate::transcription::{Source, TextBackend, TranscriptionClient};
+use global_hotkey::hotkey::HotKey;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -42,6 +45,8 @@ pub(super) enum Update {
     },
     Speakers {
         id: u64,
+        /// Whether they share the microphone instead of being on a call.
+        room: bool,
         result: Result<Vec<speakers::Turn>, &'static str>,
     },
     Summary {
@@ -57,10 +62,10 @@ pub(super) enum Update {
         question: String,
         result: Result<String, &'static str>,
     },
-    Answer {
+    /// A file became a meeting track of this many milliseconds.
+    Imported {
         id: u64,
-        question: String,
-        result: Result<String, &'static str>,
+        result: Result<u64, &'static str>,
     },
     ModelProgress(u64),
     ModelDownloaded(Result<(), &'static str>),
@@ -70,6 +75,8 @@ struct Recording {
     id: u64,
     shared: Arc<capture::Shared>,
     thread: Option<JoinHandle<()>>,
+    /// Adds to a meeting that was recorded before.
+    continued: bool,
     /// Whether this recording covers a call, and since when that call has been over.
     on_call: bool,
     call_ended: Option<Instant>,
@@ -79,17 +86,25 @@ struct Recording {
 pub(super) struct Meetings {
     config: Config,
     list: Vec<Meeting>,
+    trash: Vec<Meeting>,
+    folders: Vec<folders::Folder>,
     recording: Option<Recording>,
     /// Cancel flags of running transcriptions and speaker separations.
     transcribing: HashMap<u64, Arc<AtomicBool>>,
     separating: HashMap<u64, Arc<AtomicBool>>,
-    /// Meetings deleted while a thread was still reading their files.
+    /// New transcripts of meetings that keep the old one until these are complete.
+    retakes: HashMap<u64, (Vec<store::Line>, [u64; 2])>,
+    /// Meetings that grew since their summary was written.
+    outdated: HashSet<u64>,
+    /// Meetings deleted for good while a thread was still reading their files.
     deleted: HashSet<u64>,
     thinking: bool,
     chats: Vec<chats::Chat>,
     /// The chat and question being answered.
     asking: Option<(u64, String)>,
     notes_draft: crate::notes::Draft,
+    summary_draft: crate::notes::Draft,
+    hotkey: Option<HotKey>,
     /// The meeting whose summary is being written.
     summarizing: Option<u64>,
     /// The call going on in another app.
@@ -118,6 +133,8 @@ impl Meetings {
                 }
                 meeting.duration_ms = frames / wav::PER_MS;
                 meeting.note = Some("Hanasu closed while this meeting was recording. The audio up to that moment is saved.".into());
+            } else if meeting.uploaded && meeting.duration_ms == 0 {
+                meeting.problem = Some("Hanasu closed before it finished reading this file. Delete this meeting and upload the file again.".into());
             }
             meeting.status = Status::Incomplete;
             let _ = store::save(data_dir, meeting);
@@ -127,14 +144,20 @@ impl Meetings {
             watching_calls: Arc::new(AtomicBool::new(config.watch_calls)),
             config,
             list,
+            trash: store::load_trash(data_dir, store::now_ms()),
+            folders: folders::load(data_dir),
             recording: None,
             transcribing: HashMap::new(),
             separating: HashMap::new(),
+            retakes: HashMap::new(),
+            outdated: HashSet::new(),
             deleted: HashSet::new(),
             thinking: false,
             chats: chats::load(data_dir),
             asking: None,
             notes_draft: Default::default(),
+            summary_draft: Default::default(),
+            hotkey: None,
             summarizing: None,
             call: None,
             model_download: None,
@@ -144,6 +167,12 @@ impl Meetings {
 
     pub(super) fn is_recording(&self) -> bool {
         self.recording.is_some()
+    }
+
+    fn records(&self, id: u64) -> bool {
+        self.recording
+            .as_ref()
+            .is_some_and(|recording| recording.id == id)
     }
 }
 
@@ -173,6 +202,30 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<(), &'stati
         .map_err(|_| "Hanasu couldn't start a background task. Restart Hanasu and try again.")
 }
 
+/// Writes a file's sound as a meeting track and returns its length in milliseconds.
+fn import(file: &Path, track: &Path, cancel: &AtomicBool) -> Result<u64, &'static str> {
+    const DISK: &str =
+        "Hanasu couldn't save this file's sound. Check that your disk has free space.";
+    let mut reader = MediaReader::open(file)?;
+    let mut writer = wav::Writer::create(track).map_err(|_| DISK)?;
+    let mut samples = Vec::new();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(transcribe::STOPPED);
+        }
+        let more = reader.read(&mut samples)?;
+        writer.write(&samples).map_err(|_| DISK)?;
+        samples.clear();
+        if !more {
+            break;
+        }
+    }
+    match writer.finish().map_err(|_| DISK)? / wav::PER_MS {
+        0 => Err("This file has no sound in it."),
+        length => Ok(length),
+    }
+}
+
 impl App {
     pub(super) fn meeting_request(&mut self, request: Request) -> Result<(), &'static str> {
         match request {
@@ -185,7 +238,9 @@ impl App {
                 self.send_meeting(id);
             }
             Request::Close => self.meetings.open = None,
-            Request::Start => self.start_meeting()?,
+            Request::Start { folder } => self.start_meeting(folder)?,
+            Request::Continue { id } => self.continue_meeting(id)?,
+            Request::Upload { folder } => self.upload_meeting(folder)?,
             Request::Stop => {
                 if let Some(recording) = &self.meetings.recording {
                     recording.shared.stop.store(true, Ordering::Relaxed);
@@ -245,6 +300,59 @@ impl App {
                     self.edit_meeting(id, |meeting| meeting.notes = text)?;
                 }
             }
+            Request::SaveSummary {
+                id,
+                revision,
+                part,
+                parts,
+                text,
+            } => {
+                if let Some(text) = self
+                    .meetings
+                    .summary_draft
+                    .add(id, revision, part, parts, text)?
+                {
+                    self.edit_meeting(id, |meeting| {
+                        meeting.summary = Some(text).filter(|text| !text.trim().is_empty());
+                        meeting.summary_edited = meeting.summary.is_some();
+                    })?;
+                }
+            }
+            Request::SaveShortcut { shortcut } => self.save_meeting_shortcut(&shortcut)?,
+            Request::SaveFolder {
+                id,
+                name,
+                color,
+                icon,
+            } => {
+                let saved = folders::put(
+                    &self.data_dir,
+                    &mut self.meetings.folders,
+                    id,
+                    &name,
+                    &color,
+                    &icon,
+                )?;
+                self.refresh_meetings();
+                self.dashboard
+                    .event("meeting_folder", serde_json::json!({"id": saved}));
+            }
+            Request::DeleteFolder { id } => {
+                folders::remove(&self.data_dir, &mut self.meetings.folders, id)?;
+                let meetings = &mut self.meetings;
+                for meeting in meetings.list.iter_mut().chain(&mut meetings.trash) {
+                    if meeting.folder == Some(id) {
+                        meeting.folder = None;
+                        store::save(&self.data_dir, meeting)?;
+                    }
+                }
+                self.refresh_meetings();
+            }
+            Request::Move { id, folder } => {
+                let folder =
+                    folder.filter(|id| self.meetings.folders.iter().any(|item| item.id == *id));
+                self.edit_meeting(id, |meeting| meeting.folder = folder)?;
+            }
             Request::ShowEchoes { id } => self.edit_meeting(id, Meeting::show_echoes)?,
             Request::Rename { id, title } => {
                 let title: String = title.trim().chars().take(200).collect();
@@ -258,7 +366,43 @@ impl App {
                     }
                 })?;
             }
-            Request::Delete { id } => self.delete_meeting(id)?,
+            Request::Delete { id } => self.trash_meeting(id)?,
+            Request::Restore { id } => {
+                let meetings = &mut self.meetings;
+                let index = meetings
+                    .trash
+                    .iter()
+                    .position(|meeting| meeting.id == id)
+                    .ok_or(NOT_FOUND)?;
+                let mut meeting = meetings.trash[index].clone();
+                meeting.deleted_at = None;
+                store::save(&self.data_dir, &meeting)?;
+                meetings.trash.remove(index);
+                meetings.list.push(meeting);
+                meetings
+                    .list
+                    .sort_by_key(|meeting| std::cmp::Reverse(meeting.id));
+                self.notice("Meeting restored.", false);
+                self.refresh_meetings();
+            }
+            Request::DeleteForever { id } => {
+                self.delete_meeting(id)?;
+                self.refresh_meetings();
+            }
+            Request::EmptyTrash => {
+                let ids: Vec<u64> = self
+                    .meetings
+                    .trash
+                    .iter()
+                    .map(|meeting| meeting.id)
+                    .collect();
+                let mut result = Ok(());
+                for id in ids {
+                    result = self.delete_meeting(id).and(result);
+                }
+                self.refresh_meetings();
+                result?;
+            }
             Request::Search { query } => {
                 let query: String = query.chars().take(200).collect();
                 let hits = store::search(&self.meetings.list, &query, 200);
@@ -290,23 +434,8 @@ impl App {
                 self.dashboard
                     .event("meeting_playback", serde_json::json!({"playing": false}));
             }
-            Request::Transcribe { id } => {
-                if self
-                    .meetings
-                    .recording
-                    .as_ref()
-                    .is_some_and(|recording| recording.id == id)
-                {
-                    return Err("This meeting is transcribed as it records.");
-                }
-                if self.meetings.transcribing.contains_key(&id) {
-                    return Err("Hanasu is already transcribing this meeting.");
-                }
-                let source = self.transcription_source()?;
-                self.edit_meeting(id, |meeting| meeting.problem = None)?;
-                self.start_transcription(id, source, None)?;
-                self.settle(id);
-            }
+            Request::Transcribe { id } => self.transcribe_meeting(id, false)?,
+            Request::TranscribeAgain { id } => self.transcribe_meeting(id, true)?,
             Request::SeparateSpeakers { id } => self.separate_speakers(id)?,
             Request::DownloadSpeakerModel => self.download_speaker_model()?,
             Request::CancelSpeakerModel => {
@@ -315,23 +444,11 @@ impl App {
                 }
             }
             Request::Summarize { id, request } => self.summarize(id, request)?,
-            Request::Ask { id, question } => {
-                let question: String = question.trim().chars().take(1000).collect();
-                if question.is_empty() {
-                    return Err("Type a question first.");
-                }
-                let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
-                let transcript = self.meeting(id)?.text_for_reading();
-                self.think(move || Update::Answer {
-                    id,
-                    result: assist::answer(&question, &transcript, size, &*ask),
-                    question,
-                })?;
-            }
             Request::Chat {
                 chat,
                 question,
                 meeting,
+                folder,
                 from,
                 to,
                 today,
@@ -348,6 +465,7 @@ impl App {
                     .iter()
                     .filter(|item| {
                         meeting.is_none_or(|id| item.id == id)
+                            && folder.is_none_or(|id| item.folder == Some(id))
                             && from.is_none_or(|from| item.id >= from)
                             && to.is_none_or(|to| item.id < to)
                     })
@@ -363,12 +481,23 @@ impl App {
                         .map(|turn| turn.question.clone())
                         .unwrap_or_default(),
                     today: today.chars().take(60).collect(),
-                    every: meeting.is_some() || from.is_some(),
+                    every: folder.is_some() || from.is_some(),
                 };
                 let asked = question.clone();
                 self.think(move || Update::ChatAnswer {
                     chat,
-                    result: assist::answer_across(&chosen, &question, &follow, size, &*ask),
+                    result: match chosen.as_slice() {
+                        [only] if meeting.is_some() => {
+                            let text = format!(
+                                "{}\n{}",
+                                store::meeting_title(only),
+                                only.text_for_reading()
+                            );
+                            assist::answer(&question, &text, &follow, size, &*ask)
+                                .map(|answer| assist::link_times(&answer, &chosen))
+                        }
+                        _ => assist::answer_across(&chosen, &question, &follow, size, &*ask),
+                    },
                     question,
                 })?;
                 self.meetings.asking = Some((chat, asked));
@@ -407,7 +536,10 @@ impl App {
                     if let Some(problem) = problem {
                         self.notice(problem, false);
                         let _ = self.edit_meeting(id, |meeting| {
-                            meeting.system_audio = false;
+                            meeting.system_audio &= meeting
+                                .lines
+                                .iter()
+                                .any(|line| !store::from_microphone(&line.speaker));
                             meeting.note = Some(problem.into());
                         });
                     }
@@ -441,11 +573,14 @@ impl App {
                     }
                 }
                 capture::Report::Finished(result) => {
-                    if let Some(mut recording) = self.meetings.recording.take()
-                        && let Some(thread) = recording.thread.take()
-                    {
-                        let _ = thread.join();
+                    let mut continued = false;
+                    if let Some(mut recording) = self.meetings.recording.take() {
+                        continued = recording.continued;
+                        if let Some(thread) = recording.thread.take() {
+                            let _ = thread.join();
+                        }
                     }
+                    let saved_ms = self.recorded_ms(id);
                     match result {
                         Ok(outcome) => {
                             if let Some(problem) = outcome.problem {
@@ -453,10 +588,19 @@ impl App {
                             }
                             let _ = self.edit_meeting(id, |meeting| {
                                 meeting.duration_ms = outcome.duration_ms;
-                                meeting.system_audio = outcome.system_audio;
+                                meeting.system_audio |= outcome.system_audio;
                                 if let Some(problem) = outcome.problem {
                                     meeting.note = Some(problem.into());
                                 }
+                            });
+                            self.settle(id);
+                        }
+                        // What was recorded until then is worth keeping.
+                        Err(error) if continued || saved_ms >= 500 => {
+                            self.notice(error, true);
+                            let _ = self.edit_meeting(id, |meeting| {
+                                meeting.duration_ms = meeting.duration_ms.max(saved_ms);
+                                meeting.note = Some(error.into());
                             });
                             self.settle(id);
                         }
@@ -480,6 +624,11 @@ impl App {
                 lines,
                 transcribed_ms,
             } => {
+                if let Some((taken, done)) = self.meetings.retakes.get_mut(&id) {
+                    taken.extend(lines);
+                    *done = transcribed_ms;
+                    return;
+                }
                 let Some(meeting) = self
                     .meetings
                     .list
@@ -510,9 +659,32 @@ impl App {
             }
             Update::Transcribed { id, result } => {
                 self.meetings.transcribing.remove(&id);
-                if self.meetings.deleted.remove(&id) {
-                    let _ = store::delete(&self.data_dir, id);
+                let retake = self.meetings.retakes.remove(&id);
+                if self.gone(id) {
                     return;
+                }
+                if let Some((lines, transcribed_ms)) = retake {
+                    let problem = match result {
+                        Err(error) => Some(error),
+                        Ok(()) if lines.is_empty() => Some(
+                            "Hanasu heard nothing this time, so it kept the earlier transcript.",
+                        ),
+                        Ok(()) => None,
+                    };
+                    if let Some(problem) = problem {
+                        if problem != transcribe::STOPPED {
+                            self.notice(problem, true);
+                        }
+                        self.settle(id);
+                        return;
+                    }
+                    let _ = self.edit_meeting(id, |meeting| {
+                        meeting.lines.clear();
+                        meeting.echoes.clear();
+                        meeting.add_lines(lines);
+                        meeting.transcribed_ms = transcribed_ms;
+                    });
+                    self.notice("The new transcript is ready.", false);
                 }
                 let failed = result.err().filter(|&error| error != transcribe::STOPPED);
                 if let Some(error) = failed {
@@ -529,7 +701,9 @@ impl App {
                 if failed.is_none()
                     && self.meetings.config.separate_speakers
                     && speakers::installed()
-                    && self.meeting(id).is_ok_and(|meeting| meeting.system_audio)
+                    && self
+                        .meeting(id)
+                        .is_ok_and(|meeting| !meeting.lines.is_empty())
                 {
                     // The summary waits for the speakers, so it can tell them apart.
                     match self.separate_speakers(id) {
@@ -541,21 +715,22 @@ impl App {
                     self.auto_summarize(id);
                 }
             }
-            Update::Speakers { id, result } => {
+            Update::Speakers { id, room, result } => {
                 self.meetings.separating.remove(&id);
-                if self.meetings.deleted.remove(&id) {
-                    let _ = store::delete(&self.data_dir, id);
+                if self.gone(id) {
                     return;
                 }
                 match result {
                     Ok(turns) => {
                         let mut found = 0;
                         let _ = self.edit_meeting(id, |meeting| {
-                            found = speakers::label(&mut meeting.lines, &turns);
+                            found = speakers::label(&mut meeting.lines, &turns, room);
                         });
                         self.notice(
                             &if found > 1 {
                                 format!("Hanasu told {found} speakers apart. Rename them in the meeting.")
+                            } else if room {
+                                "Hanasu heard one voice in the room.".into()
                             } else {
                                 "Hanasu heard one voice from the call, so those lines stay labeled Others.".into()
                             },
@@ -575,12 +750,14 @@ impl App {
                     Ok((summary, title)) => {
                         if let Err(error) = self.edit_meeting(id, |meeting| {
                             meeting.summary = Some(summary);
+                            meeting.summary_edited = false;
                             if let Some(title) = title
                                 && meeting.title.trim().is_empty()
                             {
                                 meeting.title = title;
                             }
-                        }) {
+                        }) && error != NOT_FOUND
+                        {
                             self.notice(error, true);
                         }
                     }
@@ -611,7 +788,8 @@ impl App {
                         text: result.unwrap_or_else(Into::into),
                         failed,
                     };
-                    chats::add(&mut self.meetings.chats, chat, turn);
+                    let of_meeting = self.meeting(chat).is_ok();
+                    chats::add(&mut self.meetings.chats, chat, of_meeting, turn);
                     if let Err(error) = chats::save(&self.data_dir, &self.meetings.chats) {
                         self.notice(error, true);
                     }
@@ -619,21 +797,30 @@ impl App {
                 self.refresh_meetings();
                 self.send_chats();
             }
-            Update::Answer {
-                id,
-                question,
-                result,
-            } => {
-                self.meetings.thinking = false;
-                let (text, failed) = match result {
-                    Ok(text) => (text, false),
-                    Err(error) => (error.to_owned(), true),
-                };
-                self.dashboard.event(
-                    "meeting_answer",
-                    serde_json::json!({"id": id, "question": question, "text": text, "failed": failed}),
-                );
-                self.refresh_meetings();
+            Update::Imported { id, result } => {
+                self.meetings.transcribing.remove(&id);
+                if self.gone(id) {
+                    return;
+                }
+                let saved = result.and_then(|length| {
+                    self.edit_meeting(id, |meeting| meeting.duration_ms = length)
+                });
+                if let Err(error) = saved {
+                    if error != transcribe::STOPPED {
+                        self.notice(error, true);
+                    }
+                    let _ = self.delete_meeting(id);
+                    self.refresh_meetings();
+                    return;
+                }
+                let begun = self
+                    .transcription_source()
+                    .and_then(|source| self.start_transcription(id, source, None));
+                if let Err(error) = begun {
+                    self.notice(error, true);
+                    let _ = self.edit_meeting(id, |meeting| meeting.problem = Some(error.into()));
+                }
+                self.settle(id);
             }
             Update::ModelProgress(received) => {
                 if let Some((progress, _)) = &mut self.meetings.model_download {
@@ -666,6 +853,52 @@ impl App {
             .ok_or(NOT_FOUND)
     }
 
+    /// Whether a finished background task has no meeting left to report to. Removes the
+    /// files of a meeting that was deleted for good while the task still read them.
+    fn gone(&mut self, id: u64) -> bool {
+        if self.meetings.deleted.remove(&id) {
+            let _ = store::delete(&self.data_dir, id);
+            return true;
+        }
+        self.meeting(id).is_err()
+    }
+
+    /// How much of a meeting is on disk.
+    fn recorded_ms(&self, id: u64) -> u64 {
+        (0..2)
+            .map(|index| wav::frames(&store::track(&self.data_dir, id, index)) / wav::PER_MS)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Transcribes what is missing, or everything once more into a new transcript.
+    fn transcribe_meeting(&mut self, id: u64, again: bool) -> Result<(), &'static str> {
+        if self.meetings.records(id) {
+            return Err("This meeting is transcribed as it records.");
+        }
+        if self.meetings.transcribing.contains_key(&id) {
+            return Err("Hanasu is already transcribing this meeting.");
+        }
+        if self.meetings.separating.contains_key(&id) {
+            return Err("Wait until Hanasu has told the speakers apart.");
+        }
+        let source = self.transcription_source()?;
+        if again {
+            if self.recorded_ms(id) == 0 {
+                return Err("This meeting's recording isn't on this computer anymore.");
+            }
+            self.meetings.retakes.insert(id, Default::default());
+        } else {
+            self.edit_meeting(id, |meeting| meeting.problem = None)?;
+        }
+        if let Err(error) = self.start_transcription(id, source, None) {
+            self.meetings.retakes.remove(&id);
+            return Err(error);
+        }
+        self.settle(id);
+        Ok(())
+    }
+
     /// Changes a meeting, saves it, and shows the change.
     fn edit_meeting(
         &mut self,
@@ -686,12 +919,9 @@ impl App {
 
     /// Works out a meeting's status from what is still running and what is transcribed.
     fn settle(&mut self, id: u64) {
-        let recording = self
-            .meetings
-            .recording
-            .as_ref()
-            .is_some_and(|recording| recording.id == id);
-        let transcribing = self.meetings.transcribing.contains_key(&id);
+        let recording = self.meetings.records(id);
+        let transcribing = self.meetings.transcribing.contains_key(&id)
+            && !self.meetings.retakes.contains_key(&id);
         let data_dir = self.data_dir.clone();
         let _ = self.edit_meeting(id, |meeting| {
             meeting.status = if recording {
@@ -726,6 +956,9 @@ impl App {
             serde_json::json!({
                 "config": self.meetings.config,
                 "recording": recording,
+                "folders": self.meetings.folders,
+                "trash": self.meetings.trash.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
+                "shortcut_limit": self.desktop.shortcut_limit(),
                 "meetings": self.meetings.list.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
                 "can_assist": self.settings.can_clean_up(),
                 "assist_hint": assist::NEEDS_BACKEND,
@@ -779,39 +1012,93 @@ impl App {
                 "meeting": meeting,
                 "speaker_names": names,
                 "has_audio": has_audio,
-                "recording": self.meetings.recording.as_ref().is_some_and(|recording| recording.id == id),
+                "recording": self.meetings.records(id),
+                "again": self.meetings.retakes.contains_key(&id),
                 "transcribing": self.meetings.transcribing.contains_key(&id),
                 "separating": self.meetings.separating.contains_key(&id),
             }),
         );
     }
 
-    fn start_meeting(&mut self) -> Result<(), &'static str> {
+    fn can_record(&self) -> Result<(), &'static str> {
         if self.meetings.recording.is_some() {
             return Err("A meeting is already recording.");
         }
         if !self.meetings.config.consent_acknowledged {
             return Err("Read the reminder about asking everyone first.");
         }
-        let source = self.transcription_source();
-        let system_audio =
-            self.meetings.config.record_system_audio && meetings::system_audio_supported();
-        let mut id = time::OffsetDateTime::now_utc().unix_timestamp_nanos() as u64 / 1_000_000;
+        Ok(())
+    }
+
+    fn records_system_audio(&self) -> bool {
+        self.meetings.config.record_system_audio && meetings::system_audio_supported()
+    }
+
+    /// Adds an empty meeting in a folder. Its ID is the time it starts.
+    fn new_meeting(
+        &mut self,
+        folder: Option<u64>,
+        edit: impl FnOnce(&mut Meeting),
+    ) -> Result<u64, &'static str> {
+        let mut id = store::now_ms();
         while store::folder(&self.data_dir, id).exists() {
             id += 1;
         }
-        let mut meeting = Meeting::new(id, system_audio);
-        meeting.problem = source.as_ref().err().map(|error| (*error).into());
+        let mut meeting = Meeting::new(id, true);
+        meeting.folder =
+            folder.filter(|id| self.meetings.folders.iter().any(|item| item.id == *id));
+        edit(&mut meeting);
         store::save(&self.data_dir, &meeting)?;
         self.meetings.list.insert(0, meeting);
+        Ok(id)
+    }
 
+    fn start_meeting(&mut self, folder: Option<u64>) -> Result<(), &'static str> {
+        self.can_record()?;
+        let system_audio = self.records_system_audio();
+        let id = self.new_meeting(folder, |meeting| meeting.system_audio = system_audio)?;
+        if let Err(error) = self.record(id, None) {
+            self.meetings.list.retain(|meeting| meeting.id != id);
+            let _ = store::delete(&self.data_dir, id);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Records more of a finished meeting, after what it already has.
+    fn continue_meeting(&mut self, id: u64) -> Result<(), &'static str> {
+        self.can_record()?;
+        if self.meetings.transcribing.contains_key(&id)
+            || self.meetings.separating.contains_key(&id)
+        {
+            return Err("Wait for the transcript to finish first.");
+        }
+        let system_audio = self.records_system_audio();
+        let start_ms = self.meeting(id)?.duration_ms.max(self.recorded_ms(id));
+        self.stop_playback();
+        self.edit_meeting(id, |meeting| {
+            meeting.system_audio |= system_audio;
+            meeting.note = None;
+        })?;
+        self.record(id, Some(start_ms))?;
+        if !self.meeting(id)?.summary_edited {
+            self.meetings.outdated.insert(id);
+        }
+        Ok(())
+    }
+
+    /// Starts recording into a meeting, after `recorded_ms` when it was recorded before.
+    fn record(&mut self, id: u64, recorded_ms: Option<u64>) -> Result<(), &'static str> {
+        let source = self.transcription_source();
+        let start_ms = recorded_ms.unwrap_or(0);
         let shared = Arc::new(capture::Shared::default());
+        shared.elapsed_ms.store(start_ms, Ordering::Relaxed);
         let options = capture::Options {
             tracks: [0, 1].map(|index| store::track(&self.data_dir, id, index)),
             microphone: self.settings.microphone.clone(),
             channel: self.settings.dictation.channel,
-            system_audio,
-            start_ms: 0,
+            system_audio: self.records_system_audio(),
+            start_ms,
         };
         let waker = self.waker.clone();
         let recorder = Arc::clone(&shared);
@@ -821,29 +1108,74 @@ impl App {
                 capture::run(options, &recorder, &|report| {
                     waker.post(Event::Meeting(Update::Recorder { id, report }));
                 });
-            });
-        let Ok(thread) = thread else {
-            self.meetings.list.retain(|meeting| meeting.id != id);
-            let _ = store::delete(&self.data_dir, id);
-            return Err("Couldn't start recording the meeting.");
-        };
+            })
+            .map_err(|_| "Couldn't start recording the meeting.")?;
         self.meetings.recording = Some(Recording {
             id,
             shared: Arc::clone(&shared),
             thread: Some(thread),
+            continued: recorded_ms.is_some(),
             on_call: self.meetings.call.is_some(),
             call_ended: None,
             last_sound: Instant::now(),
         });
         #[cfg(windows)]
         self.desktop.withdraw_call_offer();
-        if let Ok(source) = source
-            && let Err(error) = self.start_transcription(id, source, Some(shared))
-        {
-            self.notice(error, true);
-        }
+        let problem = match source {
+            Ok(source) => {
+                if let Err(error) = self.start_transcription(id, source, Some(shared)) {
+                    self.notice(error, true);
+                }
+                None
+            }
+            Err(error) => Some(error.into()),
+        };
+        let _ = self.edit_meeting(id, |meeting| meeting.problem = problem);
+        self.settle(id);
         self.meetings.open = Some(id);
         self.refresh_ready_status();
+        self.refresh_meetings();
+        Ok(())
+    }
+
+    /// Makes a meeting from a file the user picks. Its sound becomes the second track,
+    /// so the people in it can be told apart.
+    fn upload_meeting(&mut self, folder: Option<u64>) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return Err("Wait for the current dictation to finish before choosing a file.");
+        }
+        self.transcription_source()?;
+        self.phase = Phase::ChoosingFile;
+        let paths = self.dashboard.pick_media();
+        self.phase = Phase::Idle;
+        let file: PathBuf = match <[PathBuf; 1]>::try_from(paths?) {
+            Ok([file]) => file,
+            Err(files) if files.is_empty() => return Ok(()),
+            Err(_) => return Err("Choose one file at a time. Each one becomes its own meeting."),
+        };
+        let title: String = file
+            .file_stem()
+            .map(|name| name.to_string_lossy().chars().take(200).collect())
+            .unwrap_or_default();
+        let id = self.new_meeting(folder, |meeting| {
+            meeting.title = title;
+            meeting.uploaded = true;
+            meeting.status = Status::Transcribing;
+        })?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&cancel);
+        let track = store::track(&self.data_dir, id, 1);
+        let waker = self.waker.clone();
+        let started = spawn("meeting-import", move || {
+            let result = import(&file, &track, &flag);
+            waker.post(Event::Meeting(Update::Imported { id, result }));
+        });
+        if let Err(error) = started {
+            let _ = self.delete_meeting(id);
+            return Err(error);
+        }
+        self.meetings.transcribing.insert(id, cancel);
+        self.meetings.open = Some(id);
         self.refresh_meetings();
         Ok(())
     }
@@ -864,7 +1196,11 @@ impl App {
         let job = transcribe::Job {
             tracks,
             present,
-            start_ms: meeting.transcribed_ms,
+            start_ms: if self.meetings.retakes.contains_key(&id) {
+                [0, 0]
+            } else {
+                meeting.transcribed_ms
+            },
             source,
             dictionary: self.library.dictionary.clone(),
             languages: self.settings.dictation.languages.clone(),
@@ -886,34 +1222,147 @@ impl App {
         Ok(())
     }
 
-    fn delete_meeting(&mut self, id: u64) -> Result<(), &'static str> {
-        if self
-            .meetings
-            .recording
-            .as_ref()
-            .is_some_and(|recording| recording.id == id)
-        {
+    /// Tells the tasks that read a meeting's files to stop. Returns whether there were any.
+    fn stop_tasks(&self, id: u64) -> bool {
+        let mut running = false;
+        for flags in [&self.meetings.transcribing, &self.meetings.separating] {
+            if let Some(cancel) = flags.get(&id) {
+                cancel.store(true, Ordering::Relaxed);
+                running = true;
+            }
+        }
+        running
+    }
+
+    fn trash_meeting(&mut self, id: u64) -> Result<(), &'static str> {
+        if self.meetings.records(id) {
             return Err("Stop the recording before deleting the meeting.");
         }
+        let mut meeting = self.meeting(id)?.clone();
         self.stop_playback();
-        let running: Vec<_> = [&self.meetings.transcribing, &self.meetings.separating]
-            .into_iter()
-            .filter_map(|flags| flags.get(&id))
-            .collect();
-        if running.is_empty() {
-            store::delete(&self.data_dir, id)?;
+        if meeting.uploaded && meeting.duration_ms == 0 {
+            // The file is still being read, so there is nothing to restore later.
+            self.delete_meeting(id)?;
         } else {
-            // The running task removes the files when it stops.
-            running
-                .into_iter()
-                .for_each(|cancel| cancel.store(true, Ordering::Relaxed));
-            self.meetings.deleted.insert(id);
+            meeting.deleted_at = Some(store::now_ms());
+            if meeting.status == Status::Transcribing {
+                meeting.status = Status::Incomplete;
+            }
+            store::save(&self.data_dir, &meeting)?;
+            self.stop_tasks(id);
+            self.meetings.list.retain(|meeting| meeting.id != id);
+            self.meetings.trash.insert(0, meeting);
         }
-        self.meetings.list.retain(|meeting| meeting.id != id);
         if self.meetings.open == Some(id) {
             self.meetings.open = None;
         }
-        self.notice("Meeting deleted.", false);
+        self.notice("Meeting moved to the trash.", false);
+        self.refresh_meetings();
+        Ok(())
+    }
+
+    /// Removes a meeting, its recording, and its chat for good.
+    fn delete_meeting(&mut self, id: u64) -> Result<(), &'static str> {
+        if self.stop_tasks(id) {
+            // The running task removes the files when it stops.
+            self.meetings.deleted.insert(id);
+        } else {
+            store::delete(&self.data_dir, id)?;
+        }
+        self.meetings.list.retain(|meeting| meeting.id != id);
+        self.meetings.trash.retain(|meeting| meeting.id != id);
+        if self.meetings.chats.iter().any(|chat| chat.id == id) {
+            self.meetings.chats.retain(|chat| chat.id != id);
+            chats::save(&self.data_dir, &self.meetings.chats)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn register_meeting_shortcut(&mut self) {
+        if self.desktop.shortcut_limit().is_some() {
+            return;
+        }
+        if let Ok(Some(key)) = optional_shortcut(&self.meetings.config.shortcut, false)
+            && self.desktop.register(key).is_ok()
+        {
+            self.meetings.hotkey = Some(key);
+        }
+    }
+
+    /// Frees the recording shortcut while a shortcut field records keys.
+    pub(super) fn meeting_capture(&mut self, active: bool) {
+        let Some(key) = self.meetings.hotkey else {
+            return;
+        };
+        if active {
+            self.desktop.unregister(key);
+        } else if self.desktop.register(key).is_err() {
+            self.meetings.hotkey = None;
+        }
+    }
+
+    /// Starts or stops a meeting when its shortcut is pressed in any app.
+    pub(super) fn meeting_shortcut_pressed(&mut self, id: u32) -> bool {
+        if !self.meetings.hotkey.is_some_and(|key| key.id() == id) {
+            return false;
+        }
+        let shown = Some(Duration::from_secs(3));
+        if let Some(recording) = &self.meetings.recording {
+            recording.shared.stop.store(true, Ordering::Relaxed);
+            self.play_cue(false);
+            if matches!(self.phase, Phase::Idle) {
+                self.show_status("Meeting recorded", false, shown);
+            }
+        } else if !self.meetings.config.consent_acknowledged {
+            self.dashboard.show();
+            self.dashboard
+                .event("meeting_view", serde_json::json!({"ask_consent": true}));
+        } else {
+            self.play_cue(true);
+            match self.start_meeting(None) {
+                Ok(()) if matches!(self.phase, Phase::Idle) => {
+                    self.show_status("Recording meeting", false, shown);
+                }
+                Ok(()) => {}
+                Err(error) => self.notice(error, true),
+            }
+        }
+        true
+    }
+
+    fn save_meeting_shortcut(&mut self, shortcut: &str) -> Result<(), &'static str> {
+        if let Some(limit) = self.desktop.shortcut_limit() {
+            return Err(limit);
+        }
+        let key = optional_shortcut(shortcut, false)?;
+        if key.is_some() && key == self.meetings.hotkey {
+            return Ok(());
+        }
+        let settings = &self.settings;
+        if key.is_some()
+            && (settings.hotkeys()?.contains(&key)
+                || settings.cancel_hotkey()? == key
+                || settings.notes_hotkey()? == key)
+        {
+            return Err("Hanasu already uses that shortcut. Choose another one for meetings.");
+        }
+        if let Some(key) = key {
+            self.desktop.register(key)?;
+        }
+        let config = Config {
+            shortcut: shortcut.trim().into(),
+            ..self.meetings.config.clone()
+        };
+        if let Err(error) = config.save(&self.data_dir) {
+            if let Some(key) = key {
+                self.desktop.unregister(key);
+            }
+            return Err(error);
+        }
+        self.meetings.config = config;
+        if let Some(previous) = std::mem::replace(&mut self.meetings.hotkey, key) {
+            self.desktop.unregister(previous);
+        }
         self.refresh_meetings();
         Ok(())
     }
@@ -971,16 +1420,22 @@ impl App {
         if self.meetings.transcribing.contains_key(&id) {
             return Err("Wait for the transcript to finish first.");
         }
-        let track = store::track(&self.data_dir, id, 1);
-        if !self.meeting(id)?.system_audio || !track.is_file() {
-            return Err("This meeting has no recording of the call to tell speakers apart.");
+        // Without anyone on the other side, everyone is around the microphone.
+        let room = self
+            .meeting(id)?
+            .lines
+            .iter()
+            .all(|line| store::from_microphone(&line.speaker));
+        let track = store::track(&self.data_dir, id, usize::from(!room));
+        if !track.is_file() {
+            return Err("This meeting's recording isn't on this computer anymore.");
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&cancel);
         let waker = self.waker.clone();
         spawn("meeting-speakers", move || {
             let result = speakers::turns(&track, &flag);
-            waker.post(Event::Meeting(Update::Speakers { id, result }));
+            waker.post(Event::Meeting(Update::Speakers { id, room, result }));
         })?;
         self.meetings.separating.insert(id, cancel);
         self.refresh_meetings();
@@ -1018,6 +1473,7 @@ impl App {
         };
         let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
         self.meetings.summarizing = Some(id);
+        self.meetings.outdated.remove(&id);
         let started = self.think(move || Update::Summary {
             id,
             result: assist::summarize(&transcript, &guide, size, &*ask).map(|summary| {
@@ -1040,7 +1496,7 @@ impl App {
         };
         if !self.meetings.config.auto_summary
             || self.meetings.thinking
-            || meeting.summary.is_some()
+            || (meeting.summary.is_some() && !self.meetings.outdated.contains(&id))
             || meeting.lines.is_empty()
         {
             return;
@@ -1092,7 +1548,7 @@ impl App {
         let ready = self.meetings.config.consent_acknowledged;
         if ready
             && self.meetings.recording.is_none()
-            && let Err(error) = self.start_meeting()
+            && let Err(error) = self.start_meeting(None)
         {
             self.notice(error, true);
         }

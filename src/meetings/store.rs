@@ -10,6 +10,10 @@ use time::format_description::well_known::Rfc3339;
 
 pub const YOU: &str = "you";
 pub const OTHERS: &str = "others";
+/// Microphone lines of several people in one room are `room-1`, `room-2`, and so on.
+pub const ROOM: &str = "room-";
+/// Deleted meetings stay in the trash this long.
+const TRASH_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 const SAVE_ERROR: &str = "Hanasu couldn't save the meeting on this computer.";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -27,7 +31,8 @@ pub enum Status {
 pub struct Line {
     pub start_ms: u64,
     pub end_ms: u64,
-    /// `you`, `others`, or `speaker-N` once remote speakers are told apart.
+    /// `you` or `others`. Once speakers are told apart, `speaker-N` for the others
+    /// and `room-N` for people around one microphone.
     pub speaker: String,
     pub text: String,
 }
@@ -48,6 +53,13 @@ pub struct Meeting {
     /// Names the user gave to speakers, by speaker key.
     pub speakers: BTreeMap<String, String>,
     pub summary: Option<String>,
+    /// The user changed the summary by hand, so nothing overwrites it unasked.
+    pub summary_edited: bool,
+    /// Made from a file. Its sound is the second track.
+    pub uploaded: bool,
+    pub folder: Option<u64>,
+    /// When it went to the trash, in milliseconds since 1970.
+    pub deleted_at: Option<u64>,
     /// What the user typed before, during, or after the meeting. It guides the summary.
     pub notes: String,
     /// Microphone lines that repeat what the speakers played, kept out of the transcript.
@@ -80,9 +92,11 @@ impl Meeting {
         }
         match key {
             YOU => "You".into(),
+            OTHERS if self.uploaded => "Speaker".into(),
             OTHERS => "Others".into(),
             _ => key
                 .strip_prefix("speaker-")
+                .or_else(|| key.strip_prefix(ROOM))
                 .and_then(|number| number.parse::<u32>().ok())
                 .map_or_else(|| "Speaker".into(), |number| format!("Speaker {number}")),
         }
@@ -113,12 +127,12 @@ impl Meeting {
         let others: Vec<(u64, u64, Vec<String>)> = self
             .lines
             .iter()
-            .filter(|line| line.speaker != YOU)
+            .filter(|line| !from_microphone(&line.speaker))
             .map(|line| (line.start_ms, line.end_ms, words(&line.text)))
             .collect();
         let (echoes, lines): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lines)
             .into_iter()
-            .partition(|line| line.speaker == YOU && is_echo(line, &others));
+            .partition(|line| from_microphone(&line.speaker) && is_echo(line, &others));
         self.lines = lines;
         let moved = echoes.len();
         self.echoes.extend(echoes);
@@ -150,11 +164,19 @@ impl Meeting {
             "title": self.title,
             "created_at": self.created_at,
             "duration_ms": self.duration_ms,
+            "folder": self.folder,
+            "deleted_at": self.deleted_at,
+            "uploaded": self.uploaded,
             "status": self.status,
             "people": self.speaker_keys().iter().map(|key| self.speaker_name(key)).collect::<Vec<_>>(),
             "problem": self.problem,
         })
     }
+}
+
+/// Whether a line with this speaker comes from the microphone track.
+pub fn from_microphone(speaker: &str) -> bool {
+    speaker == YOU || speaker.starts_with(ROOM)
 }
 
 /// How far apart the two tracks can be and still hold the same words.
@@ -219,6 +241,32 @@ pub fn track(data_dir: &Path, id: u64, index: usize) -> PathBuf {
     folder(data_dir, id).join(if index == 0 { "you.wav" } else { "others.wav" })
 }
 
+/// Reads one of the small files beside the meetings, or the default when there is none.
+pub fn read_json<T: serde::de::DeserializeOwned + Default>(data_dir: &Path, file: &str) -> T {
+    fs::read(root(data_dir).join(file))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default()
+}
+
+pub fn write_json<T: Serialize + ?Sized>(
+    data_dir: &Path,
+    file: &str,
+    value: &T,
+) -> std::io::Result<()> {
+    let root = root(data_dir);
+    fs::create_dir_all(&root)?;
+    let mut draft = tempfile::NamedTempFile::new_in(&root)?;
+    serde_json::to_writer(&mut draft, value)?;
+    draft.as_file().sync_all()?;
+    draft.persist(root.join(file))?;
+    Ok(())
+}
+
+pub fn now_ms() -> u64 {
+    OffsetDateTime::now_utc().unix_timestamp_nanos() as u64 / 1_000_000
+}
+
 pub fn save(data_dir: &Path, meeting: &Meeting) -> Result<(), &'static str> {
     let folder = folder(data_dir, meeting.id);
     fs::create_dir_all(&folder).map_err(|_| SAVE_ERROR)?;
@@ -237,8 +285,24 @@ pub fn load(data_dir: &Path, id: u64) -> Option<Meeting> {
         .filter(|meeting| meeting.id == id)
 }
 
-/// Every saved meeting, newest first.
+/// Every saved meeting that isn't in the trash, newest first.
 pub fn load_all(data_dir: &Path) -> Vec<Meeting> {
+    let mut meetings = read_all(data_dir);
+    meetings.retain(|meeting| meeting.deleted_at.is_none());
+    meetings
+}
+
+/// Meetings in the trash, newest first. Those deleted 30 days ago are removed for good.
+pub fn load_trash(data_dir: &Path, now_ms: u64) -> Vec<Meeting> {
+    let mut meetings = read_all(data_dir);
+    meetings.retain(|meeting| match meeting.deleted_at {
+        Some(at) if now_ms.saturating_sub(at) >= TRASH_MS => delete(data_dir, meeting.id).is_err(),
+        at => at.is_some(),
+    });
+    meetings
+}
+
+fn read_all(data_dir: &Path) -> Vec<Meeting> {
     let mut meetings: Vec<Meeting> = fs::read_dir(root(data_dir))
         .into_iter()
         .flatten()
@@ -382,6 +446,22 @@ mod tests {
         delete(dir.path(), 10).unwrap();
         delete(dir.path(), 10).unwrap();
         assert_eq!(load_all(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn deleted_meetings_wait_in_the_trash_for_thirty_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let day = 24 * 60 * 60 * 1000;
+        for (id, deleted_at) in [(1, None), (2, Some(100 * day)), (3, Some(80 * day))] {
+            let mut meeting = Meeting::new(id, true);
+            meeting.deleted_at = deleted_at;
+            save(dir.path(), &meeting).unwrap();
+        }
+        let ids = |list: Vec<Meeting>| list.iter().map(|meeting| meeting.id).collect::<Vec<_>>();
+        assert_eq!(ids(load_all(dir.path())), [1]);
+        assert_eq!(ids(load_trash(dir.path(), 109 * day)), [3, 2]);
+        assert_eq!(ids(load_trash(dir.path(), 110 * day)), [2]);
+        assert!(!folder(dir.path(), 3).exists());
     }
 
     #[test]

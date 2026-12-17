@@ -9,6 +9,7 @@ pub mod capture;
 pub mod chats;
 pub mod chunks;
 pub mod export;
+pub mod folders;
 pub mod made_up;
 pub mod speakers;
 pub mod store;
@@ -33,6 +34,8 @@ pub struct Config {
     pub auto_summary: bool,
     /// Offers to record when a call starts, and stops when it ends.
     pub watch_calls: bool,
+    /// Starts and stops a recording from any app. Empty for none.
+    pub shortcut: String,
 }
 
 impl Default for Config {
@@ -44,27 +47,19 @@ impl Default for Config {
             separate_speakers: false,
             auto_summary: true,
             watch_calls: true,
+            shortcut: String::new(),
         }
     }
 }
 
 impl Config {
     pub fn load(data_dir: &Path) -> Self {
-        std::fs::read(store::root(data_dir).join("settings.json"))
-            .ok()
-            .and_then(|data| serde_json::from_slice(&data).ok())
-            .unwrap_or_default()
+        store::read_json(data_dir, "settings.json")
     }
 
     pub fn save(&self, data_dir: &Path) -> Result<(), &'static str> {
-        let error = "Hanasu couldn't save your meeting settings.";
-        let root = store::root(data_dir);
-        std::fs::create_dir_all(&root).map_err(|_| error)?;
-        let mut file = tempfile::NamedTempFile::new_in(&root).map_err(|_| error)?;
-        serde_json::to_writer(&mut file, self).map_err(|_| error)?;
-        file.persist(root.join("settings.json"))
-            .map_err(|_| error)?;
-        Ok(())
+        store::write_json(data_dir, "settings.json", self)
+            .map_err(|_| "Hanasu couldn't save your meeting settings.")
     }
 }
 
@@ -78,7 +73,19 @@ pub enum Request {
     },
     /// Back to the list, so the open meeting stops being sent.
     Close,
-    Start,
+    Start {
+        #[serde(default)]
+        folder: Option<u64>,
+    },
+    /// Records more of a finished meeting.
+    Continue {
+        id: u64,
+    },
+    /// Makes a meeting from an audio or video file.
+    Upload {
+        #[serde(default)]
+        folder: Option<u64>,
+    },
     Stop,
     Pause,
     Resume,
@@ -98,6 +105,31 @@ pub enum Request {
         parts: u32,
         text: String,
     },
+    /// The summary after the user edited it, in parts like the notes.
+    SaveSummary {
+        id: u64,
+        revision: u64,
+        part: u32,
+        parts: u32,
+        text: String,
+    },
+    SaveShortcut {
+        shortcut: String,
+    },
+    SaveFolder {
+        #[serde(default)]
+        id: Option<u64>,
+        name: String,
+        color: String,
+        icon: String,
+    },
+    DeleteFolder {
+        id: u64,
+    },
+    Move {
+        id: u64,
+        folder: Option<u64>,
+    },
     /// Puts microphone lines that repeat the call back in the transcript.
     ShowEchoes {
         id: u64,
@@ -111,9 +143,17 @@ pub enum Request {
         speaker: String,
         name: String,
     },
+    /// Moves a meeting to the trash.
     Delete {
         id: u64,
     },
+    Restore {
+        id: u64,
+    },
+    DeleteForever {
+        id: u64,
+    },
+    EmptyTrash,
     Search {
         query: String,
     },
@@ -130,6 +170,10 @@ pub enum Request {
     Transcribe {
         id: u64,
     },
+    /// Replaces the transcript with a new one of the whole recording.
+    TranscribeAgain {
+        id: u64,
+    },
     SeparateSpeakers {
         id: u64,
     },
@@ -141,17 +185,16 @@ pub enum Request {
         #[serde(default)]
         request: String,
     },
-    Ask {
-        id: u64,
-        question: String,
-    },
-    /// Asks across meetings and keeps the answer in a chat. `from` and `to` are milliseconds
+    /// Asks one meeting or several and keeps the answer in a chat. A chat with the ID of its
+    /// meeting belongs to that meeting's page. `from` and `to` are milliseconds
     /// since 1970 and limit the meetings by when they started.
     Chat {
         chat: u64,
         question: String,
         #[serde(default)]
         meeting: Option<u64>,
+        #[serde(default)]
+        folder: Option<u64>,
         #[serde(default)]
         from: Option<u64>,
         #[serde(default)]
