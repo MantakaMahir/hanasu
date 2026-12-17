@@ -216,7 +216,7 @@ function iconButton(name, label, action, attrs) {
 }
 
 function showView(view, focus = true) {
-  if (!navLinks.some((button) => button.dataset.view === view)) return;
+  if (!document.getElementById(view)?.classList.contains("view")) return;
   currentView = view;
   navLinks.forEach((button) => {
     if (button.dataset.view === view) button.setAttribute("aria-current", "page");
@@ -1153,8 +1153,8 @@ function renderAbout() {
     updateButton.dataset.action = updates.available ? "install_update" : "check_for_updates";
     updateButton.disabled = updateActionDisabled();
   }
-  $("app-data-path").value = state.data_dir;
-  $("app-log-path").value = state.log_dir;
+  $("app-data-path").textContent = state.data_dir;
+  $("app-log-path").textContent = state.log_dir;
   if (!updateShown && state.update_from !== null && !document.hidden) {
     updateShown = true;
     $("update-title").textContent = `What’s new in Hanasu ${state.version}`;
@@ -1644,7 +1644,6 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
   const view = button.dataset.view || button.dataset.go;
-  if (view || button.dataset.action) $("profile-menu").hidePopover();
   if (view && view !== currentView) focusAfterChatgptSetup = false;
   if (view && (currentView !== view || button.dataset.go)) showView(view);
   if (button.dataset.scroll) $(button.dataset.scroll).scrollIntoView({ block: "center" });
