@@ -81,6 +81,7 @@ pub enum Command {
         show_whats_new: bool,
     },
     DismissUpdate,
+    DismissWelcome,
     CheckForUpdates,
     InstallUpdate,
     SetAutomaticUpdateChecks {

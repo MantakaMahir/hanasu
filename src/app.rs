@@ -592,6 +592,8 @@ struct App {
     key_down: Option<u32>,
     destination: JobDestination,
     update_from: Option<String>,
+    /// A fresh install shows the onboarding steps until they are closed.
+    welcome: bool,
     update_package: Option<Package>,
     available_update: Option<Update>,
     update_checking: bool,
@@ -656,6 +658,7 @@ impl App {
                 )
             })
             .flatten();
+        let welcome = settings_error.is_none() && !existing_install;
         let cleanup_hotkey = settings
             .cleanup_hotkey()
             .ok()
@@ -710,6 +713,7 @@ impl App {
             key_down: None,
             destination: JobDestination::Dictation,
             update_from,
+            welcome,
             update_package: Package::current(),
             available_update: None,
             update_checking: false,
@@ -925,6 +929,7 @@ impl App {
                     "can_float": self.status.available(),
                     "version": VERSION,
                     "update_from": self.update_from,
+                    "welcome": self.welcome,
                     "updates": {
                         "supported": self.update_package.is_some(),
                         "available": self.available_update.as_ref().map(|update| &update.tag),
@@ -1478,6 +1483,7 @@ impl App {
                 self.refresh_dashboard();
             }
             Command::DismissUpdate => self.dismiss_update()?,
+            Command::DismissWelcome => self.welcome = false,
             Command::CheckForUpdates => self.check_update(true)?,
             Command::InstallUpdate => self.install_update()?,
             Command::SetAutomaticUpdateChecks { enabled } => {

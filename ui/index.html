@@ -534,6 +534,40 @@
     <h2 id="confirm-title"></h2><p id="confirm-description"></p>
     <form method="dialog" class="dialog-actions"><button class="button quiet" value="cancel" autofocus>Cancel</button><button class="button danger" id="confirm-action" value="confirm">Delete</button></form>
   </dialog>
+  <dialog id="welcome-dialog" class="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-step" data-step="0">
+      <span class="welcome-mark" data-icon="wave"></span>
+      <h2 id="welcome-title">Talk, and Hanasu types it</h2>
+      <p>Speak in any app. Hanasu turns your voice into text and pastes it where you’re typing.</p>
+    </div>
+    <div class="welcome-step" data-step="1" hidden>
+      <h2>Connect a transcription service</h2>
+      <p id="welcome-connect-text">No API key needed.</p>
+      <p class="welcome-status" id="welcome-status" role="status"><span class="connection-light"></span><span id="welcome-status-text"></span></p>
+      <p class="helper" data-sign-in-code hidden></p>
+      <div class="welcome-actions"><button type="button" class="button primary" id="welcome-sign-in"></button><button type="button" class="button quiet" data-go="settings">Other ways to set up</button></div>
+    </div>
+    <div class="welcome-step" data-step="2" hidden>
+      <h2>Your shortcut</h2>
+      <p id="welcome-shortcut-text"></p>
+      <p class="welcome-key"><kbd id="welcome-shortcut"></kbd></p>
+      <div class="welcome-actions" id="welcome-change-shortcut"><button type="button" class="button quiet" data-go="settings" data-scroll="shortcut">Change shortcut</button></div>
+    </div>
+    <div class="welcome-step" data-step="3" hidden>
+      <h2>Choose your plan</h2>
+      <div class="welcome-plans">
+        <div class="welcome-plan" aria-current="true"><strong>Free</strong><p>Everything, with no word limit.</p></div>
+        <div class="welcome-plan"><strong>Pro</strong><p>Adds a different style for each app, such as casual in chat and formal in email.</p><button type="button" class="button outline" data-action="open_pro">See Pro pricing <span data-icon="external"></span></button></div>
+      </div>
+      <div class="welcome-actions"><button type="button" class="button quiet" data-action="enter_license">I have a license key</button></div>
+    </div>
+    <footer class="dialog-actions welcome-footer">
+      <button type="button" class="button quiet" id="welcome-skip">Skip</button>
+      <span class="welcome-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <button type="button" class="button outline" id="welcome-back">Back</button>
+      <button type="button" class="button primary" id="welcome-next">Next</button>
+    </footer>
+  </dialog>
   <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-description">
     <div class="dialog-top"><h2 id="update-title">What’s new</h2><button type="button" class="icon-button" data-action="dismiss_update" aria-label="Close release notes"><span data-icon="close"></span></button></div>
     <p id="update-description"></p>

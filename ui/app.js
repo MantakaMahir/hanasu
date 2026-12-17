@@ -1651,9 +1651,64 @@ $("entry-dialog").addEventListener("close", () => {
   currentEntry = null;
 });
 
+// Onboarding on a fresh install: welcome, connect, shortcut, plan.
+let welcomeStep = 0;
+let welcomeShown = false;
+const welcomeSteps = [...document.querySelectorAll(".welcome-step")];
+
+function renderWelcome() {
+  if (!state) return;
+  if (state.welcome && !welcomeShown && !$("update-dialog").open) {
+    welcomeShown = true;
+    $("welcome-dialog").showModal();
+  }
+  if (!$("welcome-dialog").open) return;
+  welcomeSteps.forEach((step, index) => { step.hidden = index !== welcomeStep; });
+  document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
+  $("welcome-back").hidden = welcomeStep === 0;
+  $("welcome-skip").hidden = welcomeStep === welcomeSteps.length - 1;
+  $("welcome-next").textContent = welcomeStep === welcomeSteps.length - 1 ? "Start dictating" : "Next";
+  const status = providerStatus();
+  const chatgpt = state.settings.provider === "chatgpt";
+  $("welcome-status").dataset.ready = String(Boolean(status.ready));
+  $("welcome-status-text").textContent = status.ready ? (state.chatgpt_account?.email ? `Signed in as ${state.chatgpt_account.email}` : "Ready to dictate") : status.label;
+  $("welcome-connect-text").textContent = chatgpt
+    ? "Sign in with your ChatGPT account. You don’t need an API key."
+    : "Finish setting up your transcription provider in Settings.";
+  const signIn = $("welcome-sign-in");
+  signIn.hidden = !chatgpt || status.ready || !status.action;
+  signIn.textContent = status.button || "";
+  signIn.dataset.action = status.action || "";
+  const system = state.system_shortcut;
+  const key = system || state.settings.shortcut;
+  $("welcome-shortcut").parentElement.hidden = !key || (Boolean(state.shortcut_limit) && !system);
+  $("welcome-change-shortcut").hidden = Boolean(state.shortcut_limit) && system === null;
+  $("welcome-shortcut").textContent = shownShortcut(key || "").replaceAll("+", " + ");
+  $("welcome-shortcut-text").textContent = state.shortcut_limit && !system
+    ? "Shortcuts don’t work in this desktop session. Record from Home and paste from your clipboard."
+    : system ? "Press it in any app to start recording, and again to stop. The text is pasted where you type."
+    : `${shortcutText[state.settings.dictation.behavior][2]} The text is pasted where you type.`;
+}
+
+$("welcome-next").addEventListener("click", () => {
+  if (welcomeStep === welcomeSteps.length - 1) $("welcome-dialog").close();
+  else welcomeStep += 1;
+  renderWelcome();
+});
+$("welcome-back").addEventListener("click", () => { welcomeStep = Math.max(0, welcomeStep - 1); renderWelcome(); });
+$("welcome-skip").addEventListener("click", () => $("welcome-dialog").close());
+// Leaving for Settings or a license key ends onboarding there.
+$("welcome-dialog").addEventListener("click", (event) => {
+  if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
+});
+$("welcome-dialog").addEventListener("close", () => send("dismiss_welcome"));
+
 window.hanasuReceive = ({ type, data }) => {
   switch (type) {
-    case "state": renderState(data); break;
+    case "state":
+      renderState(data);
+      renderWelcome();
+      break;
     case "dictation_preview":
       $("dictation-preview-text").textContent = data;
       // With history on, the transcript is already the first recent dictation.
@@ -1766,55 +1821,3 @@ if (isMac) {
 
 updateRecordButton();
 send("ready");
-// Onboarding on a fresh install: welcome, connect, shortcut, plan.
-let welcomeStep = 0;
-let welcomeShown = false;
-const welcomeSteps = [...document.querySelectorAll(".welcome-step")];
-
-function renderWelcome() {
-  if (!state) return;
-  if (state.welcome && !welcomeShown && !$("update-dialog").open) {
-    welcomeShown = true;
-    $("welcome-dialog").showModal();
-  }
-  if (!$("welcome-dialog").open) return;
-  welcomeSteps.forEach((step, index) => { step.hidden = index !== welcomeStep; });
-  document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
-  $("welcome-back").hidden = welcomeStep === 0;
-  $("welcome-skip").hidden = welcomeStep === welcomeSteps.length - 1;
-  $("welcome-next").textContent = welcomeStep === welcomeSteps.length - 1 ? "Start dictating" : "Next";
-  const status = providerStatus();
-  const chatgpt = state.settings.provider === "chatgpt";
-  $("welcome-status").dataset.ready = String(Boolean(status.ready));
-  $("welcome-status-text").textContent = status.ready ? (state.chatgpt_account?.email ? `Signed in as ${state.chatgpt_account.email}` : "Ready to dictate") : status.label;
-  $("welcome-connect-text").textContent = chatgpt
-    ? "Sign in with your ChatGPT account. You don’t need an API key."
-    : "Finish setting up your transcription provider in Settings.";
-  const signIn = $("welcome-sign-in");
-  signIn.hidden = !chatgpt || status.ready || !status.action;
-  signIn.textContent = status.button || "";
-  signIn.dataset.action = status.action || "";
-  const system = state.system_shortcut;
-  const key = system || state.settings.shortcut;
-  $("welcome-shortcut").parentElement.hidden = !key || (Boolean(state.shortcut_limit) && !system);
-  $("welcome-change-shortcut").hidden = Boolean(state.shortcut_limit) && system === null;
-  $("welcome-shortcut").textContent = shownShortcut(key || "").replaceAll("+", " + ");
-  $("welcome-shortcut-text").textContent = state.shortcut_limit && !system
-    ? "Shortcuts don’t work in this desktop session. Record from Home and paste from your clipboard."
-    : system ? "Press it in any app to start recording, and again to stop. The text is pasted where you type."
-    : `${shortcutText[state.settings.dictation.behavior][2]} The text is pasted where you type.`;
-}
-
-$("welcome-next").addEventListener("click", () => {
-  if (welcomeStep === welcomeSteps.length - 1) $("welcome-dialog").close();
-  else welcomeStep += 1;
-  renderWelcome();
-});
-$("welcome-back").addEventListener("click", () => { welcomeStep = Math.max(0, welcomeStep - 1); renderWelcome(); });
-$("welcome-skip").addEventListener("click", () => $("welcome-dialog").close());
-// Leaving for Settings or a license key ends onboarding there.
-$("welcome-dialog").addEventListener("click", (event) => {
-  if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
-});
-$("welcome-dialog").addEventListener("close", () => send("dismiss_welcome"));
-
