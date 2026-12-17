@@ -144,21 +144,18 @@
         </section>
 
         <section id="stats" class="view" aria-labelledby="stats-title" hidden>
-          <header class="page-title"><h1 id="stats-title">Stats</h1><p>Counted on this device from every dictation, including ones you don’t keep in History.</p></header>
-          <section class="metrics" aria-label="Streaks and totals">
-            <div class="metric"><div class="metric-icon" data-icon="star"></div><div><strong id="stats-streak">0 days</strong><span>Day streak</span></div></div>
-            <div class="metric"><div class="metric-icon" data-icon="history"></div><div><strong id="stats-longest">0 days</strong><span>Longest streak</span></div></div>
-            <div class="metric"><div class="metric-icon" data-icon="mic"></div><div><strong id="stats-dictations">0</strong><span>Dictations</span></div></div>
-          </section>
-          <section class="metrics" aria-label="Words and time">
-            <div class="metric"><div class="metric-icon" data-icon="text"></div><div><strong id="stats-words">0</strong><span id="stats-words-label">Words dictated</span></div></div>
-            <div class="metric"><div class="metric-icon" data-icon="speed"></div><div><strong id="stats-speed">—</strong><span>Words per minute</span></div></div>
-            <div class="metric" title="Estimated against typing at 40 words per minute"><div class="metric-icon" data-icon="clock"></div><div><strong id="stats-saved">0 min</strong><span>Estimated time saved</span></div></div>
+          <header class="page-title page-head">
+            <div><h1 id="stats-title">Stats</h1><p>From every dictation on this computer.</p></div>
+            <div class="page-actions"><button type="button" class="button quiet" data-action="clear_stats" id="clear-stats"><span data-icon="trash"></span>Clear stats</button></div>
+          </header>
+          <section class="stats-strip panel" aria-label="Totals">
+            <div class="stat"><strong id="stats-words">0</strong><span id="stats-words-label">Words dictated</span></div>
+            <div class="stat"><strong id="stats-speed">—</strong><span>Words per minute</span></div>
+            <div class="stat" title="Compared with typing at 40 words per minute"><strong id="stats-saved">0 min</strong><span>Time saved</span></div>
+            <div class="stat"><strong id="stats-streak">0 days</strong><span>Day streak</span></div>
           </section>
           <div class="section-heading stats-heading"><h2>Apps you dictate into</h2></div>
-          <p class="helper stats-note" id="stats-apps-note"></p>
           <div id="stats-apps" class="list"></div>
-          <div class="form-actions"><button type="button" class="button outline" data-action="clear_stats" id="clear-stats"><span data-icon="trash"></span>Clear stats</button><p class="helper">Clearing stats keeps your History.</p></div>
         </section>
 
         <section id="meetings" class="view" aria-labelledby="meetings-title" hidden>

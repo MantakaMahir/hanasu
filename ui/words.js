@@ -35,15 +35,10 @@ function renderStats() {
   if (!changed("stats", stats, keepsApps)) return;
   const days = (count) => `${prettyNumber.format(count)} ${count === 1 ? "day" : "days"}`;
   $("stats-streak").textContent = days(stats.streak);
-  $("stats-longest").textContent = days(stats.longest_streak);
-  $("stats-dictations").textContent = prettyNumber.format(stats.dictations);
   $("stats-words").textContent = prettyNumber.format(stats.words);
-  $("stats-words-label").textContent = stats.today_words ? `Words dictated · ${prettyNumber.format(stats.today_words)} today` : "Words dictated";
+  $("stats-words-label").textContent = stats.today_words ? `Words · ${prettyNumber.format(stats.today_words)} today` : "Words dictated";
   $("stats-speed").textContent = stats.words_per_minute ? prettyNumber.format(stats.words_per_minute) : "—";
   $("stats-saved").textContent = savedTimeText(stats.saved_minutes);
-  $("stats-apps-note").textContent = keepsApps
-    ? "Counted from dictations you start with your shortcut. Share is by words dictated."
-    : "Dictation history is off, so Hanasu doesn’t save which app you dictate into. Turn history on in Settings to count apps.";
   const list = $("stats-apps");
   list.replaceChildren(...stats.apps.map(({ app, words, percent }) => {
     const row = el("div", "row");
@@ -60,8 +55,8 @@ function renderStats() {
   }));
   if (!stats.apps.length) {
     list.append(keepsApps
-      ? empty("speed", "No apps counted yet", "Dictate into another app with your shortcut to see where you use Hanasu.")
-      : empty("history", "App counts are off", "They are saved only while dictation history is on."));
+      ? empty("speed", "No apps yet", "Dictate into an app with your shortcut.")
+      : empty("history", "App counts are off", "Turn on History in Settings to count apps."));
   }
   $("clear-stats").disabled = !stats.dictations && !stats.apps.length;
 }
