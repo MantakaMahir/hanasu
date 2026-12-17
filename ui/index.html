@@ -32,6 +32,7 @@
         <button class="nav-link" data-view="history"><span data-icon="history"></span><span>History</span></button>
         <button class="nav-link" data-view="stats"><span data-icon="speed"></span><span>Stats</span></button>
         <button class="nav-link" data-view="meetings" id="meetings-link"><span data-icon="people"></span><span>Meetings</span></button>
+        <button class="nav-link nav-sub" data-view="ask"><span data-icon="message"></span><span>Ask</span></button>
         <button class="nav-link" data-view="notes"><span data-icon="note"></span><span>Notes</span></button>
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="snippets"><span data-icon="scissors"></span><span>Snippets</span></button>
@@ -164,39 +165,23 @@
         </section>
 
         <section id="meetings" class="view" aria-labelledby="meetings-title" hidden>
-          <header class="page-title"><h1 id="meetings-title">Meetings</h1><p>Record a call or a conversation. The audio and notes stay on this computer, the audio goes only to the transcription service you chose, and no bot joins the call.</p></header>
           <div id="meetings-home">
-            <section class="panel form-panel" aria-labelledby="meeting-recorder-title">
-              <div class="panel-heading">
-                <div><h2 id="meeting-recorder-title">Record a meeting</h2><p id="meeting-recorder-note">Up to three hours. Hanasu writes the transcript as you talk, then a summary when you stop.</p></div>
-                <button type="button" class="button primary" id="meeting-start" data-m="start"><span data-icon="mic"></span>Start recording</button>
+            <header class="meetings-top">
+              <h1 id="meetings-title">Your meetings</h1>
+              <div class="record-split">
+                <button type="button" class="button primary" data-m="start"><span data-icon="mic"></span>Record</button>
+                <button type="button" class="button primary record-more" id="record-more" aria-label="Recording options" aria-expanded="false" aria-controls="record-menu"><span data-icon="chevron"></span></button>
+                <div id="record-menu" class="record-menu" hidden>
+                  <label class="switch-row"><span><strong>Record the computer’s sound</strong><small id="meeting-system-note"></small></span><input id="meeting-system" type="checkbox" role="switch"></label>
+                  <button type="button" class="record-menu-item" data-m="options"><span data-icon="settings"></span>Meeting options</button>
+                </div>
               </div>
-              <p id="meeting-call" class="meeting-call" role="status" hidden></p>
-              <label class="switch-row"><span><strong>Record the computer’s sound</strong><small id="meeting-system-note"></small></span><input id="meeting-system" type="checkbox" role="switch"></label>
-            </section>
-            <div class="toolbar"><label class="search-field"><span data-icon="search"></span><input type="search" id="meeting-search" aria-label="Search meetings" placeholder="Search every meeting" maxlength="200" autocomplete="off"></label></div>
+            </header>
+            <p id="meeting-call" class="meeting-call" role="status" hidden></p>
+            <label class="search-field meeting-search"><span data-icon="search"></span><input type="search" id="meeting-search" aria-label="Search meetings" placeholder="Search every meeting" maxlength="200" autocomplete="off"><kbd id="meeting-search-key"></kbd></label>
             <p id="meeting-results-count" class="helper" role="status" hidden></p>
             <div id="meeting-results" class="list meeting-results" hidden></div>
-            <div id="meeting-list" class="list"></div>
-            <form id="meeting-ask-all" class="panel form-panel meeting-ask" autocomplete="off">
-              <h2>Ask about your meetings</h2>
-              <p id="meeting-ask-all-hint">Hanasu sends the most relevant parts of your meetings to the cleanup model you set up in Styles.</p>
-              <div class="field-row"><label class="sr-only" for="meeting-question-all">Question</label><input id="meeting-question-all" maxlength="1000" placeholder="e.g. What did we decide about the launch date?"><button type="submit" class="button primary">Ask</button></div>
-              <div id="meeting-answer-all" class="meeting-answer" role="status" hidden></div>
-            </form>
-            <section class="panel form-panel" aria-labelledby="meeting-options-title">
-              <h2 id="meeting-options-title">Meeting options</h2>
-              <label class="switch-row"><span><strong>Write the summary when a meeting ends</strong><small id="meeting-auto-note">Uses the cleanup model from Styles, and gives the meeting a title.</small></span><input id="meeting-auto" type="checkbox" role="switch"></label>
-              <label class="switch-row" id="meeting-calls-row"><span><strong>Notice calls</strong><small>Offers to record when a call starts in Zoom, Teams, Meet, or another call app, and stops about a minute after the call ends. Hanasu only checks which app is using the microphone.</small></span><input id="meeting-calls" type="checkbox" role="switch"></label>
-              <label class="switch-row"><span><strong>Tell the other speakers apart</strong><small id="meeting-speakers-note">Labels up to four people on a call as Speaker 1, 2, and so on. Runs on this computer after a one-time download.</small></span><input id="meeting-speakers" type="checkbox" role="switch"></label>
-              <div class="form-actions" id="meeting-model-actions" hidden><span class="helper" id="meeting-model-status" role="status"></span><button type="button" class="button quiet" data-m="cancel_model">Cancel download</button></div>
-              <label class="switch-row"><span><strong>Let AI assistants read your meetings</strong><small>Claude Desktop and other apps that support MCP can list, search, and read your meeting notes. They can’t change or delete anything.</small></span><input id="meeting-ai" type="checkbox" role="switch"></label>
-              <div id="meeting-mcp" hidden>
-                <p class="helper meeting-mcp-help">Add this to your assistant’s MCP settings, such as <code>claude_desktop_config.json</code> in Claude Desktop, then restart the assistant. It starts Hanasu on this computer, with no open network port. Your assistant may send what it reads to its own service.</p>
-                <label class="sr-only" for="meeting-mcp-config">MCP settings</label><textarea id="meeting-mcp-config" class="meeting-code" rows="9" readonly spellcheck="false"></textarea>
-                <div class="form-actions"><button type="button" class="button outline" data-m="copy_mcp"><span data-icon="copy"></span>Copy settings</button></div>
-              </div>
-            </section>
+            <div id="meeting-list"></div>
           </div>
           <div id="meeting-detail" class="meeting-page" hidden>
             <div class="meeting-bar">
@@ -247,6 +232,32 @@
               <div id="meeting-answer" class="meeting-answer" role="status" hidden></div>
               <div class="field-row"><label class="sr-only" for="meeting-question">Question</label><input id="meeting-question" maxlength="1000" placeholder="Ask about this meeting"><button type="submit" class="button primary">Ask</button></div>
             </form>
+          </div>
+        </section>
+
+        <section id="ask" class="view" aria-labelledby="ask-title" hidden>
+          <div class="ask-page" id="ask-page">
+            <div class="ask-top">
+              <button type="button" class="button quiet" id="ask-new" data-m="new_chat" hidden><span data-icon="plus"></span>New chat</button>
+              <button type="button" class="icon-button" id="ask-history" data-m="chat_history" aria-label="Earlier chats" title="Earlier chats" aria-expanded="false" aria-controls="ask-chats" hidden><span data-icon="clock"></span></button>
+              <button type="button" class="button primary" data-m="start"><span data-icon="mic"></span>Record</button>
+              <div id="ask-chats" class="record-menu ask-chats" hidden></div>
+            </div>
+            <h1 id="ask-title">Ask about your meetings</h1>
+            <div id="ask-thread" class="ask-thread" aria-live="polite"></div>
+            <form id="ask-form" class="ask-box" autocomplete="off">
+              <label class="sr-only" for="ask-question">Question</label><textarea id="ask-question" rows="1" maxlength="1000"></textarea>
+              <div class="ask-box-row">
+                <label class="sr-only" for="ask-scope">Meetings to look through</label><select id="ask-scope"></select>
+                <button type="submit" class="ask-send" id="ask-send" aria-label="Ask" disabled><span data-icon="arrow"></span></button>
+              </div>
+            </form>
+            <div class="ask-ideas" id="ask-ideas">
+              <button type="button" data-ask="What are my next steps this week?" data-scope="week">What are my next steps this week?</button>
+              <button type="button" data-ask="What did we decide last week?" data-scope="last_week">What did we decide last week?</button>
+              <button type="button" data-ask="Catch me up on yesterday" data-scope="yesterday">Catch me up on yesterday</button>
+            </div>
+            <p class="helper ask-hint" id="ask-hint"></p>
           </div>
         </section>
 
@@ -541,6 +552,19 @@
   </div>
   <div id="toast" class="toast" role="status" hidden></div>
   <button type="button" id="meeting-indicator" class="meeting-indicator" data-go="meetings" hidden><span class="meeting-dot" aria-hidden="true"></span><span id="meeting-indicator-text">Recording meeting</span><span id="meeting-indicator-clock" class="meeting-clock">0:00</span></button>
+  <dialog id="meeting-options" aria-labelledby="meeting-options-title">
+    <div class="dialog-top"><h2 id="meeting-options-title">Meeting options</h2><button type="button" class="icon-button" data-m="close_options" aria-label="Close meeting options"><span data-icon="close"></span></button></div>
+    <label class="switch-row"><span><strong>Write the summary when a meeting ends</strong><small id="meeting-auto-note">Uses the cleanup model from Styles, and gives the meeting a title.</small></span><input id="meeting-auto" type="checkbox" role="switch"></label>
+    <label class="switch-row" id="meeting-calls-row"><span><strong>Notice calls</strong><small>Offers to record when a call starts in Zoom, Teams, Meet, or another call app, and stops about a minute after the call ends. Hanasu only checks which app is using the microphone.</small></span><input id="meeting-calls" type="checkbox" role="switch"></label>
+    <label class="switch-row"><span><strong>Tell the other speakers apart</strong><small id="meeting-speakers-note">Labels up to four people on a call as Speaker 1, 2, and so on. Runs on this computer after a one-time download.</small></span><input id="meeting-speakers" type="checkbox" role="switch"></label>
+    <div class="form-actions" id="meeting-model-actions" hidden><span class="helper" id="meeting-model-status" role="status"></span><button type="button" class="button quiet" data-m="cancel_model">Cancel download</button></div>
+    <label class="switch-row"><span><strong>Let AI assistants read your meetings</strong><small>Claude Desktop and other apps that support MCP can list, search, and read your meeting notes. They can’t change or delete anything.</small></span><input id="meeting-ai" type="checkbox" role="switch"></label>
+    <div id="meeting-mcp" hidden>
+      <p class="helper meeting-mcp-help">Add this to your assistant’s MCP settings, such as <code>claude_desktop_config.json</code> in Claude Desktop, then restart the assistant. It starts Hanasu on this computer, with no open network port. Your assistant may send what it reads to its own service.</p>
+      <label class="sr-only" for="meeting-mcp-config">MCP settings</label><textarea id="meeting-mcp-config" class="meeting-code" rows="9" readonly spellcheck="false"></textarea>
+      <div class="form-actions"><button type="button" class="button outline" data-m="copy_mcp"><span data-icon="copy"></span>Copy settings</button></div>
+    </div>
+  </dialog>
   <dialog id="meeting-consent" aria-labelledby="meeting-consent-title" aria-describedby="meeting-consent-text">
     <h2 id="meeting-consent-title">Ask everyone before you record</h2>
     <p id="meeting-consent-text">Tell everyone in the conversation that you’re recording, and record only if they agree. In many places the law requires it.</p>

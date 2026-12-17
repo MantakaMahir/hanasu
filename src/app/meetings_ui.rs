@@ -4,7 +4,9 @@
 use super::{App, Event, Phase};
 use crate::audio::Playback;
 use crate::meetings::store::{self, Meeting, Status};
-use crate::meetings::{self, Config, Request, assist, capture, export, speakers, transcribe, wav};
+use crate::meetings::{
+    self, Config, Request, assist, capture, chats, export, speakers, transcribe, wav,
+};
 use crate::settings::Provider;
 use crate::transcription::{Source, TextBackend, TranscriptionClient};
 use std::collections::{HashMap, HashSet};
@@ -50,8 +52,13 @@ pub(super) enum Update {
     /// A call started or ended in another app.
     #[cfg(windows)]
     Call(Option<&'static str>),
+    ChatAnswer {
+        chat: u64,
+        question: String,
+        result: Result<String, &'static str>,
+    },
     Answer {
-        id: Option<u64>,
+        id: u64,
         question: String,
         result: Result<String, &'static str>,
     },
@@ -79,6 +86,9 @@ pub(super) struct Meetings {
     /// Meetings deleted while a thread was still reading their files.
     deleted: HashSet<u64>,
     thinking: bool,
+    chats: Vec<chats::Chat>,
+    /// The chat and question being answered.
+    asking: Option<(u64, String)>,
     notes_draft: crate::notes::Draft,
     /// The meeting whose summary is being written.
     summarizing: Option<u64>,
@@ -122,6 +132,8 @@ impl Meetings {
             separating: HashMap::new(),
             deleted: HashSet::new(),
             thinking: false,
+            chats: chats::load(data_dir),
+            asking: None,
             notes_draft: Default::default(),
             summarizing: None,
             call: None,
@@ -164,7 +176,10 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<(), &'stati
 impl App {
     pub(super) fn meeting_request(&mut self, request: Request) -> Result<(), &'static str> {
         match request {
-            Request::List => self.refresh_meetings(),
+            Request::List => {
+                self.refresh_meetings();
+                self.send_chats();
+            }
             Request::Open { id } => {
                 self.meetings.open = Some(id);
                 self.send_meeting(id);
@@ -306,27 +321,83 @@ impl App {
                     return Err("Type a question first.");
                 }
                 let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
-                match id {
-                    Some(id) => {
-                        let transcript = self.meeting(id)?.text_for_reading();
-                        self.think(move || Update::Answer {
-                            id: Some(id),
-                            result: assist::answer(&question, &transcript, size, &*ask),
-                            question,
-                        })?;
-                    }
-                    None => {
-                        let meetings = self.meetings.list.clone();
-                        self.think(move || Update::Answer {
-                            id: None,
-                            result: assist::answer_across(&meetings, &question, size, &*ask),
-                            question,
-                        })?;
-                    }
+                let transcript = self.meeting(id)?.text_for_reading();
+                self.think(move || Update::Answer {
+                    id,
+                    result: assist::answer(&question, &transcript, size, &*ask),
+                    question,
+                })?;
+            }
+            Request::Chat {
+                chat,
+                question,
+                meeting,
+                from,
+                to,
+                today,
+            } => {
+                let question: String = question.trim().chars().take(1000).collect();
+                if question.is_empty() {
+                    return Err("Type a question first.");
                 }
+                let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
+                // A meeting's ID is the time it started.
+                let chosen: Vec<Meeting> = self
+                    .meetings
+                    .list
+                    .iter()
+                    .filter(|item| {
+                        meeting.is_none_or(|id| item.id == id)
+                            && from.is_none_or(|from| item.id >= from)
+                            && to.is_none_or(|to| item.id < to)
+                    })
+                    .cloned()
+                    .collect();
+                let chats = &self.meetings.chats;
+                let follow = assist::Follow {
+                    earlier: chats::earlier(chats, chat),
+                    last_question: chats
+                        .iter()
+                        .find(|item| item.id == chat)
+                        .and_then(|item| item.turns.last())
+                        .map(|turn| turn.question.clone())
+                        .unwrap_or_default(),
+                    today: today.chars().take(60).collect(),
+                    every: meeting.is_some() || from.is_some(),
+                };
+                let asked = question.clone();
+                self.think(move || Update::ChatAnswer {
+                    chat,
+                    result: assist::answer_across(&chosen, &question, &follow, size, &*ask),
+                    question,
+                })?;
+                self.meetings.asking = Some((chat, asked));
+                self.send_chats();
+            }
+            Request::DeleteChat { chat } => {
+                self.meetings.chats.retain(|item| item.id != chat);
+                if let Some((id, _)) = &self.meetings.asking
+                    && *id == chat
+                {
+                    self.meetings.asking = None;
+                }
+                chats::save(&self.data_dir, &self.meetings.chats)?;
+                self.send_chats();
             }
         }
         Ok(())
+    }
+
+    fn send_chats(&self) {
+        let asking = self
+            .meetings
+            .asking
+            .as_ref()
+            .map(|(chat, question)| serde_json::json!({"chat": chat, "question": question}));
+        self.dashboard.event(
+            "meeting_chats",
+            serde_json::json!({"chats": self.meetings.chats, "asking": asking}),
+        );
     }
 
     pub(super) fn meeting_update(&mut self, update: Update) {
@@ -521,6 +592,33 @@ impl App {
             }
             #[cfg(windows)]
             Update::Call(call) => self.call_changed(call),
+            Update::ChatAnswer {
+                chat,
+                question,
+                result,
+            } => {
+                self.meetings.thinking = false;
+                // Deleting a chat while it is answered drops the answer.
+                if self
+                    .meetings
+                    .asking
+                    .take()
+                    .is_some_and(|(id, _)| id == chat)
+                {
+                    let failed = result.is_err();
+                    let turn = chats::Turn {
+                        question,
+                        text: result.unwrap_or_else(Into::into),
+                        failed,
+                    };
+                    chats::add(&mut self.meetings.chats, chat, turn);
+                    if let Err(error) = chats::save(&self.data_dir, &self.meetings.chats) {
+                        self.notice(error, true);
+                    }
+                }
+                self.refresh_meetings();
+                self.send_chats();
+            }
             Update::Answer {
                 id,
                 question,

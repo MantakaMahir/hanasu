@@ -5,6 +5,7 @@ pub mod assist;
 #[cfg(windows)]
 pub mod calls;
 pub mod capture;
+pub mod chats;
 pub mod chunks;
 pub mod export;
 pub mod speakers;
@@ -139,8 +140,25 @@ pub enum Request {
         request: String,
     },
     Ask {
-        id: Option<u64>,
+        id: u64,
         question: String,
+    },
+    /// Asks across meetings and keeps the answer in a chat. `from` and `to` are milliseconds
+    /// since 1970 and limit the meetings by when they started.
+    Chat {
+        chat: u64,
+        question: String,
+        #[serde(default)]
+        meeting: Option<u64>,
+        #[serde(default)]
+        from: Option<u64>,
+        #[serde(default)]
+        to: Option<u64>,
+        /// The date where the user is, for questions about “today”.
+        today: String,
+    },
+    DeleteChat {
+        chat: u64,
     },
 }
 
@@ -225,8 +243,18 @@ mod tests {
                 format: export::Format::Srt
             }
         ));
-        let request: Request =
-            serde_json::from_str(r#"{"action":"ask","id":null,"question":"What?"}"#).unwrap();
-        assert!(matches!(request, Request::Ask { id: None, .. }));
+        let request: Request = serde_json::from_str(
+            r#"{"action":"chat","chat":7,"question":"What?","from":5,"today":"Friday"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            request,
+            Request::Chat {
+                chat: 7,
+                meeting: None,
+                from: Some(5),
+                ..
+            }
+        ));
     }
 }

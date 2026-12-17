@@ -122,7 +122,7 @@ function renderMeetings(data) {
     ? "Labels up to four people on a call as Speaker 1, 2, and so on. Runs on this computer."
     : `Labels up to four people on a call as Speaker 1, 2, and so on. Runs on this computer after a ${Math.round(model.size / 1e6)} MB download (${model.license}).`;
 
-  $("meeting-start").hidden = Boolean(recording);
+  document.querySelectorAll("[data-m=start], #record-more").forEach((button) => { button.disabled = Boolean(recording); });
   $("meeting-live-text").textContent = recording?.paused ? "Paused" : "Recording";
   $("meeting-live").dataset.paused = String(Boolean(recording?.paused));
   $("meeting-indicator").dataset.paused = String(Boolean(recording?.paused));
@@ -133,13 +133,12 @@ function renderMeetings(data) {
   $("meetings-link").dataset.recording = String(Boolean(recording));
   if (recording) updateMeetingClock(recording.elapsed_ms);
 
-  $("meeting-ask-all-hint").textContent = data.can_assist
-    ? "Hanasu sends the most relevant parts of your meetings to the cleanup model you set up in Styles."
-    : data.assist_hint;
   document.querySelectorAll(".meeting-ask button[type=submit]").forEach((button) => {
     button.disabled = !data.can_assist || data.thinking;
   });
   renderMeetingList(data.meetings);
+  renderAskScope(data.meetings);
+  renderAsk();
   if (meetingState.open !== null && !data.meetings.some((row) => row.id === meetingState.open)) closeMeeting();
 }
 
@@ -160,22 +159,32 @@ function renderMeetingList(rows) {
     const label = meetingDay(row.created_at);
     if (label !== day) items.push(el("h3", "meeting-day", label));
     day = label;
-    const item = el("div", "row");
-    const text = el("div", "row-text");
-    const open = el("button", "row-open", meetingTitle(row));
-    open.type = "button";
-    open.dataset.m = "open";
-    open.dataset.id = row.id;
-    const time = new Date(row.created_at).toLocaleTimeString(undefined, { timeStyle: "short" });
-    const facts = [time, meetingClock(row.duration_ms), meetingStatusText[row.status]];
-    text.append(open);
-    if (row.preview) text.append(el("p", "meeting-preview", row.preview));
-    text.append(el("div", "helper", facts.filter(Boolean).join(" · ")));
-    item.append(text);
-    if (row.status === "recording") item.append(el("span", "meeting-dot"));
+    const item = el("button", "meeting-row");
+    item.type = "button";
+    item.dataset.m = "open";
+    item.dataset.id = row.id;
+    const tile = el("span", "meeting-tile");
+    tile.append(row.status === "recording" ? el("span", "meeting-dot") : icon(row.people.length > 1 ? "people" : "note"));
+    const text = el("span", "meeting-row-text");
+    text.append(el("strong", "", meetingTitle(row)), el("span", "", meetingStatusText[row.status] || peopleText(row.people)));
+    const when = el("span", "meeting-when");
+    when.append(el("span", "", new Date(row.created_at).toLocaleTimeString(undefined, { timeStyle: "short" })), el("span", "", meetingLength(row.duration_ms)));
+    item.append(tile, text, when);
     items.push(item);
   }
   list.replaceChildren(...items);
+}
+
+function peopleText(people) {
+  if (!people.length) return "No speech";
+  if (people.length === 1) return people[0] === "You" ? "Only you" : people[0];
+  if (people.length <= 3) return people.join(", ");
+  return `${people.slice(0, 3).join(", ")} and ${people.length - 3} more`;
+}
+
+function meetingLength(ms) {
+  if (!ms) return "";
+  return ms < 60000 ? `${Math.round(ms / 1000)} sec` : `${Math.round(ms / 60000)} min`;
 }
 
 function meetingDay(createdAt) {
@@ -185,6 +194,7 @@ function meetingDay(createdAt) {
   const ago = Math.round((day(new Date()) - day(date)) / 864e5);
   if (ago === 0) return "Today";
   if (ago === 1) return "Yesterday";
+  if (ago > 1 && ago < 7) return date.toLocaleDateString(undefined, { weekday: "long" });
   return date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 }
 
@@ -361,10 +371,195 @@ function showAnswer(target, data) {
   box.replaceChildren(el("strong", "", data.question), text);
 }
 
+// The Ask page: chats about every meeting, or the ones chosen under the question.
+const askState = { chats: [], asking: null, chat: null };
+
+function askRange(scope) {
+  const now = new Date();
+  const day = (offset) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getTime();
+  const monday = -((now.getDay() + 6) % 7);
+  switch (scope) {
+    case "today": return { from: day(0) };
+    case "yesterday": return { from: day(-1), to: day(0) };
+    case "week": return { from: day(monday) };
+    case "last_week": return { from: day(monday - 7), to: day(monday) };
+    case "all": return {};
+    default: return { meeting: Number(scope) };
+  }
+}
+
+function renderAskScope(rows) {
+  const select = $("ask-scope");
+  const option = (value, label) => Object.assign(el("option", "", label), { value });
+  const chosen = select.value || "all";
+  const times = [["all", "All meetings"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "This week"], ["last_week", "Last week"]];
+  const items = times.map(([value, label]) => option(value, label));
+  if (rows.length) {
+    const group = el("optgroup");
+    group.label = "One meeting";
+    group.append(...rows.slice(0, 30).map((row) => option(String(row.id), meetingTitle(row))));
+    items.push(group);
+  }
+  select.replaceChildren(...items);
+  select.value = chosen;
+  if (!select.value) select.value = "all";
+}
+
+function askReady() {
+  const data = meetingState.data;
+  $("ask-send").disabled = !data?.can_assist || data.thinking || !$("ask-question").value.trim();
+}
+
+function renderAsk() {
+  const chat = askState.chats.find((item) => item.id === askState.chat);
+  const asking = askState.chat !== null && askState.asking?.chat === askState.chat ? askState.asking : null;
+  const turns = chat?.turns ?? [];
+  const started = turns.length > 0 || Boolean(asking);
+  const data = meetingState.data;
+  $("ask-page").dataset.started = String(started);
+  $("ask-title").classList.toggle("sr-only", started);
+  $("ask-new").hidden = !started;
+  $("ask-history").hidden = !askState.chats.length;
+  $("ask-ideas").hidden = started;
+  if (data && !data.can_assist) $("ask-hint").textContent = data.assist_hint;
+  else $("ask-hint").textContent = started ? "" : "Hanasu sends the parts that fit your question to the cleanup model you chose in Styles.";
+  askReady();
+
+  const thread = turns.flatMap((turn) => {
+    const answer = el("div", "meeting-prose ask-answer");
+    answer.dataset.failed = String(turn.failed);
+    answer.append(turn.failed ? el("p", "", turn.text) : meetingProse(turn.text));
+    return [el("p", "ask-asked", turn.question), answer];
+  });
+  if (asking) thread.push(el("p", "ask-asked", asking.question), el("p", "helper ask-wait", "Looking through your meetings…"));
+  $("ask-thread").replaceChildren(...thread);
+
+  $("ask-chats").replaceChildren(...askState.chats.map((item) => {
+    const row = el("div", "ask-chat");
+    const question = item.turns[0].question;
+    const open = el("button", "record-menu-item", question);
+    open.type = "button";
+    open.dataset.m = "open_chat";
+    open.dataset.chat = item.id;
+    if (item.id === askState.chat) open.setAttribute("aria-current", "true");
+    const remove = el("button", "icon-button");
+    remove.type = "button";
+    remove.dataset.m = "delete_chat";
+    remove.dataset.chat = item.id;
+    remove.title = "Delete chat";
+    remove.setAttribute("aria-label", `Delete chat: ${question}`);
+    remove.append(icon("trash"));
+    row.append(open, remove);
+    return row;
+  }));
+}
+
+// Puts the newest question at the top, so a long answer reads from its start.
+function showLastQuestion() {
+  [...document.querySelectorAll(".ask-asked")].at(-1)?.scrollIntoView({ block: "start" });
+}
+
+function sendQuestion() {
+  const box = $("ask-question");
+  const question = box.value.trim();
+  if (!question || $("ask-send").disabled) return;
+  askState.chat ??= Date.now();
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  meetingSend("chat", { chat: askState.chat, question, today, ...askRange($("ask-scope").value) });
+  box.value = "";
+  askReady();
+}
+
+function toggleMenu([button, menu], open = menu.hidden) {
+  menu.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+}
+const recordMenu = [$("record-more"), $("record-menu")];
+const chatMenu = [$("ask-history"), $("ask-chats")];
+
+$("record-more").addEventListener("click", () => toggleMenu(recordMenu));
+document.addEventListener("click", (event) => {
+  // A deleted chat row is already gone from the page when its click arrives here.
+  if (!event.target.isConnected) return;
+  for (const pair of [recordMenu, chatMenu]) {
+    if (!pair[1].hidden && !pair.some((node) => node.contains(event.target))) toggleMenu(pair, false);
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    for (const pair of [recordMenu, chatMenu]) {
+      if (pair[1].hidden) continue;
+      toggleMenu(pair, false);
+      pair[0].focus();
+    }
+    return;
+  }
+  const command = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+  if (!command || event.key.toLowerCase() !== "k") return;
+  if (!["meetings", "ask"].includes(currentView) || document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  showMeetingHome();
+  $("meeting-search").focus();
+});
+$("meeting-search-key").textContent = navigator.platform.startsWith("Mac") ? "⌘K" : "Ctrl+K";
+
+function showMeetingHome() {
+  if (meetingState.open !== null) {
+    closeMeeting();
+    meetingSend("close");
+  }
+  showView("meetings", false);
+}
+// Choosing Meetings again goes back from an open meeting to the list.
+$("meetings-link").addEventListener("click", showMeetingHome);
+
+$("ask-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sendQuestion();
+});
+$("ask-question").addEventListener("input", askReady);
+$("ask-question").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  sendQuestion();
+});
+$("ask-ideas").addEventListener("click", (event) => {
+  const idea = event.target.closest("[data-ask]");
+  if (!idea) return;
+  $("ask-scope").value = idea.dataset.scope;
+  $("ask-question").value = idea.dataset.ask;
+  askReady();
+  $("ask-question").focus();
+  sendQuestion();
+});
+
 function meetingAction(button) {
   const id = Number(button.dataset.id) || meetingState.open;
   switch (button.dataset.m) {
+    case "options": toggleMenu(recordMenu, false); $("meeting-options").showModal(); break;
+    case "close_options": $("meeting-options").close(); break;
+    case "chat_history": toggleMenu(chatMenu); break;
+    case "new_chat":
+      askState.chat = null;
+      $("ask-scope").value = "all";
+      renderAsk();
+      $("ask-question").focus();
+      break;
+    case "open_chat":
+      askState.chat = Number(button.dataset.chat);
+      toggleMenu(chatMenu, false);
+      renderAsk();
+      showLastQuestion();
+      break;
+    case "delete_chat": {
+      const chat = Number(button.dataset.chat);
+      if (chat === askState.chat) askState.chat = null;
+      meetingSend("delete_chat", { chat });
+      break;
+    }
     case "start":
+      toggleMenu(recordMenu, false);
+      showView("meetings");
       if (meetingState.data?.config.consent_acknowledged) meetingSend("start");
       else $("meeting-consent").showModal();
       break;
@@ -463,11 +658,6 @@ $("meeting-search").addEventListener("input", () => {
   meetingState.searchTimer = setTimeout(() => meetingSend("search", { query }), 150);
 });
 
-$("meeting-ask-all").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const question = $("meeting-question-all").value.trim();
-  if (question) meetingSend("ask", { id: null, question });
-});
 $("meeting-ask-one").addEventListener("submit", (event) => {
   event.preventDefault();
   const question = $("meeting-question").value.trim();
@@ -510,12 +700,18 @@ window.hanasuReceive = (message) => {
       break;
     }
     case "meeting_view":
-      $("meetings-link").click();
+      showView("meetings");
       if (data.ask_consent) $("meeting-consent").showModal();
+      break;
+    case "meeting_chats":
+      Object.assign(askState, { chats: data.chats, asking: data.asking });
+      if (!data.chats.length) toggleMenu(chatMenu, false);
+      renderAsk();
+      if (currentView === "ask") showLastQuestion();
       break;
     case "meeting_search": renderSearch(data); break;
     case "meeting_answer":
-      showAnswer(data.id === null ? "meeting-answer-all" : "meeting-answer", data);
+      if (data.id === meetingState.open) showAnswer("meeting-answer", data);
       break;
     case "meeting_playback":
       clearTimeout(meetingState.playTimer);

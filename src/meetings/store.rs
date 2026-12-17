@@ -151,9 +151,7 @@ impl Meeting {
             "created_at": self.created_at,
             "duration_ms": self.duration_ms,
             "status": self.status,
-            "lines": self.lines.len(),
-            "has_summary": self.summary.is_some(),
-            "preview": self.summary.as_deref().and_then(preview),
+            "people": self.speaker_keys().iter().map(|key| self.speaker_name(key)).collect::<Vec<_>>(),
             "problem": self.problem,
         })
     }
@@ -196,17 +194,6 @@ fn is_echo(line: &Line, others: &[(u64, u64, Vec<String>)]) -> bool {
         })
         .count();
     shared * 5 >= mine.len() * 4
-}
-
-/// The first point of a summary, for the list of meetings.
-fn preview(summary: &str) -> Option<String> {
-    summary
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.starts_with('#'))
-        .map(|line| line.trim_start_matches(['-', '*', ' ']).replace("**", ""))
-        .find(|line| !line.is_empty())
-        .map(|line| line.chars().take(160).collect())
 }
 
 /// `m:ss`, or `h:mm:ss` past an hour.
@@ -414,15 +401,6 @@ mod tests {
         meeting.show_echoes();
         assert_eq!((meeting.lines.len(), meeting.echoes.len()), (5, 0));
         assert_eq!(meeting.lines[1].start_ms, 1_400);
-    }
-
-    #[test]
-    fn the_list_previews_the_first_point_of_a_summary() {
-        assert_eq!(
-            preview("## Launch\n\n- **Decided:** ship Friday\n- More").as_deref(),
-            Some("Decided: ship Friday")
-        );
-        assert_eq!(preview("## Launch\n"), None);
     }
 
     #[test]
