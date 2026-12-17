@@ -1218,7 +1218,7 @@ function handleAction(button) {
       break;
     case "delete_app_style": send(action, { app }); break;
     case "enter_license":
-      showView("about", false);
+      showView("settings", false);
       $("license-key").focus();
       break;
     case "dismiss_update": $("update-dialog").close(); break;
@@ -1440,6 +1440,8 @@ $("app-style-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if ($("app-style-app").value) sendAppStyle($("app-style-app").value, $("app-style-style").value);
 });
+// The key sits among the settings but is not one of them.
+for (const type of ["input", "change"]) $("license-panel").addEventListener(type, (event) => event.stopPropagation());
 $("license-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("activate_license", { key: $("license-key").value });
