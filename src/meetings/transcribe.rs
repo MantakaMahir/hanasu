@@ -1,8 +1,10 @@
 //! Turns meeting tracks into timestamped lines, one piece at a time, while the
 //! meeting is still recording or afterwards. Each track keeps its own speaker label.
 
+use super::awake::Awake;
 use super::capture::Shared;
 use super::chunks::{self, Step};
+use super::made_up;
 use super::store::{Line, OTHERS, YOU};
 use super::wav::{self, PER_MS};
 use crate::transcription::{Source, TranscriptionClient};
@@ -38,6 +40,7 @@ fn speaker(index: usize) -> &'static str {
 }
 
 pub fn run(job: &Job, emit: &Emit) -> Result<(), &'static str> {
+    let _awake = Awake::hold();
     let mut client = TranscriptionClient::new()?;
     let mut position = job.start_ms.map(|ms| ms * PER_MS);
     let mut finished = job.present.map(|present| !present);
@@ -84,9 +87,8 @@ pub fn run(job: &Job, emit: &Emit) -> Result<(), &'static str> {
                     let mut lines = Vec::new();
                     if chunks::has_speech(piece) {
                         let text = transcribe(&mut client, job, wav::encode(piece))?;
-                        if let Some(text) = text
-                            .map(|text| text.trim().to_owned())
-                            .filter(|text| !text.is_empty())
+                        if let Some(text) =
+                            text.and_then(|text| made_up::remove(&text, piece, &job.dictionary))
                         {
                             lines.push(Line {
                                 start_ms: position[index] / PER_MS,

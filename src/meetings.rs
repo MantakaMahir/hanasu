@@ -2,12 +2,14 @@
 //! transcribe it with the user's own speech service, and keep everything local.
 
 pub mod assist;
+pub mod awake;
 #[cfg(windows)]
 pub mod calls;
 pub mod capture;
 pub mod chats;
 pub mod chunks;
 pub mod export;
+pub mod made_up;
 pub mod speakers;
 pub mod store;
 pub mod transcribe;

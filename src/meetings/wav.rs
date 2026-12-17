@@ -46,6 +46,20 @@ impl Writer {
         Ok(Self { file, frames: 0 })
     }
 
+    /// Opens a track to add to its end, or starts it if it doesn't exist.
+    pub fn append(path: &Path) -> io::Result<Self> {
+        if !path.is_file() {
+            return Self::create(path);
+        }
+        let frames = repair(path)?;
+        let mut file = OpenOptions::new().write(true).open(path)?;
+        file.seek(SeekFrom::End(0))?;
+        Ok(Self {
+            file: BufWriter::with_capacity(64 * 1024, file),
+            frames,
+        })
+    }
+
     pub fn frames(&self) -> u64 {
         self.frames
     }
@@ -165,6 +179,14 @@ mod tests {
         assert_eq!(reader.spec().channels, 1);
         assert_eq!(reader.duration(), 8);
         assert_eq!(reader.samples::<i16>().last().unwrap().unwrap(), 8192);
+
+        // Recording more of the meeting adds to the end.
+        let mut writer = Writer::append(&path).unwrap();
+        assert_eq!(writer.frames(), 8);
+        writer.write(&[0.5]).unwrap();
+        assert_eq!(writer.finish().unwrap(), 9);
+        assert_eq!(read(&path, 7, 9).unwrap(), [8192, 16_384]);
+        assert_eq!(hound::WavReader::open(&path).unwrap().duration(), 9);
     }
 
     #[test]

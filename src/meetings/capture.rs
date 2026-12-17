@@ -5,6 +5,7 @@
 //! Windows, the PulseAudio or PipeWire monitor source on Linux, and a Core Audio
 //! process tap on macOS 14.6 or later.
 
+use super::awake::Awake;
 use super::wav::{PER_MS, RATE, Writer};
 use crate::audio;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -43,6 +44,8 @@ pub struct Options {
     pub microphone: Option<String>,
     pub channel: Option<u16>,
     pub system_audio: bool,
+    /// Where to go on from in a meeting that was already recorded once.
+    pub start_ms: u64,
 }
 
 pub struct Outcome {
@@ -66,22 +69,27 @@ enum Packet {
 }
 
 /// Records until `shared.stop` is set, the microphone fails, or three hours pass.
+/// Tracks that exist already continue after what they hold.
 pub fn run(options: Options, shared: &Shared, report: &dyn Fn(Report)) {
+    let awake = Awake::hold();
     let result = record(options, shared, report);
+    drop(awake);
     shared.done.store(true, Ordering::Release);
     report(Report::Finished(result));
 }
 
 /// How long the meeting has recorded, without the time it was paused.
 struct Clock {
+    before: Duration,
     started: Instant,
     paused_at: Option<Instant>,
     paused: Duration,
 }
 
 impl Clock {
-    fn new(started: Instant) -> Self {
+    fn new(before: Duration, started: Instant) -> Self {
         Self {
+            before,
             started,
             paused_at: None,
             paused: Duration::ZERO,
@@ -107,6 +115,7 @@ impl Clock {
         self.paused_at
             .map_or_else(|| self.started.elapsed(), |at| at - self.started)
             .saturating_sub(self.paused)
+            + self.before
     }
 }
 
@@ -125,7 +134,7 @@ fn record(
     let files = "Hanasu couldn't create the recording files. Check that your disk has free space.";
     let mut tracks: [Option<Track>; 2] = [
         Some(Track {
-            writer: Writer::create(&options.tracks[0]).map_err(|_| files)?,
+            writer: open_track(&options, 0).map_err(|_| files)?,
             resampler: Downsampler::new(rate)?,
         }),
         None,
@@ -133,16 +142,14 @@ fn record(
     let mut system = None;
     let system_problem = if options.system_audio {
         match open_system(sender) {
-            Ok((stream, rate)) => {
-                match (Writer::create(&options.tracks[1]), Downsampler::new(rate)) {
-                    (Ok(writer), Ok(resampler)) => {
-                        tracks[1] = Some(Track { writer, resampler });
-                        system = Some(stream);
-                        None
-                    }
-                    _ => Some(files),
+            Ok((stream, rate)) => match (open_track(&options, 1), Downsampler::new(rate)) {
+                (Ok(writer), Ok(resampler)) => {
+                    tracks[1] = Some(Track { writer, resampler });
+                    system = Some(stream);
+                    None
                 }
-            }
+                _ => Some(files),
+            },
             Err(problem) => Some(problem),
         }
     } else {
@@ -150,7 +157,8 @@ fn record(
     };
     report(Report::Started(system_problem));
 
-    let mut clock = Clock::new(Instant::now());
+    let before = Duration::from_millis(options.start_ms);
+    let mut clock = Clock::new(before, Instant::now());
     let mut last_sync = clock.started;
     let mut last_report = clock.started;
     let mut heard = false;
@@ -189,10 +197,10 @@ fn record(
             Err(RecvTimeoutError::Disconnected) => break Ok(()),
         }
         let elapsed = clock.elapsed();
-        if shared.stop.load(Ordering::Relaxed) || elapsed >= MAX_DURATION {
+        if shared.stop.load(Ordering::Relaxed) || elapsed >= before + MAX_DURATION {
             break Ok(());
         }
-        if !heard && elapsed >= NO_INPUT_TIMEOUT {
+        if !heard && elapsed >= before + NO_INPUT_TIMEOUT {
             problem = Some(
                 "The microphone sent no audio. Check the input level and selected microphone in Settings → Sound.",
             );
@@ -238,7 +246,7 @@ fn record(
     }
     result?;
     if let Some(problem) = problem
-        && frames < PER_MS * 500
+        && frames < (options.start_ms + 500) * PER_MS
     {
         return Err(problem);
     }
@@ -247,6 +255,13 @@ fn record(
         system_audio,
         problem,
     })
+}
+
+/// A track ready for the next sound, with silence up to where this recording starts.
+fn open_track(options: &Options, index: usize) -> std::io::Result<Writer> {
+    let mut writer = Writer::append(&options.tracks[index])?;
+    writer.silence((options.start_ms * PER_MS).saturating_sub(writer.frames()))?;
+    Ok(writer)
 }
 
 fn append(
@@ -503,7 +518,7 @@ mod tests {
 
     #[test]
     fn paused_time_does_not_count() {
-        let mut clock = Clock::new(Instant::now() - Duration::from_secs(10));
+        let mut clock = Clock::new(Duration::ZERO, Instant::now() - Duration::from_secs(10));
         clock.paused_at = Some(Instant::now() - Duration::from_secs(4));
         assert!(clock.is_paused() && clock.elapsed().as_secs() == 6);
         clock.set_paused(true);

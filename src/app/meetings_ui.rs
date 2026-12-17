@@ -811,6 +811,7 @@ impl App {
             microphone: self.settings.microphone.clone(),
             channel: self.settings.dictation.channel,
             system_audio,
+            start_ms: 0,
         };
         let waker = self.waker.clone();
         let recorder = Arc::clone(&shared);

@@ -162,7 +162,7 @@ const ECHO_SLACK_MS: u64 = 1_500;
 /// Shorter replies, such as “yes, Friday works”, can repeat the other side on purpose.
 const ECHO_MIN_WORDS: usize = 6;
 
-fn words(text: &str) -> Vec<String> {
+pub fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
