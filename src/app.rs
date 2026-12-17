@@ -740,6 +740,9 @@ impl App {
         }
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
+        app.register_meeting_shortcut();
+        #[cfg(windows)]
+        app.watch_calls();
         app.prune_saved_history();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
         let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));
@@ -1338,6 +1341,7 @@ impl App {
                 if active != self.capturing_shortcut {
                     self.capturing_shortcut = active;
                     self.desktop.capture_shortcut(active);
+                    self.meeting_capture(active);
                     if active {
                         for key in self.registered.into_iter().flatten() {
                             self.desktop.unregister(key);
@@ -2842,6 +2846,9 @@ impl App {
     }
 
     fn press(&mut self, id: u32) {
+        if self.meeting_shortcut_pressed(id) {
+            return;
+        }
         if self
             .registered_cancel
             .is_some_and(|hotkey| hotkey.id() == id)

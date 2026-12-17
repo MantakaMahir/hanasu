@@ -1,6 +1,7 @@
 //! Meetings on disk: one folder per meeting under `<data>/meetings/<id>/`, with
 //! `meeting.json` (title, transcript, summary) and one WAV file per track.
 
+use super::callnames::Timeline;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,6 +11,12 @@ use time::format_description::well_known::Rfc3339;
 
 pub const YOU: &str = "you";
 pub const OTHERS: &str = "others";
+/// Microphone lines of several people in one room are `room-1`, `room-2`, and so on.
+pub const ROOM: &str = "room-";
+/// Before a name that the call app showed.
+const CALL: &str = "call-";
+/// Deleted meetings stay in the trash this long.
+const TRASH_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 const SAVE_ERROR: &str = "Hanasu couldn't save the meeting on this computer.";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -27,7 +34,8 @@ pub enum Status {
 pub struct Line {
     pub start_ms: u64,
     pub end_ms: u64,
-    /// `you`, `others`, or `speaker-N` once remote speakers are told apart.
+    /// `you` or `others`. Once speakers are told apart, `speaker-N` for the others
+    /// and `room-N` for people around one microphone. `call-` comes before a name from the call app.
     pub speaker: String,
     pub text: String,
 }
@@ -48,6 +56,20 @@ pub struct Meeting {
     /// Names the user gave to speakers, by speaker key.
     pub speakers: BTreeMap<String, String>,
     pub summary: Option<String>,
+    /// The user changed the summary by hand, so nothing overwrites it unasked.
+    pub summary_edited: bool,
+    /// Made from a file. Its sound is the second track.
+    pub uploaded: bool,
+    pub folder: Option<u64>,
+    /// When it went to the trash, in milliseconds since 1970.
+    pub deleted_at: Option<u64>,
+    /// Who the call app showed as talking.
+    #[serde(skip_serializing_if = "Timeline::is_empty")]
+    pub call_names: Timeline,
+    /// What the user typed before, during, or after the meeting. It guides the summary.
+    pub notes: String,
+    /// Microphone lines that repeat what the speakers played, kept out of the transcript.
+    pub echoes: Vec<Line>,
     /// Why the meeting isn't fully transcribed, in a sentence for the user.
     pub problem: Option<String>,
     /// Something about the recording itself, such as the computer's sound being unavailable.
@@ -76,9 +98,12 @@ impl Meeting {
         }
         match key {
             YOU => "You".into(),
+            _ if key.starts_with(CALL) => key[CALL.len()..].into(),
+            OTHERS if self.uploaded => "Speaker".into(),
             OTHERS => "Others".into(),
             _ => key
                 .strip_prefix("speaker-")
+                .or_else(|| key.strip_prefix(ROOM))
                 .and_then(|number| number.parse::<u32>().ok())
                 .map_or_else(|| "Speaker".into(), |number| format!("Speaker {number}")),
         }
@@ -102,6 +127,74 @@ impl Meeting {
             .sort_by(|a, b| a.start_ms.cmp(&b.start_ms).then(a.end_ms.cmp(&b.end_ms)));
     }
 
+    /// Moves microphone lines that only repeat the computer's sound out of the transcript.
+    /// Without headphones the microphone hears the other people too, so their words land on
+    /// both tracks. Returns how many lines moved.
+    pub fn hide_echoes(&mut self) -> usize {
+        let others: Vec<(u64, u64, Vec<String>)> = self
+            .lines
+            .iter()
+            .filter(|line| !from_microphone(&line.speaker))
+            .map(|line| (line.start_ms, line.end_ms, words(&line.text)))
+            .collect();
+        let (echoes, lines): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lines)
+            .into_iter()
+            .partition(|line| from_microphone(&line.speaker) && is_echo(line, &others));
+        self.lines = lines;
+        let moved = echoes.len();
+        self.echoes.extend(echoes);
+        moved
+    }
+
+    /// Gives the other side's lines the names the call app showed. A voice that has one name in
+    /// most of its lines gets it in the rest too.
+    pub fn name_callers(&mut self) {
+        if self.call_names.is_empty() {
+            return;
+        }
+        let times: Vec<(u64, u64)> = self
+            .lines
+            .iter()
+            .map(|line| (line.start_ms, line.end_ms))
+            .collect();
+        let mut names = self.call_names.names(&times);
+        let mut voices: BTreeMap<&str, (u64, BTreeMap<&str, u64>)> = BTreeMap::new();
+        for (line, name) in self.lines.iter().zip(&mut names) {
+            if from_microphone(&line.speaker) {
+                *name = None;
+            }
+        }
+        for (line, name) in self.lines.iter().zip(&names) {
+            if line.speaker.starts_with("speaker-") {
+                let length = line.end_ms.saturating_sub(line.start_ms);
+                let (total, named) = voices.entry(&line.speaker).or_default();
+                *total += length;
+                if let Some(name) = name {
+                    *named.entry(name).or_default() += length;
+                }
+            }
+        }
+        let known: BTreeMap<String, String> = voices
+            .into_iter()
+            .filter_map(|(voice, (total, named))| {
+                let all: u64 = named.values().sum();
+                let (name, time) = named.into_iter().max_by_key(|(_, time)| *time)?;
+                (time * 2 > total && time * 5 >= all * 4).then(|| (voice.into(), name.into()))
+            })
+            .collect();
+        for (line, name) in self.lines.iter_mut().zip(names) {
+            if let Some(name) = name.or_else(|| known.get(&line.speaker).cloned()) {
+                line.speaker = format!("{CALL}{name}");
+            }
+        }
+    }
+
+    /// Puts every hidden line back.
+    pub fn show_echoes(&mut self) {
+        let echoes = std::mem::take(&mut self.echoes);
+        self.add_lines(echoes);
+    }
+
     pub fn text_for_reading(&self) -> String {
         let mut text = String::new();
         for line in &self.lines {
@@ -121,12 +214,58 @@ impl Meeting {
             "title": self.title,
             "created_at": self.created_at,
             "duration_ms": self.duration_ms,
+            "folder": self.folder,
+            "deleted_at": self.deleted_at,
+            "uploaded": self.uploaded,
             "status": self.status,
-            "lines": self.lines.len(),
-            "has_summary": self.summary.is_some(),
+            "people": self.speaker_keys().iter().map(|key| self.speaker_name(key)).collect::<Vec<_>>(),
             "problem": self.problem,
         })
     }
+}
+
+/// Whether a line with this speaker comes from the microphone track.
+pub fn from_microphone(speaker: &str) -> bool {
+    speaker == YOU || speaker.starts_with(ROOM)
+}
+
+/// How far apart the two tracks can be and still hold the same words.
+const ECHO_SLACK_MS: u64 = 1_500;
+/// Shorter replies, such as “yes, Friday works”, can repeat the other side on purpose.
+const ECHO_MIN_WORDS: usize = 6;
+
+pub fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether at least four in five words of `line` were said on the other track at that moment.
+fn is_echo(line: &Line, others: &[(u64, u64, Vec<String>)]) -> bool {
+    let mine = words(&line.text);
+    if mine.len() < ECHO_MIN_WORDS {
+        return false;
+    }
+    let mut heard: BTreeMap<&str, usize> = BTreeMap::new();
+    for (start, end, words) in others {
+        if *start <= line.end_ms + ECHO_SLACK_MS && line.start_ms <= end + ECHO_SLACK_MS {
+            for word in words {
+                *heard.entry(word).or_default() += 1;
+            }
+        }
+    }
+    let shared = mine
+        .iter()
+        .filter(|word| match heard.get_mut(word.as_str()) {
+            Some(left) if *left > 0 => {
+                *left -= 1;
+                true
+            }
+            _ => false,
+        })
+        .count();
+    shared * 5 >= mine.len() * 4
 }
 
 /// `m:ss`, or `h:mm:ss` past an hour.
@@ -152,6 +291,32 @@ pub fn track(data_dir: &Path, id: u64, index: usize) -> PathBuf {
     folder(data_dir, id).join(if index == 0 { "you.wav" } else { "others.wav" })
 }
 
+/// Reads one of the small files beside the meetings, or the default when there is none.
+pub fn read_json<T: serde::de::DeserializeOwned + Default>(data_dir: &Path, file: &str) -> T {
+    fs::read(root(data_dir).join(file))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default()
+}
+
+pub fn write_json<T: Serialize + ?Sized>(
+    data_dir: &Path,
+    file: &str,
+    value: &T,
+) -> std::io::Result<()> {
+    let root = root(data_dir);
+    fs::create_dir_all(&root)?;
+    let mut draft = tempfile::NamedTempFile::new_in(&root)?;
+    serde_json::to_writer(&mut draft, value)?;
+    draft.as_file().sync_all()?;
+    draft.persist(root.join(file))?;
+    Ok(())
+}
+
+pub fn now_ms() -> u64 {
+    OffsetDateTime::now_utc().unix_timestamp_nanos() as u64 / 1_000_000
+}
+
 pub fn save(data_dir: &Path, meeting: &Meeting) -> Result<(), &'static str> {
     let folder = folder(data_dir, meeting.id);
     fs::create_dir_all(&folder).map_err(|_| SAVE_ERROR)?;
@@ -170,8 +335,24 @@ pub fn load(data_dir: &Path, id: u64) -> Option<Meeting> {
         .filter(|meeting| meeting.id == id)
 }
 
-/// Every saved meeting, newest first.
+/// Every saved meeting that isn't in the trash, newest first.
 pub fn load_all(data_dir: &Path) -> Vec<Meeting> {
+    let mut meetings = read_all(data_dir);
+    meetings.retain(|meeting| meeting.deleted_at.is_none());
+    meetings
+}
+
+/// Meetings in the trash, newest first. Those deleted 30 days ago are removed for good.
+pub fn load_trash(data_dir: &Path, now_ms: u64) -> Vec<Meeting> {
+    let mut meetings = read_all(data_dir);
+    meetings.retain(|meeting| match meeting.deleted_at {
+        Some(at) if now_ms.saturating_sub(at) >= TRASH_MS => delete(data_dir, meeting.id).is_err(),
+        at => at.is_some(),
+    });
+    meetings
+}
+
+fn read_all(data_dir: &Path) -> Vec<Meeting> {
     let mut meetings: Vec<Meeting> = fs::read_dir(root(data_dir))
         .into_iter()
         .flatten()
@@ -253,6 +434,9 @@ pub fn search(meetings: &[Meeting], query: &str, limit: usize) -> Vec<Hit> {
         {
             hits.push(hit(0, "Summary".into(), summary));
         }
+        if matches(&meeting.notes) {
+            hits.push(hit(0, "My notes".into(), &meeting.notes));
+        }
         for line in &meeting.lines {
             if matches(&line.text) {
                 hits.push(hit(
@@ -312,6 +496,81 @@ mod tests {
         delete(dir.path(), 10).unwrap();
         delete(dir.path(), 10).unwrap();
         assert_eq!(load_all(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn names_from_the_call_go_to_lines_and_their_voices() {
+        let mut meeting = Meeting::new(1, true);
+        let line = |start_ms, speaker: &str| Line {
+            start_ms,
+            end_ms: start_ms + 8_000,
+            speaker: speaker.into(),
+            text: String::new(),
+        };
+        meeting.add_lines(vec![
+            line(0, "speaker-1"),
+            line(10_000, "speaker-1"),
+            line(20_000, YOU),
+            line(30_000, "speaker-1"),
+            line(40_000, "speaker-2"),
+        ]);
+        meeting.name_callers();
+        assert_eq!(meeting.lines[0].speaker, "speaker-1");
+        meeting.call_names = serde_json::from_value(serde_json::json!({
+            "names": ["Dana Smith", "Ann Lee", "Alex Morgan"],
+            "me": [2],
+            "spans": [
+                {"start": 0, "end": 29_000, "speaking": [0], "people": [0, 1, 2]},
+                {"start": 29_000, "end": 50_000, "people": [0, 1, 2]},
+            ],
+        }))
+        .unwrap();
+        meeting.name_callers();
+        let names: Vec<_> = meeting
+            .lines
+            .iter()
+            .map(|line| meeting.speaker_name(&line.speaker))
+            .collect();
+        // The fourth line has no mark of its own, but it is Dana's voice.
+        assert_eq!(
+            names,
+            ["Dana Smith", "Dana Smith", "You", "Dana Smith", "Speaker 2"]
+        );
+    }
+
+    #[test]
+    fn deleted_meetings_wait_in_the_trash_for_thirty_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let day = 24 * 60 * 60 * 1000;
+        for (id, deleted_at) in [(1, None), (2, Some(100 * day)), (3, Some(80 * day))] {
+            let mut meeting = Meeting::new(id, true);
+            meeting.deleted_at = deleted_at;
+            save(dir.path(), &meeting).unwrap();
+        }
+        let ids = |list: Vec<Meeting>| list.iter().map(|meeting| meeting.id).collect::<Vec<_>>();
+        assert_eq!(ids(load_all(dir.path())), [1]);
+        assert_eq!(ids(load_trash(dir.path(), 109 * day)), [3, 2]);
+        assert_eq!(ids(load_trash(dir.path(), 110 * day)), [2]);
+        assert!(!folder(dir.path(), 3).exists());
+    }
+
+    #[test]
+    fn microphone_lines_that_repeat_the_call_are_hidden_and_can_come_back() {
+        let mut meeting = Meeting::new(1, true);
+        let said = "We should ship the new build on Friday morning";
+        meeting.add_lines(vec![
+            line(1_000, OTHERS, said),
+            line(1_400, YOU, "we should ship the new build on friday"),
+            line(1_500, YOU, "Friday morning"),
+            line(60_000, YOU, said),
+            line(1_600, YOU, "I will write the notes and send them to Nabila"),
+        ]);
+        assert_eq!(meeting.hide_echoes(), 1);
+        assert_eq!(meeting.lines.len(), 4);
+        assert_eq!(meeting.hide_echoes(), 0);
+        meeting.show_echoes();
+        assert_eq!((meeting.lines.len(), meeting.echoes.len()), (5, 0));
+        assert_eq!(meeting.lines[1].start_ms, 1_400);
     }
 
     #[test]

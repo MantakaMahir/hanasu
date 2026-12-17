@@ -11,6 +11,7 @@
   <script defer src="app.js"></script>
   <script defer src="words.js"></script>
   <link rel="stylesheet" href="meetings.css">
+  <script defer src="meeting-text.js"></script>
   <script defer src="meetings.js"></script>
   <script defer src="files.js"></script>
   <script defer src="sync.js"></script>
@@ -31,6 +32,7 @@
         <button class="nav-link" data-view="history"><span data-icon="history"></span><span>History</span></button>
         <button class="nav-link" data-view="stats"><span data-icon="speed"></span><span>Stats</span></button>
         <button class="nav-link" data-view="meetings" id="meetings-link"><span data-icon="people"></span><span>Meetings</span></button>
+        <button class="nav-link" data-view="ask"><span data-icon="message"></span><span>Ask</span></button>
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="styles"><span data-icon="type"></span><span>Styles</span></button>
         <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
@@ -143,66 +145,139 @@
         </section>
 
         <section id="meetings" class="view" aria-labelledby="meetings-title" hidden>
-          <header class="page-title page-head">
-            <div><h1 id="meetings-title">Meetings</h1><p>Record a call or a conversation. No bot joins. Everything stays on this computer.</p></div>
-            <div class="page-actions"><button type="button" class="button primary" id="meeting-start" data-m="start"><span data-icon="mic"></span>Start recording</button></div>
-          </header>
           <div id="meetings-home">
-            <p class="section-note" id="meeting-recorder-note" hidden></p>
-          <div id="meeting-live" class="meeting-live" role="status" hidden>
-            <span class="meeting-dot" aria-hidden="true"></span><strong>Recording</strong><span id="meeting-clock" class="meeting-clock">0:00</span>
-            <label class="meeting-meter"><small>You</small><progress id="meeting-level-0" max="1" value="0"></progress></label>
-            <label class="meeting-meter" id="meeting-meter-others"><small>Others</small><progress id="meeting-level-1" max="1" value="0"></progress></label>
-            <button type="button" class="button outline" data-m="stop"><span data-icon="stop"></span>Stop recording</button>
-          </div>
-            <div class="toolbar"><label class="search-field"><span data-icon="search"></span><input type="search" id="meeting-search" aria-label="Search meetings" placeholder="Search every meeting" maxlength="200" autocomplete="off"></label></div>
+            <header class="meetings-top">
+              <h1 id="meetings-title">Your meetings</h1>
+              <div class="record-split">
+                <button type="button" class="button primary" data-m="start"><span data-icon="mic"></span>Record</button>
+                <button type="button" class="button primary record-more" id="record-more" aria-label="Recording options" aria-expanded="false" aria-controls="record-menu"><span data-icon="chevron"></span></button>
+                <div id="record-menu" class="record-menu" hidden>
+                  <label class="switch-row"><span><strong>Record the computer’s sound</strong><small id="meeting-system-note"></small></span><input id="meeting-system" type="checkbox" role="switch"></label>
+                  <button type="button" class="record-menu-item" data-m="upload"><span data-icon="upload"></span>Upload a recording</button>
+                  <button type="button" class="record-menu-item" data-m="options"><span data-icon="settings"></span>Meeting options</button>
+                </div>
+              </div>
+            </header>
+            <p id="meeting-call" class="meeting-call" role="status" hidden></p>
+            <label class="search-field meeting-search"><span data-icon="search"></span><input type="search" id="meeting-search" aria-label="Search meetings" placeholder="Search every meeting" maxlength="200" autocomplete="off"><kbd id="meeting-search-key"></kbd></label>
+            <div class="folder-bar">
+              <div id="meeting-folders" class="folder-chips" role="group" aria-label="Folders"></div>
+              <button type="button" class="icon-button" id="folder-edit" data-m="edit_folder" aria-label="Change folder" title="Change folder" hidden><span data-icon="pen"></span></button>
+              <button type="button" class="folder-chip" id="trash-open" data-m="folder" data-folder="trash" aria-pressed="false" hidden><span data-icon="trash"></span>Trash</button>
+            </div>
+            <div id="trash-note" class="trash-note" hidden><p class="helper">Meetings stay here for 30 days, then Hanasu deletes them for good.</p><button type="button" class="button outline" data-m="empty_trash">Empty trash</button></div>
             <p id="meeting-results-count" class="helper" role="status" hidden></p>
             <div id="meeting-results" class="list meeting-results" hidden></div>
-            <div id="meeting-list" class="list"></div>
-            <form id="meeting-ask-all" class="meeting-ask" autocomplete="off">
-              <div class="section-heading"><h2>Ask about your meetings</h2></div>
-              <p class="section-note" id="meeting-ask-all-hint">Answers come from your cleanup model.</p>
-              <div class="field-row"><label class="sr-only" for="meeting-question-all">Question</label><input id="meeting-question-all" maxlength="1000" placeholder="e.g. What did we decide about the launch date?"><button type="submit" class="button primary">Ask</button></div>
-              <div id="meeting-answer-all" class="meeting-answer" role="status" hidden></div>
-            </form>
-            <h2 class="group-heading" id="meeting-options-title">Meeting options</h2>
-            <div class="panel settings-group" aria-labelledby="meeting-options-title">
-              <label class="switch-row setting-row"><span><strong>Record the computer’s sound</strong><small id="meeting-system-note"></small></span><input id="meeting-system" type="checkbox" role="switch"></label>
-              <label class="switch-row setting-row"><span><strong>Tell the other speakers apart</strong><small id="meeting-speakers-note">Labels up to four people. Runs on this computer.</small></span><input id="meeting-speakers" type="checkbox" role="switch"></label>
-              <div class="setting-row" id="meeting-model-actions" hidden><span class="helper" id="meeting-model-status" role="status"></span><button type="button" class="button quiet" data-m="cancel_model">Cancel download</button></div>
-              <label class="switch-row setting-row"><span><strong>Let AI assistants read your meetings</strong><small>Claude Desktop and other MCP apps can read your meetings, never change them.</small></span><input id="meeting-ai" type="checkbox" role="switch"></label>
-            </div>
-            <div id="meeting-mcp" class="meeting-mcp" hidden>
-              <p class="helper meeting-mcp-help">Paste this into your assistant’s MCP settings, then restart it.</p>
-              <label class="sr-only" for="meeting-mcp-config">MCP settings</label><textarea id="meeting-mcp-config" class="meeting-code" rows="9" readonly spellcheck="false"></textarea>
-              <div class="form-actions"><button type="button" class="button outline" data-m="copy_mcp"><span data-icon="copy"></span>Copy settings</button></div>
-            </div>
+            <div id="meeting-list"></div>
           </div>
-          <div id="meeting-detail" hidden>
-            <div class="meeting-back"><button type="button" class="button quiet" data-m="back"><span data-icon="chevron" class="meeting-back-icon"></span>All meetings</button></div>
-            <section class="panel form-panel">
-              <label class="field-label meeting-title-label" for="meeting-title">Title</label><input id="meeting-title" maxlength="200">
-              <p class="helper meeting-meta" id="meeting-meta"></p>
-              <p class="meeting-note" id="meeting-problem" hidden></p>
-              <p class="helper" id="meeting-note" hidden></p>
-              <div class="form-actions">
-                <button type="button" class="button primary" id="meeting-summarize" data-m="summarize"><span data-icon="text"></span>Summarize</button>
+          <div id="meeting-detail" class="meeting-page" hidden>
+            <div class="meeting-bar">
+              <button type="button" class="button quiet" data-m="back"><span data-icon="chevron" class="meeting-back-icon"></span>All meetings</button>
+              <div id="meeting-live" class="meeting-live" role="group" aria-label="Recording" hidden>
+                <span class="meeting-dot" aria-hidden="true"></span><span id="meeting-live-text">Recording</span><span id="meeting-clock" class="meeting-clock">0:00</span>
+                <label class="meeting-meter"><small>You</small><progress id="meeting-level-0" max="1" value="0"></progress></label>
+                <label class="meeting-meter" id="meeting-meter-others"><small>Others</small><progress id="meeting-level-1" max="1" value="0"></progress></label>
+                <button type="button" class="button quiet" id="meeting-pause" data-m="pause">Pause</button>
+                <button type="button" class="button primary" data-m="stop"><span data-icon="stop"></span>Stop</button>
+              </div>
+              <div id="meeting-tools" class="meeting-tools">
+                <label class="sr-only" for="meeting-folder">Folder</label><select id="meeting-folder"></select>
+                <button type="button" class="button outline" data-m="continue"><span data-icon="mic"></span>Record more</button>
+                <button type="button" class="icon-button" id="meeting-more" aria-label="More" title="More" aria-expanded="false" aria-controls="meeting-menu"><span data-icon="more"></span></button>
+                <div id="meeting-menu" class="record-menu" hidden>
+                  <button type="button" class="record-menu-item" data-m="export" data-format="markdown"><span data-icon="external"></span>Save as Markdown</button>
+                  <button type="button" class="record-menu-item" data-m="export" data-format="text"><span data-icon="text"></span>Save as plain text</button>
+                  <button type="button" class="record-menu-item" data-m="export" data-format="srt"><span data-icon="message"></span>Save as subtitles</button>
+                  <button type="button" class="record-menu-item" data-m="show_exports"><span data-icon="folder"></span>Open Downloads</button>
+                  <button type="button" class="record-menu-item" id="meeting-again" data-m="transcribe_again"><span data-icon="refresh"></span>Transcribe again</button>
+                  <button type="button" class="record-menu-item" data-m="delete"><span data-icon="trash"></span>Move to trash</button>
+                </div>
+              </div>
+            </div>
+            <label class="sr-only" for="meeting-title">Title</label><input id="meeting-title" class="meeting-title" maxlength="200" placeholder="Untitled meeting">
+            <p class="helper meeting-meta" id="meeting-meta"></p>
+            <p class="meeting-note" id="meeting-problem" hidden></p>
+            <p class="helper" id="meeting-note" hidden></p>
+            <div class="meeting-tabs" role="tablist" aria-label="Meeting">
+              <button type="button" role="tab" id="meeting-tab-summary" aria-controls="meeting-summary-panel" data-tab="summary">Summary</button>
+              <button type="button" role="tab" id="meeting-tab-notes" aria-controls="meeting-notes-panel" data-tab="notes">My notes</button>
+              <button type="button" role="tab" id="meeting-tab-transcript" aria-controls="meeting-transcript-panel" data-tab="transcript">Transcript</button>
+              <button type="button" role="tab" id="meeting-tab-ask" aria-controls="meeting-ask-panel" data-tab="ask">Ask</button>
+              <button type="button" class="button quiet meeting-copy" data-m="copy_tab"><span data-icon="copy"></span>Copy</button>
+            </div>
+            <div id="meeting-summary-panel" role="tabpanel" aria-labelledby="meeting-tab-summary">
+              <div class="meeting-summary-bar">
+                <button type="button" class="button quiet" id="meeting-edit" data-m="edit_summary"><span data-icon="pen"></span><span id="meeting-edit-label">Edit</span></button>
+                <div id="meeting-edit-tools" class="meeting-edit-tools" role="toolbar" aria-label="Formatting" hidden>
+                  <button type="button" class="icon-button" data-format="bold" aria-label="Bold" title="Bold"><span data-icon="bold"></span></button>
+                  <button type="button" class="icon-button" data-format="heading" aria-label="Heading" title="Heading"><span data-icon="heading"></span></button>
+                  <button type="button" class="icon-button" data-format="list" aria-label="Bulleted list" title="Bulleted list"><span data-icon="list"></span></button>
+                  <button type="button" class="button outline" data-m="done_summary">Done</button>
+                </div>
+              </div>
+              <div id="meeting-summary" class="meeting-prose" aria-live="polite"></div>
+              <form id="meeting-rewrite" class="meeting-rewrite" autocomplete="off">
+                <label class="sr-only" for="meeting-request">How to write it</label><input id="meeting-request" maxlength="500" placeholder="Optional: shorter, in Bangla, only my tasks">
+                <button type="submit" class="button primary" id="meeting-summarize">Write summary</button>
+              </form>
+            </div>
+            <div id="meeting-notes-panel" role="tabpanel" aria-labelledby="meeting-tab-notes" hidden>
+              <label class="sr-only" for="meeting-notes">My notes</label><textarea id="meeting-notes" class="meeting-notes" maxlength="50000" placeholder="Type what matters to you. Hanasu covers these points in the summary."></textarea>
+            </div>
+            <div id="meeting-transcript-panel" role="tabpanel" aria-labelledby="meeting-tab-transcript" hidden>
+              <div class="form-actions meeting-transcript-tools">
                 <button type="button" class="button outline" id="meeting-transcribe" data-m="transcribe" hidden><span data-icon="refresh"></span>Transcribe the rest</button>
                 <button type="button" class="button outline" id="meeting-separate" data-m="separate" hidden><span data-icon="people"></span>Tell speakers apart</button>
-                <span class="meeting-export"><label class="sr-only" for="meeting-format">Export format</label><select id="meeting-format"><option value="markdown">Markdown</option><option value="text">Plain text</option><option value="srt">Subtitles (SRT)</option></select><button type="button" class="button outline" data-m="export"><span data-icon="external"></span>Export</button></span>
-                <button type="button" class="button quiet" data-m="show_exports"><span data-icon="folder"></span>Downloads</button>
-                <button type="button" class="button quiet" id="meeting-delete" data-m="delete"><span data-icon="trash"></span>Delete</button>
+                <span class="helper" id="meeting-line-count"></span>
+                <span class="helper" id="transcript-found" role="status"></span>
+                <label class="search-field transcript-find"><span data-icon="search"></span><input type="search" id="transcript-find" aria-label="Find in this transcript" placeholder="Find in transcript" maxlength="200" autocomplete="off"></label>
               </div>
-            </section>
-            <section class="panel form-panel" id="meeting-summary-panel" aria-labelledby="meeting-summary-title" hidden><h2 id="meeting-summary-title">Summary</h2><div id="meeting-summary" class="meeting-summary"></div></section>
-            <form id="meeting-ask-one" class="panel form-panel meeting-ask" autocomplete="off">
-              <h2>Ask about this meeting</h2>
-              <div class="field-row"><label class="sr-only" for="meeting-question">Question</label><input id="meeting-question" maxlength="1000" placeholder="e.g. Who is sending the contract?"><button type="submit" class="button primary">Ask</button></div>
-              <div id="meeting-answer" class="meeting-answer" role="status" hidden></div>
+              <details id="meeting-speaker-panel" class="meeting-speakers" hidden><summary>Rename speakers</summary><div id="meeting-speaker-list" class="meeting-speaker-list"></div></details>
+              <p class="helper meeting-echo" id="meeting-echo" hidden><span id="meeting-echo-text"></span> <button type="button" class="text-button" data-m="show_echoes">Put them back</button></p>
+              <div id="meeting-transcript" class="meeting-transcript"></div>
+            </div>
+            <div id="meeting-ask-panel" class="meeting-ask-panel" role="tabpanel" aria-labelledby="meeting-tab-ask" hidden>
+              <div id="meeting-thread" class="ask-thread" aria-live="polite"></div>
+              <form id="meeting-ask-form" class="ask-box" autocomplete="off">
+                <label class="sr-only" for="meeting-question">Question</label><textarea id="meeting-question" rows="1" maxlength="1000" placeholder="Ask about this meeting"></textarea>
+                <div class="ask-box-row">
+                  <button type="button" class="text-button" id="meeting-ask-clear" data-m="clear_ask" hidden>Clear this chat</button>
+                  <button type="submit" class="ask-send" id="meeting-ask-send" aria-label="Ask" disabled><span data-icon="arrow"></span></button>
+                </div>
+              </form>
+              <div class="ask-ideas" id="meeting-ideas">
+                <button type="button" data-ask-one="What did we decide?">What did we decide?</button>
+                <button type="button" data-ask-one="What do I have to do, and by when?">What do I have to do?</button>
+                <button type="button" data-ask-one="Which questions are still open?">What is still open?</button>
+              </div>
+              <p class="helper ask-hint" id="meeting-ask-hint"></p>
+            </div>
+          </div>
+        </section>
+
+        <section id="ask" class="view" aria-labelledby="ask-title" hidden>
+          <div class="ask-page" id="ask-page">
+            <div class="ask-top">
+              <button type="button" class="button quiet" id="ask-new" data-m="new_chat" hidden><span data-icon="plus"></span>New chat</button>
+              <button type="button" class="icon-button" id="ask-history" data-m="chat_history" aria-label="Earlier chats" title="Earlier chats" aria-expanded="false" aria-controls="ask-chats" hidden><span data-icon="clock"></span></button>
+              <button type="button" class="button primary" data-m="start"><span data-icon="mic"></span>Record</button>
+              <div id="ask-chats" class="record-menu ask-chats" hidden></div>
+            </div>
+            <h1 id="ask-title">Ask about your meetings</h1>
+            <div id="ask-thread" class="ask-thread" aria-live="polite"></div>
+            <form id="ask-form" class="ask-box" autocomplete="off">
+              <label class="sr-only" for="ask-question">Question</label><textarea id="ask-question" rows="1" maxlength="1000"></textarea>
+              <div class="ask-box-row">
+                <label class="sr-only" for="ask-scope">Meetings to look through</label><select id="ask-scope"></select>
+                <button type="submit" class="ask-send" id="ask-send" aria-label="Ask" disabled><span data-icon="arrow"></span></button>
+              </div>
             </form>
-            <section class="panel form-panel" id="meeting-speaker-panel" aria-labelledby="meeting-speakers-title" hidden><h2 id="meeting-speakers-title">Speakers</h2><p>Rename a speaker to change every line they said.</p><div id="meeting-speaker-list" class="meeting-speaker-list"></div></section>
-            <div class="section-heading"><h2>Transcript</h2><span class="helper" id="meeting-line-count"></span></div>
-            <div id="meeting-transcript" class="list meeting-transcript"></div>
+            <div class="ask-ideas" id="ask-ideas">
+              <button type="button" data-ask="What are my next steps this week?" data-scope="week">What are my next steps this week?</button>
+              <button type="button" data-ask="What did we decide last week?" data-scope="last_week">What did we decide last week?</button>
+              <button type="button" data-ask="Catch me up on yesterday" data-scope="yesterday">Catch me up on yesterday</button>
+            </div>
+            <p class="helper ask-hint" id="ask-hint"></p>
           </div>
         </section>
 
@@ -453,7 +528,31 @@
     </main>
   </div>
   <div id="toast" class="toast" role="status" hidden></div>
-  <button type="button" id="meeting-indicator" class="meeting-indicator" data-go="meetings" hidden><span class="meeting-dot" aria-hidden="true"></span><span>Recording meeting</span><span id="meeting-indicator-clock" class="meeting-clock">0:00</span></button>
+  <button type="button" id="meeting-indicator" class="meeting-indicator" data-go="meetings" hidden><span class="meeting-dot" aria-hidden="true"></span><span id="meeting-indicator-text">Recording meeting</span><span id="meeting-indicator-clock" class="meeting-clock">0:00</span></button>
+  <dialog id="meeting-options" aria-labelledby="meeting-options-title">
+    <div class="dialog-top"><h2 id="meeting-options-title">Meeting options</h2><button type="button" class="icon-button" data-m="close_options" aria-label="Close meeting options"><span data-icon="close"></span></button></div>
+    <label class="switch-row"><span><strong>Write the summary when a meeting ends</strong><small id="meeting-auto-note">Uses the cleanup model from Styles, and gives the meeting a title.</small></span><input id="meeting-auto" type="checkbox" role="switch"></label>
+    <label class="switch-row" id="meeting-calls-row"><span><strong>Notice calls</strong><small>Offers to record when a call starts in Zoom, Teams, Meet, or another call app, and stops about a minute after the call ends. Hanasu only checks which app is using the microphone.</small></span><input id="meeting-calls" type="checkbox" role="switch"></label>
+    <label class="switch-row" id="meeting-names-row"><span><strong>Use names from the call</strong><small>Reads who is talking from the Zoom, Teams, or Meet window, so their lines get real names. This stays on your computer.</small></span><input id="meeting-names" type="checkbox" role="switch"></label>
+    <label class="switch-row"><span><strong>Tell speakers apart</strong><small id="meeting-speakers-note"></small></span><input id="meeting-speakers" type="checkbox" role="switch"></label>
+    <div class="form-actions" id="meeting-model-actions" hidden><span class="helper" id="meeting-model-status" role="status"></span><button type="button" class="button quiet" data-m="cancel_model">Cancel download</button></div>
+    <div class="meeting-shortcut-row"><span><label for="meeting-shortcut">Record shortcut</label><small id="meeting-shortcut-note">Starts and stops a recording from any app. Press Delete to remove it.</small></span><input id="meeting-shortcut" class="meeting-shortcut" placeholder="No shortcut" readonly data-shortcut="optional" aria-describedby="meeting-shortcut-note"></div>
+    <label class="switch-row"><span><strong>Let AI assistants read your meetings</strong><small>Claude Desktop and other apps that support MCP can list, search, and read your meeting notes. They can’t change or delete anything.</small></span><input id="meeting-ai" type="checkbox" role="switch"></label>
+    <div id="meeting-mcp" hidden>
+      <p class="helper meeting-mcp-help">Add this to your assistant’s MCP settings, such as <code>claude_desktop_config.json</code> in Claude Desktop, then restart the assistant. It starts Hanasu on this computer, with no open network port. Your assistant may send what it reads to its own service.</p>
+      <label class="sr-only" for="meeting-mcp-config">MCP settings</label><textarea id="meeting-mcp-config" class="meeting-code" rows="9" readonly spellcheck="false"></textarea>
+      <div class="form-actions"><button type="button" class="button outline" data-m="copy_mcp"><span data-icon="copy"></span>Copy settings</button></div>
+    </div>
+  </dialog>
+  <dialog id="folder-dialog" aria-labelledby="folder-title">
+    <form id="folder-form" autocomplete="off">
+      <div class="dialog-top"><h2 id="folder-title">New folder</h2><button type="button" class="icon-button" data-m="close_folder" aria-label="Close"><span data-icon="close"></span></button></div>
+      <label for="folder-name">Name</label><input id="folder-name" maxlength="60" required>
+      <fieldset class="folder-choices"><legend>Color</legend><div id="folder-colors"></div></fieldset>
+      <fieldset class="folder-choices"><legend>Icon</legend><div id="folder-icons"></div></fieldset>
+      <div class="dialog-actions"><button type="button" class="button quiet" id="folder-delete" data-m="delete_folder">Delete folder</button><button type="submit" class="button primary" id="folder-save">Create folder</button></div>
+    </form>
+  </dialog>
   <dialog id="meeting-consent" aria-labelledby="meeting-consent-title" aria-describedby="meeting-consent-text">
     <h2 id="meeting-consent-title">Ask everyone before you record</h2>
     <p id="meeting-consent-text">Tell everyone you’re recording. The law often requires it.</p>

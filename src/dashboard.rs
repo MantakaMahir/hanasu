@@ -732,6 +732,10 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/words.js"),
         ),
+        "/meeting-text.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/meeting-text.js"),
+        ),
         "/meetings.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/meetings.js"),

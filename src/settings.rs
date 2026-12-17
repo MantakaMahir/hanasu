@@ -872,7 +872,10 @@ impl Settings {
     }
 }
 
-fn optional_shortcut(shortcut: &str, allow_escape: bool) -> Result<Option<HotKey>, &'static str> {
+pub fn optional_shortcut(
+    shortcut: &str,
+    allow_escape: bool,
+) -> Result<Option<HotKey>, &'static str> {
     (!shortcut.trim().is_empty())
         .then(|| parse_shortcut(shortcut, allow_escape))
         .transpose()

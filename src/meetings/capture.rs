@@ -5,6 +5,7 @@
 //! Windows, the PulseAudio or PipeWire monitor source on Linux, and a Core Audio
 //! process tap on macOS 14.6 or later.
 
+use super::awake::Awake;
 use super::wav::{PER_MS, RATE, Writer};
 use crate::audio;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -27,6 +28,8 @@ const DISK_ERROR: &str = "Hanasu couldn't keep saving the recording. Check that 
 #[derive(Default)]
 pub struct Shared {
     pub stop: AtomicBool,
+    /// Nothing is recorded while this is set, and the tracks continue where they left off.
+    pub paused: AtomicBool,
     /// Set once the files are complete and `frames` is final.
     pub done: AtomicBool,
     /// Frames of each track already on disk.
@@ -41,6 +44,8 @@ pub struct Options {
     pub microphone: Option<String>,
     pub channel: Option<u16>,
     pub system_audio: bool,
+    /// Where to go on from in a meeting that was already recorded once.
+    pub start_ms: u64,
 }
 
 pub struct Outcome {
@@ -64,10 +69,54 @@ enum Packet {
 }
 
 /// Records until `shared.stop` is set, the microphone fails, or three hours pass.
+/// Tracks that exist already continue after what they hold.
 pub fn run(options: Options, shared: &Shared, report: &dyn Fn(Report)) {
+    let awake = Awake::hold();
     let result = record(options, shared, report);
+    drop(awake);
     shared.done.store(true, Ordering::Release);
     report(Report::Finished(result));
+}
+
+/// How long the meeting has recorded, without the time it was paused.
+struct Clock {
+    before: Duration,
+    started: Instant,
+    paused_at: Option<Instant>,
+    paused: Duration,
+}
+
+impl Clock {
+    fn new(before: Duration, started: Instant) -> Self {
+        Self {
+            before,
+            started,
+            paused_at: None,
+            paused: Duration::ZERO,
+        }
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        match self.paused_at {
+            None if paused => self.paused_at = Some(Instant::now()),
+            Some(at) if !paused => {
+                self.paused += at.elapsed();
+                self.paused_at = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn is_paused(&self) -> bool {
+        self.paused_at.is_some()
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.paused_at
+            .map_or_else(|| self.started.elapsed(), |at| at - self.started)
+            .saturating_sub(self.paused)
+            + self.before
+    }
 }
 
 struct Track {
@@ -85,7 +134,7 @@ fn record(
     let files = "Hanasu couldn't create the recording files. Check that your disk has free space.";
     let mut tracks: [Option<Track>; 2] = [
         Some(Track {
-            writer: Writer::create(&options.tracks[0]).map_err(|_| files)?,
+            writer: open_track(&options, 0).map_err(|_| files)?,
             resampler: Downsampler::new(rate)?,
         }),
         None,
@@ -93,16 +142,14 @@ fn record(
     let mut system = None;
     let system_problem = if options.system_audio {
         match open_system(sender) {
-            Ok((stream, rate)) => {
-                match (Writer::create(&options.tracks[1]), Downsampler::new(rate)) {
-                    (Ok(writer), Ok(resampler)) => {
-                        tracks[1] = Some(Track { writer, resampler });
-                        system = Some(stream);
-                        None
-                    }
-                    _ => Some(files),
+            Ok((stream, rate)) => match (open_track(&options, 1), Downsampler::new(rate)) {
+                (Ok(writer), Ok(resampler)) => {
+                    tracks[1] = Some(Track { writer, resampler });
+                    system = Some(stream);
+                    None
                 }
-            }
+                _ => Some(files),
+            },
             Err(problem) => Some(problem),
         }
     } else {
@@ -110,25 +157,29 @@ fn record(
     };
     report(Report::Started(system_problem));
 
-    let started = Instant::now();
-    let mut last_sync = started;
-    let mut last_report = started;
+    let before = Duration::from_millis(options.start_ms);
+    let mut clock = Clock::new(before, Instant::now());
+    let mut last_sync = clock.started;
+    let mut last_report = clock.started;
     let mut heard = false;
     let mut problem = system_problem;
     let mut output = Vec::new();
     let result = loop {
+        clock.set_paused(shared.paused.load(Ordering::Relaxed));
         match packets.recv_timeout(Duration::from_millis(50)) {
             Ok(Packet::Audio(index, samples)) => {
                 heard |= index == 0;
-                let peak = samples
-                    .iter()
-                    .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
-                shared.levels[index]
-                    .fetch_max((peak.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
-                if let Some(track) = &mut tracks[index]
-                    && let Err(error) = append(track, &samples, started, &mut output)
-                {
-                    break Err(error);
+                if !clock.is_paused() {
+                    let peak = samples
+                        .iter()
+                        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+                    shared.levels[index]
+                        .fetch_max((peak.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+                    if let Some(track) = &mut tracks[index]
+                        && let Err(error) = append(track, &samples, clock.elapsed(), &mut output)
+                    {
+                        break Err(error);
+                    }
                 }
             }
             Ok(Packet::Failed(index, kind)) if !ignorable(kind) => {
@@ -145,11 +196,11 @@ fn record(
             Ok(Packet::Failed(..)) | Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break Ok(()),
         }
-        let elapsed = started.elapsed();
-        if shared.stop.load(Ordering::Relaxed) || elapsed >= MAX_DURATION {
+        let elapsed = clock.elapsed();
+        if shared.stop.load(Ordering::Relaxed) || elapsed >= before + MAX_DURATION {
             break Ok(());
         }
-        if !heard && elapsed >= NO_INPUT_TIMEOUT {
+        if !heard && elapsed >= before + NO_INPUT_TIMEOUT {
             problem = Some(
                 "The microphone sent no audio. Check the input level and selected microphone in Settings → Sound.",
             );
@@ -174,12 +225,13 @@ fn record(
     // Audio that arrived while the streams were closing.
     while let Ok(packet) = packets.try_recv() {
         if let Packet::Audio(index, samples) = packet
+            && !clock.is_paused()
             && let Some(track) = &mut tracks[index]
         {
-            let _ = append(track, &samples, started, &mut output);
+            let _ = append(track, &samples, clock.elapsed(), &mut output);
         }
     }
-    let end = started.elapsed().as_millis() as u64 * PER_MS;
+    let end = clock.elapsed().as_millis() as u64 * PER_MS;
     let mut frames = 0;
     let system_audio = tracks[1].is_some();
     for (index, track) in tracks.into_iter().enumerate() {
@@ -194,7 +246,7 @@ fn record(
     }
     result?;
     if let Some(problem) = problem
-        && frames < PER_MS * 500
+        && frames < (options.start_ms + 500) * PER_MS
     {
         return Err(problem);
     }
@@ -205,15 +257,22 @@ fn record(
     })
 }
 
+/// A track ready for the next sound, with silence up to where this recording starts.
+fn open_track(options: &Options, index: usize) -> std::io::Result<Writer> {
+    let mut writer = Writer::append(&options.tracks[index])?;
+    writer.silence((options.start_ms * PER_MS).saturating_sub(writer.frames()))?;
+    Ok(writer)
+}
+
 fn append(
     track: &mut Track,
     samples: &[f32],
-    started: Instant,
+    elapsed: Duration,
     output: &mut Vec<f32>,
 ) -> Result<(), &'static str> {
     output.clear();
     track.resampler.push(samples, output)?;
-    let expected = started.elapsed().as_millis() as u64 * PER_MS;
+    let expected = elapsed.as_millis() as u64 * PER_MS;
     let have = track.writer.frames() + output.len() as u64;
     if have + GAP_FRAMES < expected {
         track
@@ -458,6 +517,19 @@ mod tests {
     }
 
     #[test]
+    fn paused_time_does_not_count() {
+        let mut clock = Clock::new(Duration::ZERO, Instant::now() - Duration::from_secs(10));
+        clock.paused_at = Some(Instant::now() - Duration::from_secs(4));
+        assert!(clock.is_paused() && clock.elapsed().as_secs() == 6);
+        clock.set_paused(true);
+        assert_eq!(clock.elapsed().as_secs(), 6);
+        clock.set_paused(false);
+        assert!(!clock.is_paused() && clock.elapsed().as_secs() == 6);
+        clock.set_paused(false);
+        assert_eq!(clock.elapsed().as_secs(), 6);
+    }
+
+    #[test]
     fn device_glitches_do_not_stop_a_meeting() {
         assert!(ignorable(ErrorKind::Xrun));
         assert!(ignorable(ErrorKind::DeviceChanged));
@@ -485,7 +557,7 @@ mod tests {
                 peak = samples
                     .iter()
                     .fold(peak, |peak, sample| peak.max(sample.abs()));
-                append(&mut track, &samples, started, &mut output).unwrap();
+                append(&mut track, &samples, started.elapsed(), &mut output).unwrap();
             }
         }
         drop(stream);
@@ -503,8 +575,13 @@ mod tests {
             writer: Writer::create(&path).unwrap(),
             resampler: Downsampler::new(RATE).unwrap(),
         };
-        let started = Instant::now() - Duration::from_secs(2);
-        append(&mut track, &[0.5; 160], started, &mut Vec::new()).unwrap();
+        append(
+            &mut track,
+            &[0.5; 160],
+            Duration::from_secs(2),
+            &mut Vec::new(),
+        )
+        .unwrap();
         let frames = track.writer.finish().unwrap();
         assert!(
             (2 * RATE as u64..2 * RATE as u64 + 4_000).contains(&frames),

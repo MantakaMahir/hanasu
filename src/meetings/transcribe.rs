@@ -1,8 +1,11 @@
 //! Turns meeting tracks into timestamped lines, one piece at a time, while the
 //! meeting is still recording or afterwards. Each track keeps its own speaker label.
 
+use super::awake::Awake;
 use super::capture::Shared;
 use super::chunks::{self, Step};
+use super::echo;
+use super::made_up;
 use super::store::{Line, OTHERS, YOU};
 use super::wav::{self, PER_MS};
 use crate::transcription::{Source, TranscriptionClient};
@@ -13,6 +16,8 @@ use std::time::{Duration, Instant};
 
 pub const STOPPED: &str = "Transcription stopped.";
 const READ_ERROR: &str = "Hanasu couldn't read the meeting recording.";
+/// How much sound before a piece the echo canceller learns the room from.
+const ECHO_WARM_UP_MS: u64 = 10_000;
 /// How long to wait out a rate limit before giving up on a piece.
 const RATE_LIMIT_WAIT: Duration = Duration::from_secs(120);
 
@@ -38,6 +43,7 @@ fn speaker(index: usize) -> &'static str {
 }
 
 pub fn run(job: &Job, emit: &Emit) -> Result<(), &'static str> {
+    let _awake = Awake::hold();
     let mut client = TranscriptionClient::new()?;
     let mut position = job.start_ms.map(|ms| ms * PER_MS);
     let mut finished = job.present.map(|present| !present);
@@ -80,13 +86,15 @@ pub fn run(job: &Job, emit: &Emit) -> Result<(), &'static str> {
                 }
                 Step::Skip(frames) => position[index] += frames,
                 Step::Piece(frames) => {
-                    let piece = &samples[..frames as usize];
+                    let mut piece = samples[..frames as usize].to_vec();
+                    if index == 0 && job.present[1] && chunks::has_speech(&piece) {
+                        piece = without_echo(job, position[0], frames)?;
+                    }
                     let mut lines = Vec::new();
-                    if chunks::has_speech(piece) {
-                        let text = transcribe(&mut client, job, wav::encode(piece))?;
-                        if let Some(text) = text
-                            .map(|text| text.trim().to_owned())
-                            .filter(|text| !text.is_empty())
+                    if chunks::has_speech(&piece) {
+                        let text = transcribe(&mut client, job, wav::encode(&piece))?;
+                        if let Some(text) =
+                            text.and_then(|text| made_up::remove(&text, &piece, &job.dictionary))
                         {
                             lines.push(Line {
                                 start_ms: position[index] / PER_MS,
@@ -111,6 +119,20 @@ pub fn run(job: &Job, emit: &Emit) -> Result<(), &'static str> {
             pause(job, Duration::from_millis(500))?;
         }
     }
+}
+
+/// A piece of the microphone without the call that it picked up from the speakers.
+fn without_echo(job: &Job, position: u64, frames: u64) -> Result<Vec<i16>, &'static str> {
+    let start = position.saturating_sub(ECHO_WARM_UP_MS * PER_MS);
+    let before = position - start;
+    let read = |index: usize| {
+        wav::read(&job.tracks[index], start, before + frames).map_err(|_| READ_ERROR)
+    };
+    let microphone = read(0)?;
+    // The other track can end earlier, when the computer was quiet.
+    let mut call = read(1)?;
+    call.resize(microphone.len(), 0);
+    Ok(echo::clean(&microphone, &call, before as usize))
 }
 
 /// Sends one piece, waiting out rate limits and retrying brief failures twice.

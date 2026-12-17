@@ -2013,6 +2013,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "raw-window-handle",
+ "realfft",
  "reqwest",
  "rubato",
  "serde",

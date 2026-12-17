@@ -40,6 +40,9 @@ pub fn render(meeting: &Meeting, format: Format) -> String {
             if let Some(summary) = &meeting.summary {
                 out.push_str(&format!("## Summary\n\n{}\n\n", summary.trim()));
             }
+            if !meeting.notes.trim().is_empty() {
+                out.push_str(&format!("## My notes\n\n{}\n\n", meeting.notes.trim()));
+            }
             out.push_str("## Transcript\n\n");
             for line in &meeting.lines {
                 out.push_str(&format!(

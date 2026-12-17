@@ -39,7 +39,7 @@ pub fn window_frames() -> u64 {
     MAX_PIECE_MS * PER_MS
 }
 
-fn rms(window: &[i16]) -> f32 {
+pub fn rms(window: &[i16]) -> f32 {
     let sum = window
         .iter()
         .map(|&sample| (f32::from(sample) / 32_768.0).powi(2))

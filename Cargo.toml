@@ -21,6 +21,7 @@ global-hotkey = "0.10"
 hound = "3.5"
 httpdate = "1"
 raw-window-handle = "0.6"
+realfft = "3.5"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "json", "multipart"] }
 rubato = "5.1"
 serde = { version = "1", features = ["derive"] }
@@ -42,12 +43,14 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Security_Authentication_Identity",
     "Win32_Security_Credentials",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",
+    "Win32_System_Power",
     "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
@@ -61,7 +64,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
-windows = { version = "0.62", features = ["Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage"] }
+windows = { version = "0.62", features = ["Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_UI_Accessibility"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_StationsAndDesktops"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dirs = "7"
