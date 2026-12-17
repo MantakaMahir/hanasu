@@ -131,7 +131,7 @@
           </section>
           <section id="unfinished" class="unfinished" aria-labelledby="unfinished-title" hidden>
             <header class="section-heading"><h2 id="unfinished-title">Unfinished dictations</h2></header>
-            <p class="helper">Hanasu kept these recordings because they weren’t transcribed. Transcribe them to save the text in History.</p>
+            <p class="helper">These weren’t transcribed. Transcribe them to keep the text.</p>
             <div id="unfinished-list" class="list"></div>
           </section>
           <div class="toolbar history-toolbar">
@@ -418,9 +418,9 @@
             <div class="panel settings-group" id="sync-panel" aria-labelledby="sync-title">
               <div class="setting-row path-row"><div><label for="sync-folder">Sync folder</label><p class="helper">Keep words, snippets, and styles the same on your computers through a folder you sync, like Dropbox. Keys and sign-ins stay here.</p></div><div class="field-row"><input id="sync-folder" readonly placeholder="No folder chosen" spellcheck="false"><button type="button" class="button outline" data-action="sync_choose_folder"><span data-icon="folder"></span>Choose folder</button><button type="button" class="button quiet" id="sync-stop" data-action="sync_stop" hidden>Stop syncing</button></div></div>
               <div class="setting-row" id="sync-status-row" hidden><div><strong>Status</strong><p id="sync-status" class="helper" role="status"></p></div><button type="button" class="button outline" id="sync-now" data-action="sync_now"><span data-icon="refresh"></span>Sync now</button></div>
-              <div class="setting-row path-row" id="sync-passphrase-row" hidden><label for="sync-passphrase">Passphrase <span class="helper">(optional)</span></label><p class="helper" id="sync-passphrase-help">Encrypt everything Hanasu writes to the folder. Use the same passphrase on every computer.</p><div class="field-row"><input id="sync-passphrase" type="password" maxlength="200" autocomplete="new-password" spellcheck="false" placeholder="Not encrypted"><button type="button" class="button quiet" id="sync-remove-passphrase" data-action="sync_remove_passphrase" hidden>Stop encrypting</button></div></div>
-              <label class="switch-row setting-row" id="sync-preferences-row" hidden><span><strong>Sync preferences</strong><small>The selected style, languages, shortcut behavior, trailing space, and theme.</small></span><input id="sync-preferences" type="checkbox" role="switch"></label>
-              <label class="switch-row setting-row" id="sync-history-row" hidden><span><strong>Sync history</strong><small>Saved transcripts, without recordings. Deleting a dictation deletes it on every computer.</small></span><input id="sync-history" type="checkbox" role="switch"></label>
+              <div class="setting-row path-row" id="sync-passphrase-row" hidden><div><label for="sync-passphrase">Passphrase <span class="helper">(optional)</span></label><p class="helper" id="sync-passphrase-help">Use the same one on every computer.</p></div><div class="field-row"><input id="sync-passphrase" type="password" maxlength="200" autocomplete="new-password" spellcheck="false" placeholder="Not encrypted"><button type="button" class="button quiet" id="sync-remove-passphrase" data-action="sync_remove_passphrase" hidden>Stop encrypting</button></div></div>
+              <label class="switch-row setting-row" id="sync-preferences-row" hidden><span><strong>Sync preferences</strong><small>Style, languages, shortcut, and theme.</small></span><input id="sync-preferences" type="checkbox" role="switch"></label>
+              <label class="switch-row setting-row" id="sync-history-row" hidden><span><strong>Sync history</strong><small>Deleting a dictation deletes it everywhere.</small></span><input id="sync-history" type="checkbox" role="switch"></label>
             </div>
             <h2 class="group-heading" id="team-title">Team dictionary</h2>
             <div class="panel settings-group" id="team-panel" aria-labelledby="team-title">
@@ -429,7 +429,7 @@
             <h2 class="group-heading" id="pro-title">Hanasu Pro</h2>
             <div id="license-panel" class="panel settings-group" role="group" aria-labelledby="pro-title">
               <div class="setting-row"><div><strong id="license-plan"></strong><p id="license-detail" class="helper"></p></div><button type="button" class="button outline" id="license-pro" data-action="open_pro">About Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" id="license-remove" data-action="remove_license" hidden>Remove license</button></div>
-              <div class="setting-row path-row" id="license-entry"><div><label for="license-key">License key</label><p class="helper">Checked on this computer, without an account or internet connection.</p></div><div class="field-row"><input id="license-key" form="license-form" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="HANASU-…" required><button type="submit" form="license-form" class="button outline">Activate</button></div></div>
+              <div class="setting-row path-row" id="license-entry"><div><label for="license-key">License key</label><p class="helper">Works offline.</p></div><div class="field-row"><input id="license-key" form="license-form" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="HANASU-…" required><button type="submit" form="license-form" class="button outline">Activate</button></div></div>
             </div>
             <details class="disclosure" id="advanced-settings">
               <summary><h2>Advanced</h2></summary>
@@ -442,10 +442,10 @@
               </div>
               <h2 class="group-heading" id="advanced-history-title">History</h2>
               <div class="panel settings-group" aria-labelledby="advanced-history-title">
-                <label class="switch-row setting-row"><span><strong>Save dictation history</strong><small>Save new transcripts on this device. Existing entries stay in History.</small></span><input id="save-history" type="checkbox" role="switch"></label>
-                <label class="switch-row setting-row"><span><strong>Save recordings</strong><small>Keep audio locally for playback and re-transcription.</small></span><input id="save-recordings" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Save dictation history</strong></span><input id="save-history" type="checkbox" role="switch"></label>
+                <label class="switch-row setting-row"><span><strong>Save recordings</strong></span><input id="save-recordings" type="checkbox" role="switch"></label>
                 <div class="setting-row"><div><label for="history-limit">History limit</label><p class="helper">Favorites don’t count toward the limit.</p></div><select id="history-limit"><option>25</option><option>50</option><option>100</option><option>200</option><option>500</option></select></div>
-                <div class="setting-row"><div><label for="recording-days">Recording retention</label><p class="helper">Favorites keep their audio. Expiry leaves the transcript in History.</p></div><select id="recording-days"><option value="">Until the entry is deleted</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
+                <div class="setting-row"><div><label for="recording-days">Recording retention</label><p class="helper">Favorites keep theirs.</p></div><select id="recording-days"><option value="">Until the entry is deleted</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
               </div>
             </details>
             <div class="form-actions settings-save"><p id="settings-status" class="helper" role="status">Settings save automatically.</p><button type="button" class="button quiet" data-action="quit">Quit Hanasu</button></div>
@@ -485,7 +485,7 @@
     <form method="dialog" class="dialog-actions"><button class="button quiet" value="cancel">Cancel</button><button class="button primary" value="confirm" autofocus>Everyone agrees, start</button></form>
   </dialog>
   <dialog id="entry-dialog" aria-labelledby="entry-title">
-    <div class="dialog-top"><h2 id="entry-title" class="sr-only">Dictation</h2><p class="helper" id="entry-meta"></p><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
+    <div class="dialog-top"><div class="entry-head"><h2 id="entry-title">Dictation</h2><div class="entry-tags" id="entry-meta"></div></div><button type="button" class="icon-button" data-action="close_entry" aria-label="Close dictation"><span data-icon="close"></span></button></div>
     <textarea id="entry-text" class="entry-text" rows="1" aria-label="Dictation text"></textarea>
     <footer class="dialog-actions"><button type="button" class="button quiet" data-action="delete_open_entry"><span data-icon="trash"></span>Delete</button><select id="entry-export" class="export-select" aria-label="Export transcript"><option value="">Export</option><option value="txt">Text (.txt)</option><option value="md">Markdown (.md)</option><option value="srt">Subtitles (.srt)</option></select><button type="button" class="button primary" data-action="copy_open_entry"><span data-icon="copy"></span>Copy text</button></footer>
     <section id="entry-suggestions" class="entry-suggestions" aria-labelledby="entry-suggestions-title" hidden>

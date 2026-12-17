@@ -394,7 +394,7 @@ select option { background: var(--surface); color: var(--foreground); }
 .unfinished > .helper { margin: 0 0 .625rem; }
 .history-toolbar { justify-content: flex-start; }
 .history-toolbar .search-field { max-width: none; }
-.history-date { margin: 1.5rem 0 .5rem; font-size: .8125rem; font-weight: 500; color: var(--secondary); }
+.history-date { margin: 1.5rem 0 .5rem; font-size: .875rem; font-weight: 500; color: var(--secondary); }
 .history-list .row { align-items: flex-start; }
 .history-list .row-actions { flex-wrap: wrap; }
 .recording-controls { margin-top: .625rem; max-width: 25rem; }
@@ -410,7 +410,7 @@ select option { background: var(--surface); color: var(--foreground); }
 /* Audio and video files on History */
 .file-queue { padding: 1rem 1.125rem; margin-bottom: 1.25rem; }
 .file-queue-top { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem 1rem; flex-wrap: wrap; }
-.file-queue-top h2 { font-size: .875rem; }
+.file-queue-top h2 { font-size: .9375rem; }
 .file-queue-top .helper { margin-top: .25rem; max-width: 60ch; }
 .file-destination { display: flex; align-items: center; gap: .5rem; font-size: .875rem; color: var(--secondary); }
 .file-destination select { width: auto; }

@@ -262,7 +262,7 @@ function entryRow(entry, full = false) {
   const said = new Date(entry.created_at);
   // History groups rows under their date, so the row needs only the time.
   const meta = rowMeta(entry, full && !Number.isNaN(said.getTime()) ? shortTime.format(said) : undefined);
-  summary.append(open, el("p", "helper", full && style ? `${meta} · ${style}` : meta));
+  summary.append(open, el("p", "helper row-meta", full && style ? `${meta} · ${style}` : meta));
   const actions = el("div", "row-actions");
   actions.append(iconButton("copy", "Copy transcript", "copy", { id: entry.id }));
   if (full) {
@@ -1151,9 +1151,8 @@ function renderState(next) {
   }
   $("clear-history").disabled = !state.history.length;
   const { save_history, save_recordings } = state.settings;
-  $("history-description").textContent = !save_history ? "New dictations aren’t saved. You can turn history on in Settings → Advanced."
-    : save_recordings ? "Text and audio are saved on this device."
-    : "Only the text is saved. To keep the audio too, turn on Save recordings in Settings → Advanced.";
+  $("history-description").textContent = !save_history ? "History is off. Turn it on in Settings → Advanced."
+    : save_recordings ? "Text and audio, saved on this computer." : "";
   $("open-recordings").hidden = !(save_history && save_recordings) && !state.history.some((entry) => entry.has_recording);
   const query = $("history-search").value;
   if (query.trim()) send("search_history", { query });
@@ -1228,7 +1227,10 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
 
 function showEntry(entry) {
   currentEntry = entry;
-  $("entry-meta").textContent = rowMeta(entry);
+  const words = `${prettyNumber.format(entry.words)} ${entry.words === 1 ? "word" : "words"}`;
+  const length = entry.audio_ms >= 1000 ? `${Math.round(entry.audio_ms / 1000)} sec` : "Under a second";
+  $("entry-title").textContent = dateText(entry);
+  $("entry-meta").replaceChildren(...[words, length, promptNames[entry.style]].filter(Boolean).map((text) => el("span", "entry-tag", text)));
   $("entry-text").value = entry.text;
   // The app drops messages over 16 KB, so a very long dictation stays read-only.
   const size = new TextEncoder().encode(JSON.stringify(entry.text)).length;
