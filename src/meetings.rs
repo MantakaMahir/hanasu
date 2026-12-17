@@ -11,6 +11,8 @@ pub mod calls;
 pub mod capture;
 pub mod chats;
 pub mod chunks;
+#[allow(dead_code)]
+pub mod echo;
 pub mod export;
 pub mod folders;
 pub mod made_up;
