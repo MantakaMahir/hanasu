@@ -1,7 +1,9 @@
+use crate::assist::AssistOptions;
+use crate::cleanup::Strength;
 use crate::library::{Snippet, Style};
 #[cfg(windows)]
 use crate::settings::wide;
-use crate::settings::{AdvancedOptions, DictationOptions, Theme};
+use crate::settings::{AdvancedOptions, CleanupEngine, DictationOptions, Theme};
 #[cfg(windows)]
 use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
@@ -121,15 +123,32 @@ pub enum Command {
         style: Style,
         custom_id: Option<u32>,
     },
+    SaveCleanupEngine {
+        engine: CleanupEngine,
+    },
+    SelectTextModel {
+        id: String,
+    },
+    SaveCleanupStrength {
+        strength: Strength,
+    },
     /// Asks for the apps that have a window open, to choose one for an app style.
     ListApps,
     SaveAppStyle {
         app: String,
         style: Style,
         custom_id: Option<u32>,
+        #[serde(default)]
+        site: Option<String>,
     },
     DeleteAppStyle {
         app: String,
+        #[serde(default)]
+        site: Option<String>,
+    },
+    /// Edit by voice, quick edits, the assistant, and extra cleanup rules.
+    SaveAssist {
+        assist: AssistOptions,
     },
     ActivateLicense {
         key: String,
@@ -151,16 +170,18 @@ pub enum Command {
     DeleteEntry {
         id: u64,
     },
-    EditEntry {
-        id: u64,
-        text: String,
-    },
     FavoriteEntry {
         id: u64,
     },
     OpenRecordings,
     TranscribeFile,
     Retranscribe {
+        id: u64,
+    },
+    TranscribeUnfinished {
+        id: u64,
+    },
+    DeleteUnfinished {
         id: u64,
     },
     PlayRecording {
@@ -184,8 +205,41 @@ pub enum Command {
     DeleteSnippet {
         trigger: String,
     },
+    /// Saves a corrected transcript and answers with words to learn from it.
+    EditEntry {
+        id: u64,
+        text: String,
+    },
+    StarWord {
+        word: String,
+    },
+    SaveReplacement {
+        previous: Option<String>,
+        from: String,
+        to: String,
+    },
+    DeleteReplacement {
+        from: String,
+    },
+    /// Picks one preferred language for the next dictations, or None for all.
+    SetLanguage {
+        code: Option<String>,
+    },
+    /// The page's time zone, so stats count days on the user's calendar.
+    SetTimeZone {
+        offset_minutes: i32,
+    },
+    ClearStats,
+    ExportWords,
+    ImportWords,
+    /// Private sync and the team folder; see `sync::SyncCommand`.
+    Sync(crate::sync::SyncCommand),
     ToggleRecording,
     CancelRecording,
+    /// Everything in the Meetings view.
+    Meeting {
+        request: crate::meetings::Request,
+    },
     /// The page draws its own title bar on Windows.
     Window {
         action: WindowAction,
@@ -399,6 +453,153 @@ impl Dashboard {
         (result as isize > 32).then_some(()).ok_or(())
     }
 
+    #[cfg(windows)]
+    fn words_dialog(&self, save: bool) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::UI::Controls::Dialogs::*;
+
+        let mut file = vec![0_u16; 32_768];
+        if save {
+            let name = wide(crate::transfer::DEFAULT_NAME);
+            file[..name.len()].copy_from_slice(&name);
+        }
+        let (filter, title) = if save {
+            (wide("JSON\0*.json\0"), wide("Export words and snippets"))
+        } else {
+            (
+                wide(
+                    "Word lists (*.json, *.csv, *.txt)\0*.json;*.csv;*.tsv;*.txt\0All files\0*.*\0",
+                ),
+                wide("Import words and snippets"),
+            )
+        };
+        let extension = wide("json");
+        let mut dialog = OPENFILENAMEW {
+            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: self.hwnd(),
+            lpstrFilter: filter.as_ptr(),
+            lpstrFile: file.as_mut_ptr(),
+            nMaxFile: file.len() as u32,
+            lpstrTitle: title.as_ptr(),
+            lpstrDefExt: if save { extension.as_ptr() } else { null() },
+            Flags: OFN_PATHMUSTEXIST
+                | OFN_NOCHANGEDIR
+                | OFN_EXPLORER
+                | if save {
+                    OFN_OVERWRITEPROMPT
+                } else {
+                    OFN_FILEMUSTEXIST
+                },
+            ..Default::default()
+        };
+        let chosen = unsafe {
+            if save {
+                GetSaveFileNameW(&mut dialog)
+            } else {
+                GetOpenFileNameW(&mut dialog)
+            }
+        };
+        if chosen == 0 {
+            return if unsafe { CommDlgExtendedError() } == 0 {
+                Ok(None)
+            } else {
+                Err("Couldn't open the file picker.")
+            };
+        }
+        let len = file
+            .iter()
+            .position(|&value| value == 0)
+            .unwrap_or(file.len());
+        Ok(Some(std::ffi::OsString::from_wide(&file[..len]).into()))
+    }
+
+    #[cfg(target_os = "macos")]
+    fn words_dialog(&self, save: bool) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSSavePanel};
+        use objc2_foundation::{NSArray, NSString};
+
+        let error = "Couldn't open the file picker.";
+        let main = objc2::MainThreadMarker::new().ok_or(error)?;
+        let panel = if save {
+            let panel = NSSavePanel::savePanel(main);
+            panel.setNameFieldStringValue(&NSString::from_str(crate::transfer::DEFAULT_NAME));
+            panel.setPrompt(Some(&NSString::from_str("Export")));
+            panel
+        } else {
+            let panel = NSOpenPanel::openPanel(main);
+            panel.setPrompt(Some(&NSString::from_str("Import")));
+            #[allow(deprecated)] // The replacement needs another framework for the same filter.
+            panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[
+                NSString::from_str("json"),
+                NSString::from_str("csv"),
+                NSString::from_str("tsv"),
+                NSString::from_str("txt"),
+            ])));
+            objc2::rc::Retained::into_super(panel)
+        };
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        panel
+            .URL()
+            .and_then(|url| url.path())
+            .map(|path| Some(path.to_string().into()))
+            .ok_or("Choose a local file.")
+    }
+
+    #[cfg(target_os = "linux")]
+    fn words_dialog(&self, save: bool) -> Result<Option<std::path::PathBuf>, &'static str> {
+        use gtk::prelude::{FileChooserExt, NativeDialogExt};
+        use tao::platform::unix::WindowExtUnix;
+
+        let dialog = gtk::FileChooserNative::new(
+            Some(if save {
+                "Export words and snippets"
+            } else {
+                "Import words and snippets"
+            }),
+            Some(self.window.gtk_window()),
+            if save {
+                gtk::FileChooserAction::Save
+            } else {
+                gtk::FileChooserAction::Open
+            },
+            Some(if save { "Export" } else { "Import" }),
+            Some("Cancel"),
+        );
+        if save {
+            dialog.set_do_overwrite_confirmation(true);
+            dialog.set_current_name(crate::transfer::DEFAULT_NAME);
+        } else {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("Word lists"));
+            for pattern in [
+                "*.[jJ][sS][oO][nN]",
+                "*.[cC][sS][vV]",
+                "*.[tT][sS][vV]",
+                "*.[tT][xX][tT]",
+            ] {
+                filter.add_pattern(pattern);
+            }
+            dialog.add_filter(filter);
+        }
+        if dialog.run() == gtk::ResponseType::Accept {
+            dialog.filename().map(Some).ok_or("Choose a local file.")
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Asks where to save the exported words and snippets.
+    pub fn save_words_file(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
+        self.words_dialog(true)
+    }
+
+    /// Asks for a word list or snippet file to import.
+    pub fn pick_words_file(&self) -> Result<Option<std::path::PathBuf>, &'static str> {
+        self.words_dialog(false)
+    }
+
     pub fn event(&self, kind: &str, data: impl serde::Serialize) {
         if let Ok(payload) =
             serde_json::to_string(&serde_json::json!({ "type": kind, "data": data }))
@@ -519,6 +720,19 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/app.js"),
         ),
+        "/words.css" => ("text/css; charset=utf-8", include_bytes!("../ui/words.css")),
+        "/words.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/words.js"),
+        ),
+        "/meetings.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/meetings.js"),
+        ),
+        "/meetings.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../ui/meetings.css"),
+        ),
         "/notes.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/notes.js"),
@@ -526,6 +740,10 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/files.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/files.js"),
+        ),
+        "/sync.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/sync.js"),
         ),
         "/fonts/inter.woff2" => ("font/woff2", include_bytes!("../ui/fonts/inter.woff2")),
         "/fonts/inter-OFL.txt" => (

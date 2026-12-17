@@ -1,17 +1,22 @@
+use crate::clip;
+use crate::media;
+use crate::recovery::Spool;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample};
-use rubato::audioadapter_buffers::direct::InterleavedSlice;
-use rubato::{Fft, FixedSync, Resampler};
 use serde::Serialize;
-use std::io::{Cursor, Read, Seek};
+use std::io::{Read, Seek};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const MAX_RECORDING: Duration = Duration::from_secs(5 * 60);
-const WAV_RATE: u32 = 16_000;
+pub const MAX_RECORDING: Duration = Duration::from_secs(30 * 60);
+const WAV_RATE: u32 = clip::RATE;
 const NO_INPUT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long the microphone may send only silence before Hanasu warns about it.
+pub const SILENCE_WARNING: Duration = Duration::from_secs(4);
+pub const SILENT: &str = "The microphone recorded only silence. Check that it isn't muted and that the right one is selected in Settings → Sound.";
+const RESAMPLE_ERROR: &str = "Couldn't resample microphone audio.";
 
 #[cfg(windows)]
 pub struct OutputMute {
@@ -179,11 +184,13 @@ pub struct OutputDevice {
 #[derive(Serialize, Default)]
 pub struct Devices {
     pub microphones: Vec<Microphone>,
+    /// The microphone the system uses by default, when Hanasu can tell.
+    pub default_microphone: Option<String>,
     pub default_channels: u16,
     pub outputs: Vec<OutputDevice>,
 }
 
-fn audio_host() -> cpal::Host {
+pub(crate) fn audio_host() -> cpal::Host {
     #[cfg(target_os = "linux")]
     if let Ok(host) = cpal::host_from_id(cpal::HostId::PulseAudio)
         && host.default_input_device().is_some()
@@ -208,8 +215,12 @@ pub fn devices() -> Result<Devices, &'static str> {
             })
         })
         .collect();
-    let default_channels = host
-        .default_input_device()
+    let default_input = host.default_input_device();
+    let default_microphone = default_input
+        .as_ref()
+        .and_then(|device| device.id().ok())
+        .map(|id| id.to_string());
+    let default_channels = default_input
         .and_then(|device| device.default_input_config().ok())
         .map_or(0, |config| config.channels());
     let outputs = host
@@ -226,45 +237,113 @@ pub fn devices() -> Result<Devices, &'static str> {
         .collect();
     Ok(Devices {
         microphones,
+        default_microphone,
         default_channels,
         outputs,
     })
 }
 
-fn find_device(id: &str) -> Option<cpal::Device> {
+pub(crate) fn find_device(id: &str) -> Option<cpal::Device> {
     let id: cpal::DeviceId = id.parse().ok()?;
     cpal::host_from_id(id.host()).ok()?.device_by_id(&id)
 }
 
+/// Recorded or imported audio as 16 kHz mono 16-bit samples.
 pub struct Clip {
-    pub wav: Vec<u8>,
+    pub pcm: Vec<i16>,
     pub audio_ms: u64,
 }
 
+impl Clip {
+    pub fn new(pcm: Vec<i16>) -> Self {
+        Self {
+            audio_ms: clip::audio_ms(pcm.len()),
+            pcm,
+        }
+    }
+}
+
+fn pcm_sample(sample: f32) -> i16 {
+    let sample = if sample.is_finite() { sample } else { 0.0 };
+    (sample.clamp(-1.0, 1.0) * 32_768.0).round() as i16
+}
+
+/// Turns mono audio at any rate into 16 kHz samples a piece at a time, so a long
+/// recording never needs its full native-rate audio in memory. The resampling itself is
+/// shared with file transcription in `media.rs`.
+struct Downsampler {
+    resample: media::Resample,
+    scratch: Vec<f32>,
+}
+
+impl Downsampler {
+    fn new(rate: u32) -> Result<Self, &'static str> {
+        Ok(Self {
+            resample: media::Resample::new(rate).map_err(|_| RESAMPLE_ERROR)?,
+            scratch: Vec::new(),
+        })
+    }
+
+    fn push(&mut self, input: &[f32], pcm: &mut Vec<i16>) -> Result<(), &'static str> {
+        let result = self
+            .resample
+            .push(input, &mut self.scratch)
+            .map_err(|_| RESAMPLE_ERROR);
+        pcm.extend(self.scratch.drain(..).map(pcm_sample));
+        result
+    }
+
+    /// Resamples what's left, so the output covers exactly the input's duration.
+    fn finish(&mut self, pcm: &mut Vec<i16>) -> Result<(), &'static str> {
+        let result = self
+            .resample
+            .finish(&mut self.scratch)
+            .map_err(|_| RESAMPLE_ERROR);
+        pcm.extend(self.scratch.drain(..).map(pcm_sample));
+        result
+    }
+}
+
+/// Audio from the microphone callback that the worker hasn't collected yet.
+#[derive(Default)]
+struct Capture {
+    fresh: Vec<f32>,
+    /// Mono frames captured so far.
+    frames: usize,
+}
+
 pub struct Recording {
-    stream: cpal::Stream,
-    samples: Arc<Mutex<Vec<f32>>>,
+    stream: Option<cpal::Stream>,
+    capture: Arc<Mutex<Capture>>,
     failure: Arc<OnceLock<ErrorKind>>,
     opened_at: Instant,
-    rate: u32,
-    channels: usize,
+    downsampler: Downsampler,
+    collected: Vec<f32>,
+    pcm: Vec<i16>,
+    loudest: u16,
+    spool: Option<Spool>,
+    fell_back: bool,
 }
 
 impl Recording {
+    /// Opens the microphone. When the chosen microphone is missing, the system default
+    /// is used instead and `fell_back` reports it.
     pub fn start(
         microphone: Option<&str>,
         channel: Option<u16>,
         level: &Arc<AtomicU32>,
+        spool: Option<&Path>,
     ) -> Result<Self, &'static str> {
-        let device = if let Some(id) = microphone {
-            find_device(id).ok_or(
-                "The selected microphone is unavailable. Choose another in Settings → Recording.",
-            )?
-        } else {
-            audio_host()
-                .default_input_device()
-                .ok_or("No default microphone is available. Choose an input in Settings → Recording.")?
+        let selected = microphone.and_then(find_device);
+        let fell_back = microphone.is_some() && selected.is_none();
+        let device = match selected {
+            Some(device) => device,
+            None => audio_host().default_input_device().ok_or(
+                "No microphone is available. Connect one or choose an input in Settings → Sound.",
+            )?,
         };
+        // A channel chosen for the missing microphone means nothing on the default one.
+        let channel = channel.filter(|_| !fell_back);
         let native = device
             .default_input_config()
             .map_err(|error| microphone_error(error.kind()))?;
@@ -281,33 +360,19 @@ impl Recording {
                 "That input channel isn't available on this microphone. Choose another in Settings.",
             );
         }
-        let channels = if channel.is_some() {
-            1
-        } else {
-            usize::from(config.channels)
-        };
-        let max_samples = (config.sample_rate as usize)
-            .checked_mul(channels)
-            .and_then(|size| size.checked_mul(MAX_RECORDING.as_secs() as usize))
+        let max_frames = (config.sample_rate as usize)
+            .checked_mul(MAX_RECORDING.as_secs() as usize)
+            .filter(|_| config.channels > 0)
             .filter(|&size| size > 0)
             .ok_or("The microphone reported an invalid sample rate or channel count.")?;
-        let mut buffer = Vec::new();
-        buffer
-            .try_reserve_exact(max_samples)
-            .map_err(|_| "Not enough memory for this microphone format.")?;
-        let samples = Arc::new(Mutex::new(buffer));
+        let downsampler = Downsampler::new(config.sample_rate)?;
+        let capture = Arc::new(Mutex::new(Capture::default()));
         let failure = Arc::new(OnceLock::new());
 
         macro_rules! stream {
             ($sample:ty) => {
                 build_stream::<$sample>(
-                    &device,
-                    config,
-                    &samples,
-                    &failure,
-                    level,
-                    max_samples,
-                    channel,
+                    &device, config, &capture, &failure, level, max_frames, channel,
                 )
             };
         }
@@ -332,13 +397,49 @@ impl Recording {
             .map_err(|error| microphone_error(error.kind()))?;
 
         Ok(Self {
-            stream,
-            samples,
+            stream: Some(stream),
+            capture,
             failure,
             opened_at: Instant::now(),
-            rate: config.sample_rate,
-            channels,
+            downsampler,
+            collected: Vec::new(),
+            pcm: Vec::new(),
+            loudest: 0,
+            spool: spool.map(Spool::create),
+            fell_back,
         })
+    }
+
+    pub fn fell_back(&self) -> bool {
+        self.fell_back
+    }
+
+    /// Moves audio from the microphone callback into the 16 kHz recording and its file.
+    pub fn collect(&mut self) -> Result<(), &'static str> {
+        if let Ok(mut capture) = self.capture.lock() {
+            std::mem::swap(&mut capture.fresh, &mut self.collected);
+        }
+        let start = self.pcm.len();
+        let result = self.downsampler.push(&self.collected, &mut self.pcm);
+        self.collected.clear();
+        self.store(start);
+        result
+    }
+
+    fn store(&mut self, start: usize) {
+        let added = &self.pcm[start..];
+        self.loudest = added
+            .iter()
+            .map(|sample| sample.unsigned_abs())
+            .fold(self.loudest, u16::max);
+        if let Some(spool) = &mut self.spool {
+            spool.append(added);
+        }
+    }
+
+    /// Whether the microphone has been open this long and sent nothing but silence.
+    pub fn silent_for(&self, time: Duration) -> bool {
+        self.opened_at.elapsed() >= time && self.loudest <= clip::SILENT_PEAK
     }
 
     pub fn failure(&self) -> Option<&'static str> {
@@ -346,28 +447,42 @@ impl Recording {
             return Some(microphone_error(kind));
         }
         if self.opened_at.elapsed() >= NO_INPUT_TIMEOUT
-            && self.samples.lock().is_ok_and(|samples| samples.is_empty())
+            && self.capture.lock().is_ok_and(|capture| capture.frames == 0)
         {
             return Some(
-                "The microphone sent no audio. Check the input level and selected microphone in Settings → Recording.",
+                "The microphone sent no audio. Check the input level and selected microphone in Settings → Sound.",
             );
         }
         None
     }
 
-    pub fn finish(self) -> Result<Option<Clip>, &'static str> {
-        drop(self.stream);
+    /// Returns a function that encodes the last part of the recording so far, for the
+    /// live preview, on whichever thread calls it. Recording continues meanwhile.
+    pub fn snapshot(&self) -> impl FnOnce() -> Option<Vec<u8>> + Send + 'static {
+        const LONGEST: usize = 30 * WAV_RATE as usize;
+        let pcm = self.pcm[self.pcm.len().saturating_sub(LONGEST)..].to_vec();
+        move || {
+            if pcm.len() < (WAV_RATE / 2) as usize {
+                return None;
+            }
+            clip::wav(&pcm).ok()
+        }
+    }
+
+    pub fn finish(mut self) -> Result<Option<Clip>, &'static str> {
+        drop(self.stream.take());
         if let Some(&kind) = self.failure.get() {
             return Err(microphone_error(kind));
         }
-        let samples = std::mem::take(&mut *self.samples.lock().unwrap_or_else(|e| e.into_inner()));
+        self.collect()?;
+        let start = self.pcm.len();
+        self.downsampler.finish(&mut self.pcm)?;
+        self.store(start);
         // A quick tap may deliver no audio or only a partial input buffer.
-        if samples.len() / self.channels < (self.rate / 10) as usize {
+        if self.pcm.len() < (WAV_RATE / 10) as usize {
             return Ok(None);
         }
-        let wav = encode_wav(&samples, self.channels, self.rate)?;
-        let audio_ms = (samples.len() / self.channels) as u64 * 1000 / u64::from(self.rate);
-        Ok(Some(Clip { wav, audio_ms }))
+        Ok(Some(Clip::new(std::mem::take(&mut self.pcm))))
     }
 }
 
@@ -401,36 +516,43 @@ impl Loudness {
 fn build_stream<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
-    samples: &Arc<Mutex<Vec<f32>>>,
+    capture: &Arc<Mutex<Capture>>,
     failure: &Arc<OnceLock<ErrorKind>>,
     level: &Arc<AtomicU32>,
-    max_samples: usize,
+    max_frames: usize,
     channel: Option<usize>,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
-    let samples = Arc::clone(samples);
+    let capture = Arc::clone(capture);
     let failure = Arc::clone(failure);
     let level = Arc::clone(level);
     let channels = usize::from(config.channels);
     device.build_input_stream(
         config,
         move |data: &[T], _| {
-            if let Ok(mut buffer) = samples.lock() {
-                let remaining = max_samples - buffer.len();
-                let start = buffer.len();
+            if let Ok(mut capture) = capture.lock() {
+                let remaining = max_frames.saturating_sub(capture.frames);
+                let start = capture.fresh.len();
+                let frames = data.chunks_exact(channels).take(remaining);
                 if let Some(channel) = channel {
-                    buffer.extend(
-                        data.chunks_exact(channels)
-                            .take(remaining)
-                            .map(|frame| frame[channel].to_sample::<f32>()),
-                    );
+                    capture
+                        .fresh
+                        .extend(frames.map(|frame| frame[channel].to_sample::<f32>()));
                 } else {
-                    buffer.extend(data.iter().take(remaining).map(|s| s.to_sample::<f32>()));
+                    capture.fresh.extend(frames.map(|frame| {
+                        frame
+                            .iter()
+                            .map(|sample| sample.to_sample::<f32>())
+                            .sum::<f32>()
+                            / channels as f32
+                    }));
                 }
-                let peak = buffer[start..]
+                let added = capture.fresh.len() - start;
+                capture.frames += added;
+                let peak = capture.fresh[start..]
                     .iter()
                     .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
                 level.store((peak.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
@@ -451,19 +573,19 @@ fn note_capture_notification(failure: &OnceLock<ErrorKind>, kind: ErrorKind) {
     }
 }
 
-fn microphone_error(kind: ErrorKind) -> &'static str {
+pub(crate) fn microphone_error(kind: ErrorKind) -> &'static str {
     match kind {
         ErrorKind::DeviceNotAvailable => {
-            "The microphone is no longer available. Reconnect it or choose another in Settings → Recording."
+            "The microphone is no longer available. Reconnect it or choose another in Settings → Sound."
         }
         ErrorKind::PermissionDenied => {
             "Microphone access is blocked. Allow desktop apps to use the microphone in your system settings."
         }
         ErrorKind::DeviceBusy => {
-            "The microphone is busy. Close the other app using it or choose another input in Settings → Recording."
+            "The microphone is busy. Close the other app using it or choose another input in Settings → Sound."
         }
         ErrorKind::StreamInvalidated => {
-            "The microphone connection changed. Try again or choose an input in Settings → Recording."
+            "The microphone connection changed. Try again or choose an input in Settings → Sound."
         }
         ErrorKind::UnsupportedConfig => {
             "This microphone's audio format isn't supported. Change its format in system sound settings or choose another input."
@@ -471,33 +593,91 @@ fn microphone_error(kind: ErrorKind) -> &'static str {
         ErrorKind::HostUnavailable => {
             "The system audio service isn't available. Check your system sound settings."
         }
-        _ => "Couldn't record from the microphone. Check your input in Settings → Recording.",
+        _ => "Couldn't record from the microphone. Check your input in Settings → Sound.",
     }
 }
 
+const WAV_ERROR: &str = "Couldn't read that WAV file. Choose a PCM or float WAV recording.";
+const WAV_TOO_LONG: &str = "Choose a WAV recording up to 30 minutes long.";
+
+/// Reads a WAV file of any supported format straight into 16 kHz mono, a block at a time.
 pub fn load_clip(path: &Path) -> Result<Clip, &'static str> {
-    let error = "Couldn't read that WAV file. Choose a PCM or float WAV recording.";
-    let file = std::fs::File::open(path).map_err(|_| error)?;
-    let (samples, channels, rate) = read_wav(std::io::BufReader::new(file))?;
-    let audio_ms = (samples.len() / channels) as u64 * 1000 / u64::from(rate);
-    if audio_ms < 100 {
+    let file = std::fs::File::open(path).map_err(|_| WAV_ERROR)?;
+    let mut reader = hound::WavReader::new(std::io::BufReader::new(file)).map_err(|_| WAV_ERROR)?;
+    let spec = check_wav(&reader)?;
+    let channels = usize::from(spec.channels);
+    let mut downsampler = Downsampler::new(spec.sample_rate)?;
+    let mut pcm = Vec::new();
+    match spec.sample_format {
+        hound::SampleFormat::Float => downmix(
+            reader.samples::<f32>(),
+            channels,
+            &mut downsampler,
+            &mut pcm,
+        )?,
+        hound::SampleFormat::Int => {
+            let scale = 2.0_f32.powi(i32::from(spec.bits_per_sample) - 1);
+            downmix(
+                reader
+                    .samples::<i32>()
+                    .map(|sample| sample.map(|value| value as f32 / scale)),
+                channels,
+                &mut downsampler,
+                &mut pcm,
+            )?
+        }
+    }
+    let clip = Clip::new(pcm);
+    if clip.audio_ms < 100 {
         return Err("Choose a WAV recording at least a tenth of a second long.");
     }
-    Ok(Clip {
-        wav: encode_wav(&samples, channels, rate)?,
-        audio_ms,
-    })
+    Ok(clip)
 }
 
-fn read_wav(reader: impl Read + Seek) -> Result<(Vec<f32>, usize, u32), &'static str> {
-    let error = "Couldn't read that WAV file. Choose a PCM or float WAV recording.";
-    let mut reader = hound::WavReader::new(reader).map_err(|_| error)?;
+fn check_wav<R: Read>(reader: &hound::WavReader<R>) -> Result<hound::WavSpec, &'static str> {
     let spec = reader.spec();
     if !(1..=32).contains(&spec.channels) || !(1000..=192_000).contains(&spec.sample_rate) {
         return Err("Choose a WAV file with a supported sample rate and channel count.");
     }
-    if reader.duration() > spec.sample_rate * 600 || reader.len() > 32_000_000 {
-        return Err("Choose a WAV file up to 10 minutes and 32 million audio samples.");
+    if u64::from(reader.duration())
+        > u64::from(spec.sample_rate) * MAX_RECORDING.as_secs() + u64::from(spec.sample_rate)
+    {
+        return Err(WAV_TOO_LONG);
+    }
+    Ok(spec)
+}
+
+fn downmix(
+    samples: impl Iterator<Item = Result<f32, hound::Error>>,
+    channels: usize,
+    downsampler: &mut Downsampler,
+    pcm: &mut Vec<i16>,
+) -> Result<(), &'static str> {
+    const BLOCK: usize = 8192;
+    let mut frame = Vec::with_capacity(channels);
+    let mut mono = Vec::with_capacity(BLOCK);
+    for sample in samples {
+        let sample = sample.map_err(|_| WAV_ERROR)?;
+        frame.push(if sample.is_finite() { sample } else { 0.0 });
+        if frame.len() == channels {
+            mono.push(frame.iter().sum::<f32>() / channels as f32);
+            frame.clear();
+            if mono.len() == BLOCK {
+                downsampler.push(&mono, pcm)?;
+                mono.clear();
+            }
+        }
+    }
+    downsampler.push(&mono, pcm)?;
+    downsampler.finish(pcm)
+}
+
+/// Reads a whole WAV file, for playing back a saved recording.
+fn read_wav(reader: impl Read + Seek) -> Result<(Vec<f32>, usize, u32), &'static str> {
+    let mut reader = hound::WavReader::new(reader).map_err(|_| WAV_ERROR)?;
+    let spec = check_wav(&reader)?;
+    if reader.len() > 64_000_000 {
+        return Err(WAV_TOO_LONG);
     }
     let samples = match spec.sample_format {
         hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<Vec<_>, _>>(),
@@ -509,7 +689,7 @@ fn read_wav(reader: impl Read + Seek) -> Result<(Vec<f32>, usize, u32), &'static
                 .collect()
         }
     }
-    .map_err(|_| error)?;
+    .map_err(|_| WAV_ERROR)?;
     Ok((samples, spec.channels.into(), spec.sample_rate))
 }
 
@@ -549,7 +729,7 @@ impl Playback {
         Self::start(samples, WAV_RATE, device, 0)
     }
 
-    fn start(
+    pub(crate) fn start(
         samples: Vec<f32>,
         rate: u32,
         output: Option<&str>,
@@ -569,7 +749,9 @@ impl Playback {
             return Err(error);
         }
         let frames = samples.len().checked_mul(output_rate).ok_or(error)? / rate as usize;
-        let start = (elapsed_ms.min(600_000) as usize * output_rate / 1000).min(frames);
+        let start = (elapsed_ms.min(MAX_RECORDING.as_millis() as u64) as usize * output_rate
+            / 1000)
+            .min(frames);
         let cursor = Arc::new(AtomicUsize::new(start));
         let failed = Arc::new(AtomicBool::new(false));
         macro_rules! stream {
@@ -637,52 +819,51 @@ impl Playback {
     }
 }
 
+#[cfg(test)]
 fn encode_wav(samples: &[f32], channels: usize, rate: u32) -> Result<Vec<u8>, &'static str> {
-    let mono: Vec<f32> = samples
-        .chunks_exact(channels)
-        .map(|frame| {
-            frame
-                .iter()
-                .map(|sample| if sample.is_finite() { *sample } else { 0.0 })
-                .sum::<f32>()
-                / channels as f32
-        })
-        .collect();
-    let mono = if rate == WAV_RATE {
-        mono
-    } else {
-        // The FFT resampler low-pass filters before downsampling and compensates for its delay.
-        let error = "Couldn't resample microphone audio.";
-        let mut resampler =
-            Fft::<f32>::new(rate as usize, WAV_RATE as usize, 1024, 1, FixedSync::Input)
-                .map_err(|_| error)?;
-        let input = InterleavedSlice::new(&mono, 1, mono.len()).map_err(|_| error)?;
-        resampler
-            .process_all(&input, mono.len(), None)
-            .map_err(|_| error)?
-            .take_data()
-    };
-
-    let error = "Couldn't encode the recorded audio as WAV.";
-    let mut bytes = Cursor::new(Vec::with_capacity(44 + mono.len() * 2));
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: WAV_RATE,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
-    let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(|_| error)?;
-    for sample in mono {
-        let pcm = (sample.clamp(-1.0, 1.0) * 32_768.0).round() as i16;
-        writer.write_sample(pcm).map_err(|_| error)?;
-    }
-    writer.finalize().map_err(|_| error)?;
-    Ok(bytes.into_inner())
+    let mut downsampler = Downsampler::new(rate)?;
+    let mut pcm = Vec::new();
+    downmix(
+        samples.iter().map(|&sample| Ok(sample)),
+        channels,
+        &mut downsampler,
+        &mut pcm,
+    )?;
+    clip::wav(&pcm)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn microphone_audio_resampled_in_small_pieces_keeps_its_length_and_shape() {
+        for rate in [16_000, 44_100, 48_000] {
+            let frames = rate as usize * 37 / 10;
+            let tone: Vec<f32> = (0..frames)
+                .map(|index| {
+                    (std::f32::consts::TAU * 300.0 * index as f32 / rate as f32).sin() * 0.5
+                })
+                .collect();
+            let mut downsampler = Downsampler::new(rate).unwrap();
+            let mut pcm = Vec::new();
+            for piece in tone.chunks(rate as usize / 100 + 7) {
+                downsampler.push(piece, &mut pcm).unwrap();
+            }
+            downsampler.finish(&mut pcm).unwrap();
+            assert_eq!(pcm.len(), 59_200, "rate {rate}");
+            for index in [16_000, 30_001, 50_000] {
+                let expected =
+                    (std::f32::consts::TAU * 300.0 * index as f32 / 16_000.0).sin() * 0.5;
+                let actual = f32::from(pcm[index]) / 32_768.0;
+                assert!(
+                    (actual - expected).abs() < 0.02,
+                    "rate {rate} at {index}: {actual} vs {expected}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn loudness_is_flat_in_silence_and_adapts_to_the_voice() {

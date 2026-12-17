@@ -12,11 +12,11 @@ Rust owns microphone capture, transcription, global shortcuts, storage, and past
 
 ## Users and purpose
 
-People who dictate short bursts into desktop apps, including speakers who alternate between Bangla and English. Hold a shortcut, speak, and release on Windows and Linux X11. Paste into the app in focus when the transcript is ready, with clipboard fallback. On Wayland, start and stop with a GNOME shortcut or from Home, then paste the transcript yourself.
+People who dictate short bursts into desktop apps, including speakers who alternate between Bangla and English. Hold a shortcut, speak, and release on Windows and Linux X11. Paste into the app in focus when the transcript is ready, with clipboard fallback. On Wayland, record from Home or with a start and stop shortcut held by GNOME, and paste the transcript yourself.
 
 ## Capabilities and constraints
 
-Support ChatGPT browser sign-in, open-source models that run on the device, and a separate OpenAI-compatible custom endpoint. Models are downloaded only when the user asks, and on-device audio never leaves the computer. Store the ChatGPT sign-in and custom keys in Windows Credential Manager or the Linux Secret Service keyring. Save transcript history and vocabulary locally. Recordings are kept on disk only when the user opts in. Dictionary hints may travel with the recording. Snippets are applied locally, and cleanup styles send text to ChatGPT when it is the provider, or to the selected chat endpoint. Use real local usage for dashboard metrics.
+Support ChatGPT browser sign-in, open-source models that run on the device, and a separate OpenAI-compatible custom endpoint. Models are downloaded only when the user asks, and on-device audio never leaves the computer. Store the ChatGPT sign-in and custom keys in Windows Credential Manager or the Linux Secret Service keyring. Save transcript history and vocabulary locally. Recordings are kept on disk only when the user opts in; until a dictation is delivered, its audio waits on disk so a crash or failed transcription doesn't lose it. Dictionary hints may travel with the recording. Snippets are applied locally, and cleanup styles send text to the selected chat endpoint, or to ChatGPT through the existing sign-in when no endpoint is connected. Polish, which carries out spoken corrections, is opt-in. Use real local usage for dashboard metrics.
 
 ## Brand commitments
 

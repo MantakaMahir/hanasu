@@ -2,6 +2,7 @@ use crate::settings::PasteShortcut;
 use gtk::gdk;
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
 use x11rb::protocol::xkb::ConnectionExt as _;
 use x11rb::protocol::xproto::{self, AtomEnum, ConnectionExt as _};
@@ -13,6 +14,7 @@ const CONTROL_LEFT: u32 = 0xffe3;
 const SHIFT_LEFT: u32 = 0xffe1;
 const INSERT: u32 = 0xff63;
 const LETTER_V: u32 = b'v' as u32;
+const LETTER_C: u32 = b'c' as u32;
 
 struct X11 {
     conn: RustConnection,
@@ -155,6 +157,16 @@ impl X11 {
     }
 
     fn paste(&self, target: Focus, shortcut: PasteShortcut) -> Option<()> {
+        let symbols: &[u32] = match shortcut {
+            PasteShortcut::CtrlV => &[CONTROL_LEFT, LETTER_V],
+            PasteShortcut::CtrlShiftV => &[CONTROL_LEFT, SHIFT_LEFT, LETTER_V],
+            PasteShortcut::ShiftInsert => &[SHIFT_LEFT, INSERT],
+        };
+        self.press(target, symbols)
+    }
+
+    /// Presses and releases keys in `target`, given as keysyms.
+    fn press(&self, target: Focus, symbols: &[u32]) -> Option<()> {
         let xkb = self.conn.xkb_use_extension(1, 0).ok()?.reply().ok()?;
         if !xkb.supported || self.conn.xkb_get_state(0x0100).ok()?.reply().ok()?.group != 0.into() {
             return None;
@@ -178,11 +190,6 @@ impl X11 {
                 .chunks_exact(width)
                 .position(|row| row[0] == keysym)?;
             first.checked_add(u8::try_from(index).ok()?)
-        };
-        let symbols: &[u32] = match shortcut {
-            PasteShortcut::CtrlV => &[CONTROL_LEFT, LETTER_V],
-            PasteShortcut::CtrlShiftV => &[CONTROL_LEFT, SHIFT_LEFT, LETTER_V],
-            PasteShortcut::ShiftInsert => &[SHIFT_LEFT, INSERT],
         };
         let keys = symbols
             .iter()
@@ -299,12 +306,15 @@ pub(super) struct Clipboard {
 }
 
 impl Clipboard {
-    pub(super) fn write(text: &str, track: bool) -> Result<Self, &'static str> {
+    pub(super) fn write(text: &str, html: Option<&str>, track: bool) -> Result<Self, &'static str> {
         let display = x11_display()
             .or_else(gdk::Display::default)
             .ok_or("Couldn't access the desktop clipboard.")?;
         let clipboard = gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD);
-        clipboard.set_text(text);
+        match html {
+            Some(html) => offer_html(&clipboard, text, html)?,
+            None => clipboard.set_text(text),
+        }
         let owner = if track {
             display.sync();
             gdk::selection_owner_get_for_display(&display, &gdk::SELECTION_CLIPBOARD).and_then(
@@ -331,6 +341,141 @@ impl Clipboard {
                     .wait_for_text()
                     .is_some_and(|text| text.as_str() == expected)
                     && with_x11(X11::clipboard_owner) == owner))
+    }
+}
+
+impl X11 {
+    fn title(&self, window: u32) -> Option<String> {
+        let intern =
+            |name: &[u8]| Some(self.conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
+        let utf8 = intern(b"UTF8_STRING")?;
+        let name = intern(b"_NET_WM_NAME")?;
+        let mut value = self
+            .conn
+            .get_property(false, window, name, utf8, 0, 256)
+            .ok()?
+            .reply()
+            .ok()?
+            .value;
+        if value.is_empty() {
+            value = self
+                .conn
+                .get_property(false, window, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 256)
+                .ok()?
+                .reply()
+                .ok()?
+                .value;
+        }
+        let title = String::from_utf8_lossy(&value).into_owned();
+        (!title.is_empty()).then_some(title)
+    }
+}
+
+/// The title of the focused window, unless it is Hanasu's.
+pub(crate) fn focused_title() -> Option<String> {
+    with_x11(|x11| {
+        let window = x11.focus()?.window;
+        x11.app(window)?;
+        x11.title(window)
+    })
+}
+
+/// Reads the selection in the focused app with Ctrl+C, then puts the clipboard back.
+pub(crate) struct Grab {
+    target: Target,
+    started: Instant,
+    copied: Option<(Option<String>, Instant)>,
+    clipboard: Option<gtk::Clipboard>,
+}
+
+impl Grab {
+    pub(crate) fn new(target: Target) -> Self {
+        Self {
+            target,
+            started: Instant::now(),
+            copied: None,
+            clipboard: None,
+        }
+    }
+
+    /// `None` while waiting. Then the selected text, or `Some(None)` when nothing was
+    /// selected or it couldn't be read.
+    pub(crate) fn advance(&mut self) -> Option<Option<String>> {
+        let Some((saved, at)) = &self.copied else {
+            // Ctrl+C would mix with shortcut keys that are still held.
+            if !self.target.keys_released() {
+                return (self.started.elapsed() >= Duration::from_secs(1)).then_some(None);
+            }
+            if !self.target.is_current() {
+                return Some(None);
+            }
+            let Some(display) = gdk::Display::default() else {
+                return Some(None);
+            };
+            let clipboard = gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD);
+            let saved = clipboard.wait_for_text().map(|text| text.to_string());
+            // An empty clipboard tells a copied selection apart from text copied earlier.
+            clipboard.set_text("");
+            display.sync();
+            let focus = self.target.0;
+            if with_x11(|x11| x11.press(focus, &[CONTROL_LEFT, LETTER_C])).is_none() {
+                if let Some(saved) = &saved {
+                    clipboard.set_text(saved);
+                }
+                return Some(None);
+            }
+            self.copied = Some((saved, Instant::now()));
+            self.clipboard = Some(clipboard);
+            return None;
+        };
+        let waited = at.elapsed();
+        let Some(clipboard) = &self.clipboard else {
+            return Some(None);
+        };
+        if waited < Duration::from_millis(50) {
+            return None;
+        }
+        let text = clipboard
+            .wait_for_text()
+            .map(|text| text.to_string())
+            .filter(|text| !text.is_empty());
+        if text.is_none() && waited < Duration::from_millis(400) {
+            return None;
+        }
+        if let Some(saved) = saved {
+            clipboard.set_text(saved);
+        }
+        Some(text)
+    }
+}
+
+/// Offers HTML to apps that accept formatting and the text to everything else.
+fn offer_html(clipboard: &gtk::Clipboard, text: &str, html: &str) -> Result<(), &'static str> {
+    use gtk::{TargetEntry, TargetFlags};
+    const HTML: u32 = 1;
+    let mut targets = vec![TargetEntry::new("text/html", TargetFlags::empty(), HTML)];
+    targets.extend(
+        [
+            "UTF8_STRING",
+            "text/plain;charset=utf-8",
+            "text/plain",
+            "STRING",
+            "TEXT",
+        ]
+        .map(|target| TargetEntry::new(target, TargetFlags::empty(), 0)),
+    );
+    let (text, html) = (text.to_owned(), html.to_owned());
+    let offered = clipboard.set_with_data(&targets, move |_, data, info| {
+        if info == HTML {
+            data.set(&data.target(), 8, html.as_bytes());
+        } else {
+            let _ = data.set_text(&text);
+        }
+    });
+    if offered {
+        Ok(())
+    } else {
+        Err("Couldn't access the desktop clipboard.")
     }
 }
 

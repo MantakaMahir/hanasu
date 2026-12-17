@@ -35,6 +35,12 @@ There is no JS build step, bundler, or `package.json`. `ui/` is plain files.
 
 Background threads never touch `App`. They post an `Event` through a `Waker`, which wakes the UI thread. The main one is `worker()` in `app.rs`: it receives a `Job`, records from the microphone (or loads a WAV), transcribes, applies snippets, optionally runs cleanup, and posts `Event::Finished`. ChatGPT sign-in checks, update checks, and device enumeration follow the same post-an-event pattern.
 
+Recording audio is resampled to 16 kHz mono as it arrives (`audio::Recording::collect`, called from the worker every 100 ms), so a 30-minute recording (`MAX_RECORDING`) holds about 58 MB, not its native-rate audio. It reuses the streaming resampler from `media.rs` (`media::Resample`). `clip.rs` holds the pure audio logic: quiet-speech gain, silence detection, splitting recordings over 60 seconds into 30–60 second pieces at pauses, and joining the pieces' text. Each piece is a separate request, and request timeouts grow with the audio length unless the client was built `with_request_timeout()` (the file queue does that).
+
+`recovery.rs` writes the recording to `unfinished/<id>.pcm` in the data directory while it records. `App::settle_spool` deletes it once the text is pasted, copied, or saved to History, and keeps it after a failure or crash; History lists kept files under Unfinished dictations.
+
+Double-tapping the dictation shortcut sets `ShortcutPress::hands_free`. In Hold mode a quick tap waits `DOUBLE_TAP` (`App::tap_stop`) before it stops recording, to see whether a second tap follows. A chosen mouse button posts the same hotkey events with the id `MOUSE_SHORTCUT`: through a low-level mouse hook in `src/app/windows_mouse.rs`, and a passive X11 button grab in `src/app/linux_mouse.rs`. macOS and Wayland hide the option.
+
 Audio and video files have their own thread, so dictation keeps working while they transcribe. `media.rs` decodes with symphonia (plus symphonia-opus), resamples to 16 kHz mono, and cuts chunks of 45–90 s at the quietest moment, so a long file never sits in memory whole. It posts `Event::Workspace` updates. `src/app/workspace.rs` (a child module of `app`) owns the queue, Notes, and the Notes shortcut; `workspace.rs` holds their dashboard commands and the TXT, Markdown, and SRT export. Timestamps live in the transcript text as `[HH:MM:SS]` markers, and the exports read them back. Dashboard commands from `workspace::Command` reach `App` through the `#[serde(untagged)]` last variant of `dashboard::Command`.
 
 Errors shown to the user are `&'static str` throughout (`Result<T, &'static str>`). Write them as complete user-facing sentences.
@@ -55,7 +61,7 @@ On Windows, `RegisterHotKey` refuses combinations the system reserves, such as C
 
 macOS shares the Linux `tao` files. Only `src/app/{linux,macos}.rs` and `src/unix/delivery_{linux,macos}.rs` differ, plus `#[cfg]` blocks in `src/unix/status.rs`. Pasting on a Mac needs the Accessibility permission, the pill has no buttons there, and self-update is off.
 
-On Linux, global shortcuts and auto-paste work only under X11. The pill is an XWayland window on Wayland, where an app can't place its own window. On Wayland, GNOME can hold a start/stop shortcut for the app: `set_system_shortcut` in `src/app/linux.rs` writes a custom keybinding that runs `gapplication action … toggle-recording`. Transcripts are copied through XWayland, because Wayland only lets the focused app set the clipboard. Other Wayland desktops record from Home.
+On Linux, global shortcuts and auto-paste work only under X11. On Wayland the app falls back to recording from Home and copying to the clipboard. `delivery::x11_display()` opens XWayland there, so the pill can still place itself and the clipboard can be set from the background. On GNOME under Wayland, `set_system_shortcut()` in `src/app/linux.rs` adds a custom keybinding that runs the `toggle-recording` GApplication action; `system_shortcut` in the dashboard state is `null` where that isn't possible.
 
 ### Dashboard ↔ Rust
 
@@ -64,7 +70,7 @@ On Linux, global shortcuts and auto-paste work only under X11. The pill is an XW
 - JS → Rust: `send(type, attrs)` in `ui/app.js` posts JSON that deserializes into the `Command` enum (`serde` tag `type`, snake_case). `App::dashboard_command` handles it. Messages over 16 KB are dropped.
 - Rust → JS: `Dashboard::event(kind, data)` calls `window.hanasuReceive({type, data})`.
 
-Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. Notes and the file queue live in `ui/notes.js` and `ui/files.js`, loaded after `app.js` (they share its globals and wrap `window.hanasuReceive`). Files dropped on the window arrive through wry's drag-and-drop handler in `dashboard.rs`.
+Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboard_command` in `app.rs`, and the sender/receiver in `ui/app.js`. Notes and the file queue live in `ui/notes.js` and `ui/files.js`, loaded after `app.js` (they share its globals and wrap `window.hanasuReceive`). Files dropped on the window arrive through wry's drag-and-drop handler in `dashboard.rs`. `ui/words.js` also loads after `app.js` the same way, for the Stats view, replacements, transcript corrections, and the language switch.
 
 ### Transcription providers
 
@@ -76,7 +82,14 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 `cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
-Cleanup ("Styles") is a second request applied to the transcript text. It uses a separate OpenAI-compatible chat endpoint when one is saved. Otherwise, with the ChatGPT provider, it uses the undocumented Codex responses route with the same sign-in (`chatgpt::RESPONSES_URL`), and `Style::Polish` is the default. `cargo test --locked polishes_with_chatgpt -- --ignored --nocapture` runs it on sample dictations with your saved sign-in. If it fails, the original transcript is kept.
+### Edit by voice, quick edits, and the assistant
+
+`assist.rs` holds the shared logic: `AssistOptions` (saved as `Settings::assist`), the instruction builders, `spoken_file_names()`, `is_code_app()`, and `rewrite(client, backend, instructions, text)`, the one function that sends text to the cleanup backend (`assist::Backend`). A new cleanup backend, such as an on-device model, is another `Backend` variant handled in `rewrite()`.
+
+`src/app/assist_flow.rs` drives the flows from `App` (it is a child module, so it uses `App`'s private fields). Shortcut slots 2 to 4 in `App::registered` and `Settings::hotkeys()` are edit, assistant, and quick edit (`assist::Mode::for_slot`). Edit and the assistant record like dictation, but the worker returns the plain transcript; `assist_transcript()` takes it before `handle_transcript()` and a `rewrite` thread posts `Event::Rewritten`. The selection is read on the UI thread by a `delivery::Grab` (copy keystroke after the shortcut keys are released, then the clipboard text is put back) advanced from `tick()`. Dictation context, code rules, and **Write in** ride on the `Job` as `JobAssist`; the worker waits up to two seconds for the selection before cleanup, and `tick()` holds any paste while a grab is running so the two never share the clipboard. Dictation context skips the selection in code editors and terminals, where Ctrl+C with nothing selected copies a line or stops a command.
+Cleanup ("Styles") runs the transcript text through a `TextBackend` (`transcription.rs`), chosen by `Settings::cleanup_engine`: an OpenAI-compatible chat endpoint, the undocumented ChatGPT responses route (`chatgpt::RESPONSES_URL`) when ChatGPT is the provider and no endpoint is saved, or an on-device text model. `Settings::text_backend()` builds it from the settings, and `TranscriptionClient::run_text(backend, instructions, text, limit)` runs any instruction over text with it, so other text features should use that pair. `cleanup.rs` holds the built-in Clean instruction at three strengths and `plausible()`: if cleanup fails, times out, or returns something empty or far off in length, the original transcript is kept.
+
+On-device text models live in `textmodel.rs`: Qwen3 GGUF files from `assets/text-models.json` (pinned revision and SHA-256), downloaded with the same code and cache as the speech models. They run with candle (pure Rust, no CMake), on the CPU, or with Metal on a Mac, falling back to the CPU if Metal fails. The tokenizer is read from the GGUF file (`textmodel/bpe.rs`). The loaded model stays in memory between dictations and is unloaded on delete. `cargo test --locked --release downloads_and_cleans_up -- --ignored` downloads the smallest model and cleans up a sentence; CI runs it on every platform, in release mode because candle is far too slow unoptimized.
 
 ### Hanasu Pro
 
@@ -85,12 +98,30 @@ Cleanup ("Styles") is a second request applied to the transcript text. It uses a
 ### Storage
 
 - `settings.rs`: `Settings` persisted as JSON. API keys are not in that file; they are stored per endpoint URL in Windows Credential Manager or the Linux Secret Service keyring. The ChatGPT sign-in uses the same store through `read_secret`/`save_secret`.
-- `library.rs`: history, dictionary, snippets, and optional saved recordings under the data directory.
+- `library.rs`: history, dictionary (with stars and use counts), replacement rules, snippets, stats, and optional saved recordings under the data directory.
+- `words.rs`: text rules run in `worker()` after transcription and cleanup: replacement rules and inline snippets matched as whole phrases, Markdown snippets rendered to HTML (pasted next to plain text by each `delivery` module), and suggestions from a corrected transcript.
+- `stats.rs`: per-day totals and words per app. Days follow the time zone the dashboard reports. App names are recorded only while history is on.
+- `transfer.rs`: export of the dictionary, rules, and snippets as JSON, and import of JSON, CSV, or text word lists.
 - `notes.rs`: notes in `notes.json` under the data directory. The dashboard sends note text in parts (`notes::Draft`) to stay under the 16 KB message limit.
+- `sync.json`: what this computer knows about synced and team items (see below).
+
+### Sync and the team folder
+
+`sync.rs` holds the file format and merge logic; `src/app/syncing.rs` connects it to `App`. Each computer writes `<device>.hanasu-sync` (team folders: `.hanasu-team`) into the chosen folder and reads every other file there. A file is a map of per-item records (`word:…`, `snippet:…`, `prompt:…`, `app_style:…`, `pref:…`, `history:…`) with a millisecond timestamp, the writing device, and an optional value; a missing value is a deletion. Merging keeps the newer record per item, so it's safe to repeat and to read damaged or conflicted copies. The local view lives in `sync.json` in the data directory. A `sync` thread runs each round and asks for one every 30 seconds; `App` diffs a snapshot of the library and settings against the ledger, and only applies a merge if nothing changed locally meanwhile. Optional encryption uses Argon2id and XChaCha20-Poly1305; the passphrase is in the credential store (`hanasu-sync-passphrase`). API keys, sign-ins, and the license are never in a snapshot.
+
+### Live preview
+
+With `DictationOptions::live_preview` and an on-device model, `live.rs` transcribes `Recording::snapshot()` on a background thread while recording, one run at a time with a pause between runs, and posts `Event::LiveText`. Previews use a `CancelToken`, which is cancelled before the final transcript, and are skipped for models without `Feature::Cancellation`. The Windows pill widens to show the text; the Linux and Mac pill (`ui/pill.html`) shows it in place of the level bars.
 
 ### Updater
 
 `updater.rs` decides how the running copy was installed (`Package::current()`: Setup, Portable, or Deb) and returns `None` when self-update must stay off, such as for a Microsoft Store (MSIX) install. It reads `updates.json` from the project website and GitHub releases, and verifies SHA-256 before installing.
+
+### Meetings and MCP
+
+`src/meetings/` holds meeting notes: `capture.rs` records the microphone and the computer's sound (WASAPI loopback on Windows, the PulseAudio monitor of the default sink on Linux, a Core Audio tap on macOS 14.6+) into two 16 kHz WAV tracks that are written as they grow; `transcribe.rs` cuts them at pauses (`chunks.rs`) and transcribes with the same `Source` as dictation; `speakers.rs` optionally splits "Others" with the Sortformer diarization model through transcribe-cpp; `assist.rs` writes summaries and answers through one `(instructions, text) -> text` function backed by the cleanup endpoint. Meetings live in `<data>/meetings/<id>/`. `src/app/meetings_ui.rs` is the `App` glue (`Event::Meeting`, `Command::Meeting`), and `ui/meetings.js` is the view.
+
+`hanasu-dictation mcp` (`src/mcp.rs`) is a stdio MCP server with read-only meeting tools. It refuses every tool call unless "Let AI assistants read your meetings" is on, and it must never print anything but protocol messages to stdout.
 
 ## Legacy identifiers
 

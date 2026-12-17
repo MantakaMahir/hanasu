@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "macos")]
 pub(crate) use native::request_paste_access;
+pub(crate) use native::{Grab, Target, focused_app, focused_title, open_apps};
 #[cfg(target_os = "linux")]
 pub(crate) use native::{x11_available, x11_display};
-pub(crate) use native::{Target, focused_app, open_apps};
 
 pub enum Delivery {
     Pasted,
@@ -23,6 +23,8 @@ pub struct PendingDelivery {
     target: Option<Target>,
     written: Option<(Clipboard, Instant)>,
     shortcut: PasteShortcut,
+    /// Formatted text for apps that accept it, from a rich snippet.
+    html: Option<String>,
 }
 
 impl PendingDelivery {
@@ -36,17 +38,26 @@ impl PendingDelivery {
             target,
             written: None,
             shortcut,
+            html: None,
         }
+    }
+
+    /// Also offers the text as HTML, for a rich snippet. Plain text stays the fallback.
+    pub fn with_html(mut self, html: Option<String>) -> Self {
+        self.html = html;
+        self
     }
 
     pub fn advance(&mut self) -> Option<Delivery> {
         let (clipboard, written) = match &self.written {
             Some(written) => written,
             None => {
-                let clipboard = match Clipboard::write(&self.text, self.target.is_some()) {
-                    Ok(clipboard) => clipboard,
-                    Err(error) => return Some(Delivery::Failed(error)),
-                };
+                let clipboard =
+                    match Clipboard::write(&self.text, self.html.as_deref(), self.target.is_some())
+                    {
+                        Ok(clipboard) => clipboard,
+                        Err(error) => return Some(Delivery::Failed(error)),
+                    };
                 self.written.insert((clipboard, Instant::now()))
             }
         };

@@ -12,13 +12,13 @@ The app is free, including at work, with no subscription. Provider costs, compat
 
 | Platform | Download | How to run |
 | --- | --- | --- |
-| Windows 10 / 11, x64 | **[Get it from Microsoft Store](https://apps.microsoft.com/detail/9MXHQFZ6VMS3)** · [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64.exe) | Install from the Store or run Setup, then open **Hanasu** from the Start menu. The portable version runs directly. |
-| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
-| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
+| Windows 10 / 11, x64 | **[Get it from Microsoft Store](https://apps.microsoft.com/detail/9MXHQFZ6VMS3)** · [Setup.exe](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64-Setup.exe) · [Portable EXE](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64.exe) | Install from the Store or run Setup, then open **Hanasu** from the Start menu. The portable version runs directly. |
+| Ubuntu 24.04, x64 | [x64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-x64.deb) | `sudo apt install ./Hanasu-Linux-x64.deb` |
+| Ubuntu 24.04, ARM64 | [ARM64 DEB](https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-arm64.deb) | `sudo apt install ./Hanasu-Linux-arm64.deb` |
 
 The Microsoft Store package is free and signed. The direct Setup and portable EXEs are unsigned preview builds, so Windows may show a SmartScreen warning. Windows Setup installs for your user account and installs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if it’s missing. The portable EXE needs WebView2 already installed. To uninstall, quit Hanasu from the tray and remove it in **Settings → Apps**.
 
-Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.5.0 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.5.0) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
+Run the Linux install command from the folder where you saved the package, then open **Hanasu** from the applications menu. See the [v0.6.0 preview release](https://github.com/MantakaMahir/hanasu/releases/tag/v0.6.0) for checksums and [Releases](https://github.com/MantakaMahir/hanasu/releases) for other versions.
 
 ### Install and open with one paste
 
@@ -31,7 +31,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
     $ErrorActionPreference = 'Stop'
     $setup = Join-Path $env:TEMP "Hanasu-Setup-$([guid]::NewGuid()).exe"
     try {
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Windows-x64-Setup.exe' -OutFile $setup
         $result = Start-Process $setup -ArgumentList '/SILENT /NORESTART' -Wait -PassThru
         if ($result.ExitCode -ne 0) { throw "Hanasu Setup exited with code $($result.ExitCode)." }
         Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'Hanasu.lnk')
@@ -54,7 +54,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
     command -v curl >/dev/null || sudo apt install -y curl
     download=$(mktemp -d)
     trap 'rm -f "$download/hanasu.deb"; rmdir "$download"' EXIT
-    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.5.0/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
+    curl -fsSL "https://github.com/MantakaMahir/hanasu/releases/download/v0.6.0/Hanasu-Linux-$arch.deb" -o "$download/hanasu.deb"
     chmod 755 "$download"
     sudo apt install -y "$download/hanasu.deb"
     nohup hanasu-dictation >/dev/null 2>&1 &
@@ -70,31 +70,31 @@ Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About →
 | Desktop session | How to dictate | Where the text goes |
 | --- | --- | --- |
 | Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the app in focus when the transcript is ready. If paste is unavailable, the transcript goes to the clipboard. |
-| Linux Wayland | On GNOME, choose a shortcut in **Settings**. Press it once to start and again to stop, in any app. Hanasu adds it to your system’s keyboard shortcuts. On other desktops, select **Try dictation** on **Home**. | Hanasu copies the transcript. Paste it wherever you want. Hold-to-talk and auto-paste require X11 on Linux. |
+| Linux Wayland | On **Home**, select **Try dictation** and then **Stop recording**. On GNOME, set a **Start and stop shortcut** in Settings to start and stop recording from any app. | Hanasu copies the transcript. Paste it wherever you want. The floating pill appears through XWayland when it is available. Hold-to-talk and auto-paste require X11 on Linux. |
 
-From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 5 minutes. Linux tray controls require desktop support for app indicators.
+From **Home**, **Try dictation** copies the transcript on both platforms. Each recording is limited to 30 minutes, and the pill counts down the last ten seconds in red. Linux tray controls require desktop support for app indicators.
 
 Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Recognized standalone terminals use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
 ## Set up transcription
 
-Hanasu offers three separate providers in **Settings**.
+Hanasu offers three separate providers in **Setup**.
 
 ### ChatGPT account
 
 1. Open Hanasu and select **Sign in with ChatGPT**. There is nothing else to install.
 2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step. If another app is using the sign-in ports, Hanasu shows a code to enter on the page instead.
-3. When the microphone on Home turns purple, select it and stop the recording to see and copy your transcript.
+3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript.
 
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
 This mode is an unofficial integration. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
 
-![Hanasu on Ubuntu: the provider panel shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
+![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ### On-device model (private, offline)
 
-1. In **Settings**, choose **On-device model (private, offline)**.
+1. In **Setup**, choose **On-device model (private, offline)**.
 2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
 3. Select the downloaded model. Dictation then works without an internet connection.
 
@@ -104,30 +104,50 @@ Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`).
 
 ### OpenAI-compatible endpoint
 
-Choose **OpenAI-compatible endpoint** in Settings and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
+Choose **OpenAI-compatible endpoint** in Setup and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
 
 A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose.
 
 ## Styles, history, and updates
 
-- **Styles:** With ChatGPT, **Polish** is on by default. It removes filler words, formats lists, and follows spoken edits such as “no wait, 6” or “remove the previous thing”, using your ChatGPT account. Choose **Verbatim** to keep every word. With other providers, connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. You can also write a prompt of your own. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
-- **History:** Search, edit, copy, and star transcripts. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
-- **About:** See the installed version and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
+- **Styles:** Connect an OpenAI-compatible chat endpoint or reuse your custom transcription connection. Choose **Polish**, which carries out spoken corrections such as “scratch that,” **Improve Transcriptions**, or a prompt of your own. With ChatGPT as the provider, styles can run through your ChatGPT sign-in without a separate endpoint. Use it for regular dictation or with a dedicated shortcut. If cleanup fails, Hanasu keeps the original transcript.
+- **History:** Search, copy, and star transcripts. To keep audio for playback and re-transcription, turn on **Save recordings** in **Settings → Advanced**.
+- **About:** See the installed version, change the theme, and open the logs or app data. Hanasu shows **What’s new** on first launch after upgrading. You can turn this off in About.
 
 ## Features
 
 ![Hanasu on Windows: the Home dashboard shows the hold-to-talk shortcut, the Try dictation button, and the Ready to dictate checkmark.](docs/screenshots/home-windows.png)
 
-- **Home and History:** Try the microphone, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
-- **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests.
+- **Home and History:** Try the microphone and watch a small waveform follow your voice, see recent dictations, and search, copy, or delete saved transcripts. You can turn off history for new dictations.
+- **Dictionary:** Save names, acronyms, and phrases that your transcription provider often mishears. The app includes these hints with transcription requests. Star the words that matter most and sort by how often you use them.
+- **Learns from your corrections:** Edit a transcript in History and Hanasu suggests the words you changed. Add one to your dictionary or always fix it with a replacement rule, such as “hana sue” to “Hanasu.” Nothing is added until you choose it, and rules run on your device.
 - **Audio and video files:** Transcribe MP3, M4A, WAV, FLAC, OGG, and Opus files, or the sound from MP4, MOV, MKV, and WebM videos. Choose them on History or drop them on the window; several files wait in a queue. Long recordings (hours) are sent in short parts split at pauses, with progress and a Cancel button. Each transcript has a timestamp per part and goes to Notes or History. Export it as text, Markdown, or SRT subtitles.
 - **Notes:** Write and dictate notes that stay on your computer. Use the microphone button, or your dictation shortcut while a note is open. Markdown shortcuts (Ctrl+B, Ctrl+I, lists, checklists), search, pinning, and export. Notes save as you type. You can set a shortcut in Settings to open Notes from any app; it's off by default.
-- **Snippets (in Dictionary):** Say a saved trigger by itself to insert a longer phrase, signature, or link. Expansion happens on your device.
+- **Snippets:** Say a saved trigger by itself to insert a longer phrase, signature, or link, or let it expand inside a sentence. Write snippets in Markdown to paste bold, italic, links, and lists into apps that accept formatting, with plain text everywhere else. Expansion happens on your device.
+- **Stats:** See your day streak, words dictated, words per minute, estimated time saved, and which apps you dictate into. Stats stay on your device, app names are kept only while history is on, and you can clear them at any time.
+- **Quick language switch:** With more than one preferred language, pick the one you are about to speak from Home or the tray menu.
+- **Import and export:** Back up your dictionary, replacements, and snippets as a JSON file, or import JSON, CSV, or plain-text word lists from another app.
 - **Styles and Settings:** Choose how the transcript is handled, select a microphone, change the shortcut, or disable auto-paste and the floating indicator where available.
+- **Long dictation:** Record for up to 30 minutes, or transcribe a WAV file of the same length. Hanasu splits long audio at pauses, transcribes the pieces in order, and joins the text.
+- **Hands-free:** Double-tap the dictation shortcut to keep recording without holding it. Press the shortcut again to finish.
+- **Mouse button:** On Windows and Linux X11, choose the middle, back, or forward mouse button in Settings to start dictation.
+- **Nothing lost:** If Hanasu quits or a transcription fails, the recording waits under Unfinished dictations in History, so you can transcribe it again.
+- **Microphone help:** Hanasu falls back to the system default when the chosen microphone is unplugged, warns when it hears only silence, and raises whispered speech to a normal level before transcribing it.
+- **Polish:** An opt-in style that carries out spoken corrections such as “scratch that” or “no wait, six,” removes filler words, and puts spoken lists on separate lines. It runs through your ChatGPT sign-in or a connected cleanup endpoint.
+- **Edit by voice:** Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it. A quick edit shortcut applies **Polish**, **Shorter**, **Fix grammar**, or one of your own prompts without speaking. Set the shortcuts in **Styles**.
+- **Assistant:** Hold the assistant shortcut and ask a question. The answer appears on Home and is copied to the clipboard, never typed into the app.
+- **Context, code, and languages:** Optionally let cleanup see the app name, window title, and selected text so names are spelled right (off by default; password fields are never read). In code editors and terminals, cleanup keeps identifiers and turns “camel case user name” into `userName`. Spoken file names such as “main dot rs” become `main.rs` on every dictation. **Write in** delivers your dictation in another language. A style can also target a website by words in its window title, such as Gmail.
+- **Offline cleanup:** In **Styles**, choose **A model on this computer** and download one of four Qwen3 text models (0.6 GB to 5 GB, Apache 2.0). Hanasu recommends one for your computer's memory. The **Clean** prompt removes fillers, applies self-corrections ("at 2, actually 3" becomes "at 3"), fixes punctuation, and turns spoken lists into lists, at a **Light**, **Standard**, or **Thorough** strength. Your own prompts work with it too. If the model fails, takes too long, or returns something far off in length, Hanasu keeps the original transcript.
+- **Meetings:** Record a call or a conversation for up to three hours, with no bot joining the call. Hanasu records your microphone as “You” and the computer’s sound as “Others” (on macOS 14.6 or later; microphone only on older macOS), transcribes as you talk, and can tell up to four remote speakers apart with an optional on-device model. Search, rename speakers, play a line, or export Markdown, text, or SRT. Summaries and questions use the cleanup model from Styles. You can let Claude Desktop and other MCP apps read your meetings through `hanasu-dictation mcp`; this is off by default and read-only.
+- **Sync between your computers:** In Settings → Sync, choose a folder you already sync (Dropbox, OneDrive, iCloud Drive, Syncthing, or a network share). Hanasu keeps your dictionary, snippets, prompts, and app styles the same on every computer that uses the folder, and optionally your preferences and history. Each computer writes its own file, changes are merged item by item, and a passphrase can encrypt everything Hanasu writes there (XChaCha20-Poly1305 with an Argon2id key). API keys, sign-ins, and license keys are never synced. No account or server is involved.
+- **Team dictionary:** In Settings → Team dictionary, choose a folder your team shares. Its words and snippets appear read-only in Dictionary and Snippets, labelled Team, and anyone who can add files to the folder can publish their own entries to it.
+- **Words while you speak:** With an on-device model, turn on Settings → Show words while you speak to see a rough transcript in the floating indicator and on Home as you talk. The final transcript still replaces it and is the only text pasted. Models that can't stop a preview early don't show one, so the final transcript is never delayed.
+
+Edit by voice, the assistant, and meeting summaries send text to the cleanup model you set up in **Styles**. Hanasu never runs them on a server of its own.
 
 ## Hanasu vs. Wispr Flow
 
-**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation, cross-device features, or meeting notes in the same product.
+**Choose Hanasu if you want free, open-source dictation on Windows or Ubuntu and control over where your audio goes.** Hanasu has no app subscription or weekly word cap. You can reuse a compatible ChatGPT account or choose your own speech-to-text provider. Wispr Flow is a better fit if you need mobile dictation or centrally managed accounts.
 
 | What matters | Hanasu | Wispr Flow |
 | --- | --- | --- |
@@ -136,13 +156,13 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 | **Windows, Linux, and mobile** | Windows 10/11 x64 and **Ubuntu 24.04 x64/ARM64**. A Mac test build is available. | [macOS, Windows, Linux (x86_64 only), iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). |
 | **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
-| **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Settings, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
+| **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
-| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, toggle with a GNOME shortcut or record from Home, then paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
-| **Dictionary and snippets** | Custom dictionary hints and snippets that expand locally. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
-| **Formatting and cleanup** | **Choose your own cleanup model and prompts.** Run cleanup on regular dictation or with a separate shortcut. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
-| **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Import WAV files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
-| **Meetings and team administration** | Focused on desktop dictation. No meeting notetaker or team admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
+| **Dictate into other apps** | Press and hold or toggle recording. Auto-paste on Windows and X11 where supported; on Wayland, record from Home and paste from the clipboard. | System-wide dictation on supported desktop and mobile devices. |
+| **Dictionary and snippets** | Dictionary hints, replacement rules learned from your corrections, and snippets that expand locally, inside sentences, or with formatting. Import and export as JSON or CSV, sync them between your computers, or share them with a team, all through a folder you choose. | Personal dictionary, automatic dictionary additions, and snippets; [shared tools](https://wisprflow.ai/features) on supported team plans. |
+| **Formatting and cleanup** | **Choose your own cleanup model and prompts**, including a model that runs offline. Edit selected text by voice, ask an assistant, translate as you speak, and set a style for each app. | Context-aware formatting and voice editing through [Command Mode](https://wisprflow.ai/data-controls). |
+| **History and recordings** | Search, copy, star, or delete local transcripts. Saving recordings is optional. Transcribe audio and video files or re-transcribe saved recordings. | Dictation history with [storage controls](https://wisprflow.ai/privacy); Notetaker has separate retention settings. |
+| **Meetings and team administration** | Private meeting notes recorded on your computer, with no bot joining the call, plus summaries from the model you choose. A shared team dictionary, but no admin console. | [Notetaker, shared workspaces, centralized billing, and administrative controls](https://wisprflow.ai/pricing), depending on plan and platform. |
 
 Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. See [ChatGPT setup and limits](https://hanasu.gotiq.co/chatgpt-dictation/) for how to test your account. For more alternatives, see the [comparison guide](https://hanasu.gotiq.co/compare/) covering Handy, OpenWhispr, and Voquill.
 
@@ -158,7 +178,7 @@ ChatGPT mode does. To transcribe offline, download an [on-device model](#on-devi
 
 ## Where do my recordings and transcripts go?
 
-With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. It keeps audio in memory unless you opt in to saving it locally. With ChatGPT, Polish also sends the transcript text to ChatGPT; choose Verbatim to turn that off. If you connect a cleanup endpoint, it receives the text instead. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Settings removes the saved sign-in.
+With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. While you dictate, it writes the audio to its local data folder and deletes it once the text is pasted, copied, or saved in History; audio from an interrupted or failed dictation stays there until you transcribe or delete it. Recordings are kept after that only if you opt in to saving them. If you enable cleanup, the selected chat endpoint, or ChatGPT when you use the ChatGPT sign-in without one, receives the transcript as text. With a cleanup model on this computer, the text stays on your device. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
 

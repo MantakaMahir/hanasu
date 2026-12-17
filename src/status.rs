@@ -29,6 +29,8 @@ const BAR_TIME: f32 = 0.05;
 const BAR_HEIGHT: f32 = 24.0;
 const WORKING_BARS: usize = 10;
 const MAX_TEXT: f32 = 380.0;
+/// Extra width for the words heard so far, when live preview is on.
+const LIVE_WIDTH: f32 = 260.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Content {
@@ -49,6 +51,8 @@ pub struct StatusWindow {
     window: HWND,
     content: Content,
     text: String,
+    /// The end of the words heard so far, fitted to one line.
+    live: String,
     visible: bool,
     /// The monitor's DPI scale and the pill's center and top edge.
     scale: f32,
@@ -120,6 +124,7 @@ impl StatusWindow {
             window,
             content: Content::Message,
             text: String::new(),
+            live: String::new(),
             visible: false,
             scale: 1.0,
             center: 0,
@@ -156,6 +161,9 @@ impl StatusWindow {
             Content::Message
         };
         let now = Instant::now();
+        if !recording || !(self.visible && matches!(self.content, Content::Recording { .. })) {
+            self.live.clear();
+        }
         if recording && !(self.visible && matches!(self.content, Content::Recording { .. })) {
             self.started = now;
             self.levels = [0.0; BARS + 1];
@@ -203,8 +211,7 @@ impl StatusWindow {
             );
         }
         self.target = match content {
-            Content::Recording { controls: true } => 228.0,
-            Content::Recording { controls: false } => 164.0,
+            Content::Recording { .. } => self.recording_width(),
             Content::Working | Content::Completed => text_start(content) + self.text_width() + 16.0,
             Content::Message => 2.0 * text_start(content) + self.text_width(),
         };
@@ -228,6 +235,71 @@ impl StatusWindow {
                 SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
             );
         }
+    }
+
+    /// Shows the words heard so far beside the clock while recording.
+    pub fn live(&mut self, text: &str) {
+        if !self.visible || !matches!(self.content, Content::Recording { .. }) {
+            return;
+        }
+        self.live = self.fit_tail(text, LIVE_WIDTH - 12.0);
+        self.target = self.recording_width();
+        if self.reduce_motion {
+            self.width = self.target;
+        }
+        self.draw();
+    }
+
+    fn recording_width(&self) -> f32 {
+        let base = if self.content == (Content::Recording { controls: true }) {
+            228.0
+        } else {
+            164.0
+        };
+        if self.live.is_empty() {
+            base
+        } else {
+            base + LIVE_WIDTH
+        }
+    }
+
+    /// The end of `text` that fits in `width`, starting with an ellipsis when cut.
+    fn fit_tail(&self, text: &str, width: f32) -> String {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let (surface, font) = unsafe {
+            let surface = CreateCompatibleDC(null_mut());
+            (surface, text_font(self.scale, false))
+        };
+        let previous = unsafe { SelectObject(surface, font) };
+        let limit = (width * self.scale) as i32;
+        let fits = |candidate: &str| {
+            let wide: Vec<u16> = candidate.encode_utf16().collect();
+            let mut size = SIZE::default();
+            unsafe { GetTextExtentPoint32W(surface, wide.as_ptr(), wide.len() as i32, &mut size) };
+            size.cx <= limit
+        };
+        let whole = words.join(" ");
+        let fitted = if fits(&whole) {
+            whole
+        } else {
+            (1..words.len())
+                .map(|start| format!("…{}", words[start..].join(" ")))
+                .find(|candidate| fits(candidate))
+                .unwrap_or_else(|| {
+                    let last: Vec<char> =
+                        words.last().copied().unwrap_or_default().chars().collect();
+                    (0..last.len())
+                        .map(|start| format!("…{}", last[start..].iter().collect::<String>()))
+                        .find(|candidate| fits(candidate))
+                        .unwrap_or_default()
+                })
+        };
+        unsafe {
+            SelectObject(surface, previous);
+            DeleteObject(font);
+            DeleteDC(surface);
+        }
+        fitted
     }
 
     pub fn hide(&mut self) {
@@ -402,6 +474,16 @@ impl StatusWindow {
                 let clock = format!("{}:{:02}", shown / 60, shown % 60);
                 let clock_left = start + 95.0;
                 canvas.text(surface, &clock, true, clock_left, 40.0, color);
+                if !self.live.is_empty() {
+                    canvas.text(
+                        surface,
+                        &self.live,
+                        false,
+                        start + 140.0,
+                        LIVE_WIDTH - 8.0,
+                        colors.foreground,
+                    );
+                }
                 if controls {
                     let mut cursor = POINT::default();
                     unsafe { GetCursorPos(&mut cursor) };
@@ -596,13 +678,7 @@ impl Canvas<'_> {
                 ..Default::default()
             };
             let mut bounds = rect;
-            let used = DrawTextW(
-                surface,
-                text.as_ptr(),
-                -1,
-                &mut bounds,
-                style | DT_CALCRECT,
-            );
+            let used = DrawTextW(surface, text.as_ptr(), -1, &mut bounds, style | DT_CALCRECT);
             rect.top = ((height - used) / 2).max(0);
             rect.bottom = height;
             DrawTextW(surface, text.as_ptr(), -1, &mut rect, style);

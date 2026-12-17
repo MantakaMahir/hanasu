@@ -1,5 +1,10 @@
+use crate::assist::AssistOptions;
+use crate::cleanup::Strength;
 use crate::library::Style;
 use crate::license::{self, License};
+use crate::local;
+use crate::textmodel;
+use crate::transcription::TextBackend;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -32,7 +37,7 @@ const LEGACY_ENDPOINT: &str = "https://codex.gotiq.co/v1/audio/transcriptions";
 const LEGACY_CREDENTIAL: &str = "DesktopDictation/codex.gotiq.co";
 #[cfg(any(windows, test))]
 pub const DEFAULT_MODEL: &str = "gpt-4o-transcribe";
-pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Settings to start dictating.";
+pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Setup to start dictating.";
 // The F keys on a Mac control brightness and sound by default.
 #[cfg(target_os = "macos")]
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+Space";
@@ -85,6 +90,15 @@ pub enum ShortcutBehavior {
     Toggle,
 }
 
+/// An extra mouse button that works like the dictation shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    Middle,
+    Back,
+    Forward,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DictationOptions {
@@ -96,6 +110,9 @@ pub struct DictationOptions {
     pub audio_feedback: bool,
     pub output_device: Option<String>,
     pub feedback_volume: u8,
+    pub mouse_button: Option<MouseButton>,
+    /// Shows the words heard so far while recording with an on-device model.
+    pub live_preview: bool,
 }
 
 impl Default for DictationOptions {
@@ -109,6 +126,8 @@ impl Default for DictationOptions {
             audio_feedback: false,
             output_device: None,
             feedback_volume: 100,
+            mouse_button: None,
+            live_preview: false,
         }
     }
 }
@@ -178,6 +197,10 @@ pub struct AppStyle {
     pub style: Style,
     /// The custom prompt to use with `Style::Custom`.
     pub prompt: Option<u32>,
+    /// Words in the window title, such as a website's name. Such a rule has an empty `app`
+    /// and applies in any app whose title contains them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +268,18 @@ pub enum Provider {
     ChatGpt,
     /// An open-source model running on this computer.
     Local,
+}
+
+/// Where cleanup runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CleanupEngine {
+    /// The OpenAI-compatible chat endpoint in `cleanup_endpoint`, or the one derived
+    /// from the transcription endpoint.
+    #[default]
+    Endpoint,
+    /// The text model in `text_model`, running on this computer.
+    OnDevice,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -338,7 +373,14 @@ pub struct Settings {
     /// Catalog id of the on-device model, from `local::catalog()`.
     pub local_model: Option<String>,
     pub dictation: DictationOptions,
+    /// One of `dictation.languages` to use alone, picked from Home or the tray.
+    /// None uses all of them.
+    pub active_language: Option<String>,
     pub cleanup_endpoint: Option<CleanupEndpoint>,
+    pub cleanup_engine: CleanupEngine,
+    /// Catalog id of the on-device text model, from `textmodel::catalog()`.
+    pub text_model: Option<String>,
+    pub cleanup_strength: Strength,
     pub cleanup_shortcut: String,
     /// Opens Notes from anywhere. Empty when unset.
     pub notes_shortcut: String,
@@ -348,12 +390,15 @@ pub struct Settings {
     pub app_styles: Vec<AppStyle>,
     pub license: Option<String>,
     pub advanced: AdvancedOptions,
+    /// Edit by voice, quick edits, the assistant, and extra cleanup rules.
+    pub assist: AssistOptions,
     /// Saved under a new name so installs that kept the old light default move to dark once.
     #[serde(rename = "color_theme")]
     pub theme: Theme,
     pub show_whats_new: bool,
     pub check_updates_automatically: bool,
     pub last_seen_version: Option<String>,
+    pub sync: crate::sync::SyncOptions,
     #[cfg(not(windows))]
     pub(crate) saved_keys: BTreeSet<String>,
 }
@@ -374,7 +419,11 @@ impl Default for Settings {
             custom_endpoint: None,
             local_model: None,
             dictation: DictationOptions::default(),
+            active_language: None,
             cleanup_endpoint: None,
+            cleanup_engine: CleanupEngine::default(),
+            text_model: None,
+            cleanup_strength: Strength::default(),
             cleanup_shortcut: String::new(),
             notes_shortcut: String::new(),
             cleanup_prompt: None,
@@ -383,10 +432,12 @@ impl Default for Settings {
             app_styles: Vec::new(),
             license: None,
             advanced: AdvancedOptions::default(),
+            assist: AssistOptions::default(),
             theme: Theme::default(),
             show_whats_new: true,
             check_updates_automatically: true,
             last_seen_version: None,
+            sync: crate::sync::SyncOptions::default(),
             #[cfg(not(windows))]
             saved_keys: BTreeSet::new(),
         }
@@ -418,6 +469,7 @@ impl StoredSettings {
         }
         settings.advanced.validate()?;
         settings.dictation.validate()?;
+        settings.normalize_active_language();
         #[cfg(any(windows, test))]
         if settings.custom_endpoint.is_none() && has_legacy_key() {
             // Carry forward the previous endpoint only for existing users.
@@ -465,15 +517,45 @@ impl Settings {
     pub fn style(&self) -> Style {
         self.style.unwrap_or(if self.cleanup {
             Style::Clean
-        } else if self.provider == Provider::ChatGpt {
-            // ChatGPT already receives the recording, so polishing the text shares nothing new.
-            Style::Polish
         } else {
             Style::Verbatim
         })
     }
 
+    /// What runs cleanup and every other text feature, as chosen in Styles.
+    pub fn text_backend(&self) -> Option<TextBackend> {
+        if self.cleanup_engine == CleanupEngine::OnDevice {
+            let model = self.text_model.as_deref().and_then(textmodel::find)?;
+            let ready = local::installed(model) && textmodel::supported();
+            return ready.then_some(TextBackend::OnDevice(model));
+        }
+        if let Some(endpoint) = &self.cleanup_endpoint {
+            let url = endpoint.url().ok()?;
+            let key = self.endpoint_key(url.as_str()).ok()?;
+            return Some(TextBackend::Endpoint {
+                url,
+                model: endpoint.model.clone(),
+                key,
+            });
+        }
+        match self.provider {
+            Provider::ChatGpt => Some(TextBackend::ChatGpt),
+            Provider::Local => None,
+            Provider::Custom => {
+                let endpoint = self.custom_endpoint.as_ref()?;
+                Some(TextBackend::Endpoint {
+                    url: endpoint.cleanup_url()?,
+                    model: endpoint.cleanup_model.clone()?,
+                    key: self.endpoint_key(&endpoint.url).ok()?,
+                })
+            }
+        }
+    }
+
     pub fn can_clean_up(&self) -> bool {
+        if self.cleanup_engine == CleanupEngine::OnDevice {
+            return self.text_model.is_some();
+        }
         self.cleanup_endpoint.is_some()
             || self.provider == Provider::ChatGpt
             || (self.provider == Provider::Custom
@@ -500,13 +582,40 @@ impl Settings {
         license::read(self.license.as_deref()?).ok()
     }
 
-    pub fn app_style(&self, app: &str) -> Option<&AppStyle> {
-        self.app_styles.iter().find(|rule| rule.app == app)
+    /// The style for the focused window. A website rule matched by its title comes first.
+    pub fn app_style(&self, app: &str, title: Option<&str>) -> Option<&AppStyle> {
+        let title = title.map(str::to_lowercase);
+        self.app_styles
+            .iter()
+            .find(|rule| {
+                rule.site.as_ref().is_some_and(|site| {
+                    title
+                        .as_ref()
+                        .is_some_and(|title| title.contains(&site.to_lowercase()))
+                })
+            })
+            .or_else(|| {
+                self.app_styles
+                    .iter()
+                    .find(|rule| rule.site.is_none() && rule.app == app)
+            })
     }
 
     /// Sets the style for one app, replacing the one it had.
-    pub fn set_app_style(&mut self, rule: AppStyle) -> Result<(), &'static str> {
-        if rule.app.is_empty() || rule.app.len() > 255 || rule.app.chars().any(char::is_control) {
+    pub fn set_app_style(&mut self, mut rule: AppStyle) -> Result<(), &'static str> {
+        if let Some(site) = &mut rule.site {
+            *site = site.trim().into();
+            if !rule.app.is_empty()
+                || site.is_empty()
+                || site.chars().count() > 100
+                || site.chars().any(char::is_control)
+            {
+                return Err("Enter up to 100 characters from the website's window title.");
+            }
+        } else if rule.app.is_empty()
+            || rule.app.len() > 255
+            || rule.app.chars().any(char::is_control)
+        {
             return Err("Choose an app from the list.");
         }
         if rule.style == Style::Custom && self.prompt(rule.prompt).is_none() {
@@ -515,7 +624,7 @@ impl Settings {
         if let Some(saved) = self
             .app_styles
             .iter_mut()
-            .find(|saved| saved.app == rule.app)
+            .find(|saved| saved.app == rule.app && saved.site == rule.site)
         {
             *saved = rule;
         } else if self.app_styles.len() < 50 {
@@ -524,6 +633,26 @@ impl Settings {
             return Err("You can set a style for up to 50 apps.");
         }
         Ok(())
+    }
+
+    /// Forgets the quick language choice when it is no longer a preferred language.
+    pub fn normalize_active_language(&mut self) {
+        if self.dictation.languages.len() < 2
+            || self
+                .active_language
+                .as_ref()
+                .is_some_and(|code| !self.dictation.languages.contains(code))
+        {
+            self.active_language = None;
+        }
+    }
+
+    /// The languages a dictation is sent with.
+    pub fn job_languages(&self) -> Vec<String> {
+        match &self.active_language {
+            Some(code) if self.dictation.languages.contains(code) => vec![code.clone()],
+            _ => self.dictation.languages.clone(),
+        }
     }
 
     pub fn delete_prompt(&mut self, id: u32) {
@@ -713,7 +842,17 @@ impl Settings {
         optional_shortcut(&self.notes_shortcut, false)
     }
 
-    pub fn hotkeys(&self) -> Result<[Option<HotKey>; 2], &'static str> {
+    /// Shortcuts for edit by voice, the assistant, and quick edits, in that order.
+    pub fn assist_hotkeys(&self) -> Result<[Option<HotKey>; 3], &'static str> {
+        Ok([
+            optional_shortcut(&self.assist.edit_shortcut, false)?,
+            optional_shortcut(&self.assist.assistant_shortcut, false)?,
+            optional_shortcut(&self.assist.transform_shortcut, false)?,
+        ])
+    }
+
+    /// Dictation, post-processing, edit by voice, assistant, and quick edit shortcuts.
+    pub fn hotkeys(&self) -> Result<[Option<HotKey>; 5], &'static str> {
         let primary = self.hotkey()?;
         let cleanup = self.cleanup_hotkey()?;
         let cancel = self.cancel_hotkey()?;
@@ -725,7 +864,18 @@ impl Settings {
                 "Choose a different shortcut for dictation, cancellation, and post-processing.",
             );
         }
-        Ok([Some(primary), cleanup])
+        let [edit, assistant, transform] = self.assist_hotkeys()?;
+        let keys = [Some(primary), cleanup, edit, assistant, transform];
+        if keys
+            .iter()
+            .enumerate()
+            .any(|(index, key)| key.is_some() && (keys[..index].contains(key) || *key == cancel))
+        {
+            return Err(
+                "Choose a different shortcut for each action, including editing by voice and the assistant.",
+            );
+        }
+        Ok(keys)
     }
 }
 
@@ -924,6 +1074,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn quick_language_choice_narrows_dictation_to_one_preferred_language() {
+        let mut settings = Settings::default();
+        settings.dictation.languages = vec!["bn".into(), "en".into()];
+        assert_eq!(settings.job_languages(), ["bn", "en"]);
+        settings.active_language = Some("en".into());
+        settings.normalize_active_language();
+        assert_eq!(settings.job_languages(), ["en"]);
+        settings.dictation.languages = vec!["bn".into(), "ar".into()];
+        settings.normalize_active_language();
+        assert_eq!(settings.active_language, None);
+        assert_eq!(settings.job_languages(), ["bn", "ar"]);
+    }
+
+    #[test]
     fn theme_defaults_to_dark_and_ignores_the_old_light_default() {
         let load = |json| {
             serde_json::from_str::<StoredSettings>(json)
@@ -936,6 +1100,54 @@ mod tests {
         assert!(load(r#"{"theme":"light"}"#) == Theme::Dark);
         assert!(load(r#"{"color_theme":"light"}"#) == Theme::Light);
         assert!(load(r#"{"color_theme":"system"}"#) == Theme::System);
+    }
+
+    #[test]
+    fn mouse_button_is_off_by_default_and_saved_by_name() {
+        let load = |json| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| false)
+                .unwrap()
+                .dictation
+                .mouse_button
+        };
+        assert_eq!(load("{}"), None);
+        assert_eq!(load(r#"{"dictation":{"behavior":"toggle"}}"#), None);
+        assert_eq!(
+            load(r#"{"dictation":{"mouse_button":"back"}}"#),
+            Some(MouseButton::Back)
+        );
+        assert!(
+            serde_json::from_str::<StoredSettings>(r#"{"dictation":{"mouse_button":"left"}}"#)
+                .is_err()
+        );
+        let mut settings = Settings::default();
+        settings.dictation.mouse_button = Some(MouseButton::Middle);
+        assert!(
+            serde_json::to_string(&settings)
+                .unwrap()
+                .contains(r#""mouse_button":"middle""#)
+        );
+    }
+
+    #[test]
+    fn cleanup_engine_defaults_to_the_endpoint_and_on_device_needs_a_model() {
+        let load = |json| {
+            serde_json::from_str::<StoredSettings>(json)
+                .unwrap()
+                .into_settings(|| false)
+                .unwrap()
+        };
+        let old = load(r#"{"cleanup_endpoint":{"base_url":"https://example.com/v1","model":"m"}}"#);
+        assert!(old.cleanup_engine == CleanupEngine::Endpoint);
+        assert!(old.cleanup_strength == Strength::Standard);
+        assert!(old.can_clean_up());
+        let on_device = load(r#"{"cleanup_engine":"on_device","cleanup_strength":"light"}"#);
+        assert!(!on_device.can_clean_up());
+        assert!(on_device.cleanup_strength == Strength::Light);
+        let ready = load(r#"{"cleanup_engine":"on_device","text_model":"qwen3-0.6b"}"#);
+        assert!(ready.can_clean_up());
     }
 
     #[test]
@@ -970,15 +1182,17 @@ mod tests {
     }
 
     #[test]
-    fn chatgpt_polishes_by_default_and_other_providers_do_not() {
+    fn polish_is_opt_in_and_needs_a_way_to_clean_up() {
         let mut settings = Settings::default();
-        assert!(settings.active_style() == Style::Polish);
-        settings.style = Some(Style::Verbatim);
-        assert!(settings.active_style() == Style::Verbatim);
-        settings.style = None;
-        settings.provider = Provider::Local;
+        assert!(settings.provider == Provider::ChatGpt);
+        assert!(settings.can_clean_up());
         assert!(settings.active_style() == Style::Verbatim);
         settings.style = Some(Style::Polish);
+        assert!(settings.active_style() == Style::Polish);
+        settings.provider = Provider::Local;
+        assert!(settings.active_style() == Style::Verbatim);
+        settings.style = None;
+        settings.provider = Provider::ChatGpt;
         assert!(settings.active_style() == Style::Verbatim);
     }
 
@@ -988,6 +1202,7 @@ mod tests {
             app: app.into(),
             style,
             prompt,
+            site: None,
         };
         let mut settings = Settings::default();
         settings.cleanup_prompts.push(CleanupPrompt {
@@ -1005,8 +1220,8 @@ mod tests {
             .set_app_style(rule("code.exe", Style::Verbatim, None))
             .unwrap();
         assert_eq!(settings.app_styles.len(), 2);
-        assert!(settings.app_style("slack.exe").unwrap().style == Style::Custom);
-        assert!(settings.app_style("chrome.exe").is_none());
+        assert!(settings.app_style("slack.exe", None).unwrap().style == Style::Custom);
+        assert!(settings.app_style("chrome.exe", None).is_none());
         assert!(
             settings
                 .set_app_style(rule("", Style::Clean, None))
@@ -1019,8 +1234,61 @@ mod tests {
         );
 
         settings.delete_prompt(7);
-        assert!(settings.app_style("slack.exe").is_none());
-        assert!(settings.app_style("code.exe").is_some());
+        assert!(settings.app_style("slack.exe", None).is_none());
+        assert!(settings.app_style("code.exe", None).is_some());
+    }
+
+    #[test]
+    fn website_rules_match_the_window_title_before_the_app() {
+        let mut settings = Settings::default();
+        let site = |site: &str| AppStyle {
+            app: String::new(),
+            style: Style::Professional,
+            prompt: None,
+            site: Some(site.into()),
+        };
+        settings
+            .set_app_style(AppStyle {
+                app: "chrome.exe".into(),
+                style: Style::Casual,
+                prompt: None,
+                site: None,
+            })
+            .unwrap();
+        settings.set_app_style(site(" Gmail ")).unwrap();
+        settings.set_app_style(site("Gmail")).unwrap();
+        assert_eq!(settings.app_styles.len(), 2);
+        let gmail = settings
+            .app_style("chrome.exe", Some("Inbox - me@example.com - gmail"))
+            .unwrap();
+        assert!(gmail.style == Style::Professional);
+        assert!(
+            settings
+                .app_style("chrome.exe", Some("News"))
+                .unwrap()
+                .style
+                == Style::Casual
+        );
+        assert!(settings.app_style("chrome.exe", None).unwrap().style == Style::Casual);
+        assert!(settings.set_app_style(site("  ")).is_err());
+        let mut both = site("Docs");
+        both.app = "chrome.exe".into();
+        assert!(settings.set_app_style(both).is_err());
+    }
+
+    #[test]
+    fn every_shortcut_must_be_different() {
+        let mut settings = Settings::default();
+        settings.assist.edit_shortcut = "Ctrl+Alt+E".into();
+        settings.assist.assistant_shortcut = "Ctrl+Alt+A".into();
+        let keys = settings.hotkeys().unwrap();
+        assert!(keys[2].is_some() && keys[3].is_some() && keys[4].is_none());
+        settings.assist.transform_shortcut = "Ctrl+Alt+E".into();
+        assert!(settings.hotkeys().is_err());
+        settings.assist.transform_shortcut = settings.shortcut.clone();
+        assert!(settings.hotkeys().is_err());
+        settings.assist.transform_shortcut = "Escape".into();
+        assert!(settings.hotkeys().is_err());
     }
 
     #[test]

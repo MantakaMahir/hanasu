@@ -28,6 +28,11 @@
     [data-state="recording"] #text { display: none; }
     #done { display: none; color: #4CB782; }
     [data-state="complete"] #done { display: block; }
+    #live { display: none; position: relative; flex: 1; min-width: 0; height: 18px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 24px); }
+    #live-text { position: absolute; right: 0; white-space: nowrap; }
+    [data-state="recording"][data-live] { width: calc(100% - 6px); }
+    [data-state="recording"][data-live] #live { display: block; }
+    [data-live] #bars { display: none !important; }
     #text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     @keyframes enter { from { opacity: 0; } }
     @keyframes glow { 0%, 100% { opacity: .3; } 50% { opacity: .8; } }
@@ -40,6 +45,7 @@
     <svg id="done" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
     <span id="bars" aria-hidden="true"></span>
     <span id="clock" role="timer"></span>
+    <span id="live" aria-live="polite"><span id="live-text"></span></span>
     <span id="text" role="status"></span>
     <button id="finish" type="button" aria-label="Finish recording" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg></button>
   </main>
@@ -79,9 +85,15 @@
       document.getElementById(id).addEventListener("click", () => window.ipc?.postMessage(id));
     }
     window.setLevel = (value) => { level = value; peak = Math.max(peak, value); };
+    // The words heard so far replace the bars; the newest words stay in view.
+    window.setLive = (words) => {
+      document.querySelector("#live-text").textContent = words;
+      pill.toggleAttribute("data-live", Boolean(words));
+    };
     window.setPill = (message, state, controls, seconds) => {
-      limit = seconds;
+      limit = seconds ?? Infinity;
       text.textContent = message;
+      if (state !== "recording" || pill.dataset.state !== "recording") window.setLive("");
       if (state === "recording" && pill.dataset.state !== "recording") {
         started = Date.now();
         level = peak = 0;

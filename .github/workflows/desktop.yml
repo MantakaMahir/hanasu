@@ -59,6 +59,12 @@ jobs:
         env:
           HF_HUB_CACHE: ${{ runner.temp }}/models
         run: cargo test --locked --jobs 2 downloads_transcribes -- --ignored --nocapture
+      - name: Clean up text with an on-device model
+        env:
+          HF_HUB_CACHE: ${{ runner.temp }}/models
+        # Release mode: the text engine is pure Rust and far too slow unoptimized.
+        # The release dependencies are reused by the packaging build below.
+        run: cargo test --locked --release --jobs 2 downloads_and_cleans_up -- --ignored --nocapture
       - name: Package Windows
         if: runner.os == 'Windows'
         run: |

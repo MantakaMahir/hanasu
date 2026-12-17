@@ -30,6 +30,7 @@ const icons = {
   folder: '<path d="M3 8a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
   play: '<path d="m8 5 11 7-11 7z"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/>',
 };
 
 const promptNames = { polish: "Polish", verbatim: "Verbatim", improve: "Improve Transcriptions", clean: "Clean", casual: "Conversational", professional: "Professional", custom: "Custom prompt" };
@@ -38,9 +39,9 @@ const styleText = {
   verbatim: "Keeps every word as you said it.",
 };
 const shortcutText = {
-  hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut."],
-  toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop."],
-  auto: ["Hold or tap", " to record.", "Hold for push-to-talk, or tap once to start and again to stop."],
+  hold: ["Hold", " to record. Release to transcribe.", "Record while you hold the shortcut. Double-tap it to keep recording hands-free until you press it again."],
+  toggle: ["Press", " to start. Press it again to transcribe.", "Press once to record and again to stop. Double-tap to keep recording hands-free until you press it again."],
+  auto: ["Hold or tap", " to record.", "Hold for push-to-talk, or tap once to start and again to stop. Double-tap to keep recording hands-free."],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -90,6 +91,7 @@ let openApps = [];
 let promptQueued = false;
 let sentProviderKey = "";
 let sentCleanupKey = "";
+let assistDirty = false;
 const rendered = {};
 
 // At rest the bars draw the Hanasu waveform. While recording they trace the microphone.
@@ -318,6 +320,31 @@ function updatePlaybackControls(controls, { playing, elapsed_ms }) {
   if (document.activeElement !== progress || !playing) progress.value = elapsed_ms;
 }
 
+function clockText(ms) {
+  const seconds = Math.floor(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}
+
+function renderUnfinished() {
+  const clips = state.unfinished || [];
+  $("unfinished").hidden = !clips.length;
+  if (!changed("unfinished", clips, phase)) return;
+  $("unfinished-list").replaceChildren(...clips.map((clip) => {
+    const row = el("article", "row");
+    const summary = el("div", "row-text");
+    summary.append(el("span", "row-open", `Recording from ${dateText(clip)}`), el("p", "helper", `${clockText(clip.audio_ms)} of audio, not transcribed yet`));
+    const actions = el("div", "row-actions");
+    const transcribe = iconButton("refresh", "Transcribe this recording", "transcribe_unfinished", { id: clip.id });
+    transcribe.disabled = phase !== "idle";
+    actions.append(transcribe, iconButton("trash", "Delete this recording", "delete_unfinished", { id: clip.id }));
+    row.append(icon("mic", "row-leading"), summary, actions);
+    return row;
+  }));
+}
+
 function renderHistory(rows, query) {
   historyRows = rows;
   historyQuery = query;
@@ -353,12 +380,25 @@ function renderHistory(rows, query) {
 }
 
 function renderDictionary() {
-  if (!changed("dictionary", state.dictionary)) return;
+  const sort = $("dictionary-sort").value;
+  const starred = new Set(state.starred);
+  const uses = state.word_uses;
+  if (!changed("dictionary", state.dictionary, state.starred, uses, sort)) return;
   const list = $("dictionary-list");
   $("dictionary-count").textContent = `${state.dictionary.length} / 50`;
-  list.replaceChildren(...state.dictionary.map((word) => {
-    const row = el("div", "word");
-    row.append(el("span", "", word), iconButton("close", `Remove ${word}`, "remove_word", { word }));
+  const words = [...state.dictionary];
+  if (sort === "name") words.sort((a, b) => a.localeCompare(b));
+  else if (sort === "used") words.sort((a, b) => (uses[b] || 0) - (uses[a] || 0));
+  else if (sort === "starred") words.sort((a, b) => Number(starred.has(b)) - Number(starred.has(a)));
+  list.replaceChildren(...words.map((word) => {
+    const row = el("div", "row");
+    const count = uses[word] || 0;
+    const star = iconButton("star", starred.has(word) ? `Unstar ${word}` : `Star ${word}`, "star_word", { word });
+    star.setAttribute("aria-pressed", String(starred.has(word)));
+    const actions = el("div", "row-actions");
+    if (count) actions.append(el("span", "word-uses", `Used ${prettyNumber.format(count)} ${count === 1 ? "time" : "times"}`));
+    actions.append(star, iconButton("trash", `Remove ${word}`, "remove_word", { word }));
+    row.append(icon("book", "row-leading"), el("span", "row-text", word), actions);
     return row;
   }));
   if (!state.dictionary.length) list.append(empty("book", "Your dictionary is empty", "Add a name or phrase you want Hanasu to recognize."));
@@ -374,10 +414,16 @@ function resetSnippetForm() {
 function renderSnippets() {
   if (!changed("snippets", state.snippets)) return;
   const list = $("snippet-list");
-  list.replaceChildren(...state.snippets.map(({ trigger, expansion }) => {
+  list.replaceChildren(...state.snippets.map(({ trigger, expansion, inline, rich }) => {
     const row = el("article", "row");
     const text = el("div", "row-text");
     text.append(el("h3", "", trigger), el("p", "helper", expansion));
+    if (inline || rich) {
+      const tags = el("div", "snippet-tags");
+      if (inline) tags.append(el("span", "tag", "Inside sentences"));
+      if (rich) tags.append(el("span", "tag", "Formatted"));
+      text.append(tags);
+    }
     const actions = el("div", "row-actions");
     actions.append(iconButton("pen", `Edit ${trigger}`, "edit_snippet", { trigger }), iconButton("trash", `Delete ${trigger}`, "delete_snippet", { trigger }));
     row.append(text, actions);
@@ -412,7 +458,9 @@ function renderStyles() {
   $("cleanup-url-fields").hidden = reuse;
   $("cleanup-url").disabled = reuse;
   $("cleanup-key").disabled = reuse;
-  $("disconnect-cleanup").hidden = !endpoint && !(canReuse && settings.custom_endpoint.cleanup_model);
+  // ChatGPT can clean up without an endpoint, so only a real connection can be disconnected.
+  const ownCleanup = Boolean(endpoint) || (canReuse && Boolean(settings.custom_endpoint.cleanup_model));
+  $("disconnect-cleanup").hidden = !ownCleanup;
   $("disconnect-cleanup").disabled = cleanupPending || phase !== "idle";
   $("remove-cleanup-key").hidden = !endpoint || !state.has_cleanup_key || $("cleanup-url").value.trim() !== endpoint.base_url;
   $("cleanup-key").placeholder = $("remove-cleanup-key").hidden ? "" : "Leave blank to keep your saved key";
@@ -446,7 +494,65 @@ function renderStyles() {
     radio.disabled = phase !== "idle";
   });
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
+  $("strength-fields").hidden = state.style !== "clean" || settings.cleanup_prompt != null;
+  $("cleanup-strength").value = settings.cleanup_strength;
+  $("cleanup-strength").disabled = phase !== "idle";
+  renderTextModels();
   renderAppStyles();
+  renderAssist();
+}
+
+const assistShortcuts = [
+  ["edit-shortcut", "edit_shortcut", "Use it like your dictation shortcut and say what to change. Press Delete here to clear it."],
+  ["assistant-shortcut", "assistant_shortcut", "Ask a question while you use it. The answer appears on Home and is copied. It isn’t typed into your app."],
+  ["transform-shortcut", "transform_shortcut", "Select text and press this shortcut to apply the edit chosen on the right, without speaking. Add your own edits with New prompt above."],
+];
+
+function renderAssist() {
+  const assist = state.settings.assist;
+  const choice = $("transform-choice");
+  if (changed("transforms", state.assist.transforms, state.settings.cleanup_prompts)) {
+    choice.replaceChildren(...state.assist.transforms.map(({ id, label }) => new Option(label, id)),
+      ...state.settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`)));
+  }
+  if (changed("write-in", state.languages)) {
+    $("write-in").replaceChildren(new Option("The language I speak", ""), ...state.languages.map(([code, name]) => new Option(name, code)));
+  }
+  if (!assistDirty) {
+    for (const [id, key] of assistShortcuts) if (document.activeElement !== $(id)) $(id).value = shownShortcut(assist[key]);
+    choice.value = assist.transform;
+    $("assist-context").checked = assist.context;
+    $("assist-coding").checked = assist.coding_help;
+    $("write-in").value = assist.write_in || "";
+  }
+  assistShortcuts.forEach(([id, key, text], index) => {
+    $(id).disabled = Boolean(state.shortcut_limit);
+    $(`${id}-hint`).textContent = state.shortcut_limit
+      || (assist[key] && !state.assist.available[index] ? "This shortcut is unavailable. Choose another shortcut." : text);
+  });
+  choice.disabled = phase !== "idle";
+  const need = "These need a cleanup model. Set one up above.";
+  $("assist-hint").textContent = "Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter” or “fix the grammar.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it."
+    + (state.can_clean_up ? "" : ` ${need}`);
+  $("assist-options-hint").textContent = state.can_clean_up
+    ? "Context and coding help refine the style you chose above. Write in works with any style, including Verbatim."
+    : need;
+}
+
+function saveAssist() {
+  if (!state || document.activeElement?.matches("[data-shortcut]")) return;
+  assistDirty = false;
+  send("save_assist", {
+    assist: {
+      edit_shortcut: savedShortcut("edit-shortcut"),
+      transform_shortcut: savedShortcut("transform-shortcut"),
+      transform: $("transform-choice").value || "polish",
+      assistant_shortcut: savedShortcut("assistant-shortcut"),
+      context: $("assist-context").checked,
+      coding_help: $("assist-coding").checked,
+      write_in: $("write-in").value || null,
+    },
+  });
 }
 
 function styleOptions() {
@@ -454,9 +560,9 @@ function styleOptions() {
     ...state.settings.cleanup_prompts.map(({ id, label }) => new Option(label, `custom:${id}`))];
 }
 
-function sendAppStyle(app, value) {
+function sendAppStyle(app, value, site = null) {
   const [style, id] = value.split(":");
-  send("save_app_style", { app, style, custom_id: id ? Number(id) : null });
+  send("save_app_style", { app, style, custom_id: id ? Number(id) : null, site });
 }
 
 // Windows reports "slack.exe" and X11 reports "slack".
@@ -484,20 +590,21 @@ function renderAppStyles() {
   const list = $("app-style-list");
   list.hidden = !rules.length;
   if (list.contains(document.activeElement) && document.activeElement.matches("select")) return;
-  list.replaceChildren(...rules.map(({ app, style, prompt }) => {
+  list.replaceChildren(...rules.map(({ app, style, prompt, site }) => {
     const row = el("div", "row");
+    const name = site ? `Window title contains “${site}”` : appLabel(app);
     const select = document.createElement("select");
-    select.setAttribute("aria-label", `Style for ${appLabel(app)}`);
+    select.setAttribute("aria-label", `Style for ${name}`);
     select.append(...styleOptions());
     // Earlier styles are no longer offered but still apply.
     if (style !== "custom" && !styleText[style]) select.append(new Option(promptNames[style], style));
     select.value = style === "custom" ? `custom:${prompt}` : style;
     select.disabled = !unlocked || phase !== "idle";
-    select.addEventListener("change", () => { select.blur(); sendAppStyle(app, select.value); });
+    select.addEventListener("change", () => { select.blur(); sendAppStyle(app, select.value, site ?? null); });
     const text = el("div", "row-text");
-    text.append(el("h3", "", appLabel(app)));
+    text.append(el("h3", "", name));
     const actions = el("div", "row-actions");
-    actions.append(select, iconButton("trash", `Remove the style for ${appLabel(app)}`, "delete_app_style", { app }));
+    actions.append(select, iconButton("trash", `Remove the style for ${name}`, "delete_app_style", site ? { app, site } : { app }));
     row.append(text, actions);
     return row;
   }));
@@ -508,9 +615,12 @@ function renderOpenApps() {
   const apps = openApps.filter((app) => !used.has(app));
   const select = $("app-style-app");
   const chosen = select.value;
-  select.replaceChildren(new Option(apps.length ? "Choose an open app" : "Open an app to add it here", ""), ...apps.map((app) => new Option(appLabel(app), app)));
-  select.value = apps.includes(chosen) ? chosen : "";
-  document.querySelector("#app-style-add button").disabled = !select.value || phase !== "idle";
+  select.replaceChildren(new Option(apps.length ? "Choose an open app" : "Open an app to add it here", ""), ...apps.map((app) => new Option(appLabel(app), app)),
+    new Option("A website, by window title", "site:"));
+  select.value = apps.includes(chosen) || chosen === "site:" ? chosen : "";
+  const site = select.value === "site:";
+  $("app-style-site").hidden = !site;
+  document.querySelector("#app-style-add button").disabled = !select.value || (site && !$("app-style-site").value.trim()) || phase !== "idle";
 }
 
 function renderLicense() {
@@ -537,8 +647,11 @@ function showPrompt(prompt, editing = false) {
   $("prompt-hint").hidden = !editing;
 }
 
-function populateDevices(select, items, selected) {
-  select.replaceChildren(new Option("System default", ""), ...items.map(({ name, id }) => new Option(name, id)));
+function populateDevices(select, items, selected, defaultId) {
+  select.replaceChildren(
+    new Option("System default", ""),
+    ...items.map(({ name, id }) => new Option(id === defaultId ? `${name} (system default)` : name, id)),
+  );
   if (selected && ![...select.options].some((option) => option.value === selected)) {
     select.add(new Option("Previously selected device (unavailable)", selected));
   }
@@ -604,7 +717,8 @@ function renderSettings() {
   const settings = state.settings;
   const { dictation, advanced } = settings;
   const { microphones, outputs } = state.audio_devices;
-  populateDevices($("microphone"), microphones, editing ? $("microphone").value : settings.microphone || "");
+  populateDevices($("microphone"), microphones, editing ? $("microphone").value : settings.microphone || "", state.audio_devices.default_microphone);
+  $("mouse-button-row").hidden = !state.can_use_mouse_button;
   populateDevices($("output-device"), outputs, editing ? $("output-device").value : dictation.output_device || "");
   renderChannels(editing ? $("input-channel").value : String(dictation.channel || ""));
   $("shortcut").placeholder = state.default_shortcut;
@@ -623,11 +737,13 @@ function renderSettings() {
   if (!editing) {
     if (document.activeElement !== $("shortcut")) $("shortcut").value = shownShortcut(settings.shortcut);
     $("shortcut-behavior").value = dictation.behavior;
+    $("mouse-button").value = dictation.mouse_button || "";
     if (document.activeElement !== $("cancel-shortcut")) $("cancel-shortcut").value = shownShortcut(dictation.cancel_shortcut);
     options.querySelectorAll("input").forEach((input) => { input.checked = dictation.languages.includes(input.value); });
     $("audio-feedback").checked = dictation.audio_feedback;
     $("mute-while-recording").checked = dictation.mute_while_recording;
     $("feedback-volume").value = dictation.feedback_volume;
+    $("live-preview").checked = dictation.live_preview;
     $("auto-paste").checked = settings.auto_paste;
     $("save-history").checked = settings.save_history;
     $("save-recordings").checked = settings.save_recordings;
@@ -652,12 +768,12 @@ function selectedLocalModel() {
   return state.local_models.find((model) => model.id === state.settings.local_model);
 }
 
-function modelRow(model, chosen) {
+function modelRow(model, chosen, group = "local-model") {
   const row = el("div", "row model-row");
   const label = el("label", "model-choice");
   const radio = el("input");
   radio.type = "radio";
-  radio.name = "local-model";
+  radio.name = group;
   radio.value = model.id;
   radio.checked = model.id === chosen;
   radio.disabled = !model.installed;
@@ -666,7 +782,7 @@ function modelRow(model, chosen) {
   title.append(el("strong", "", model.name));
   if (model.recommended) title.append(el("span", "tag model-tag", "Recommended"));
   if (model.installed) title.append(el("span", "tag", "Downloaded"));
-  const languages = model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
+  const languages = !model.languages.length ? "Many languages" : model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
   text.append(title, el("span", "helper model-meta", `${formatSize(model.size)} · ${languages} · ${model.parameters} parameters · ${model.license}`));
   if (model.description) text.append(el("span", "helper model-description", model.description));
   label.append(radio, text);
@@ -711,6 +827,29 @@ function renderLocalModels() {
   $("local-models-more").replaceChildren(...others.map((model) => modelRow(model, chosen)));
   $("local-more-label").textContent = `${others.length} more models`;
   $("local-more").hidden = others.length === 0;
+}
+
+function findModel(id) {
+  return state.local_models.find((model) => model.id === id) || state.text_models.find((model) => model.id === id);
+}
+
+function renderTextModels() {
+  const available = state.text_models.length > 0;
+  const onDevice = available && state.settings.cleanup_engine === "on_device";
+  $("cleanup-engine").options[0].disabled = !available;
+  if (document.activeElement !== $("cleanup-engine")) $("cleanup-engine").value = onDevice ? "on_device" : "endpoint";
+  $("cleanup-engine").disabled = phase !== "idle";
+  $("text-model-fields").hidden = !onDevice;
+  $("cleanup-form").hidden = onDevice;
+  const model = state.text_models.find((item) => item.id === state.settings.text_model);
+  $("cleanup-engine-hint").textContent = !available
+    ? "Models on this computer need an ARM processor with half-precision math (ARMv8.2 or newer). Use an endpoint instead. If cleanup fails, Hanasu keeps the original transcript."
+    : !onDevice ? "Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript."
+    : !model ? "Download a model below, then choose it. The recommended model suits this computer’s memory."
+      : !model.installed ? `Download ${model.name} again to use it, or choose another model.`
+        : `Cleanup runs with ${model.name} on this computer. If it fails or takes too long, Hanasu keeps the original transcript.`;
+  if (!onDevice || !changed("text-models", state.text_models, state.model_download?.id, state.settings.text_model)) return;
+  $("text-models").replaceChildren(...state.text_models.map((item) => modelRow(item, state.settings.text_model, "text-model")));
 }
 
 function providerStatus() {
@@ -1016,6 +1155,7 @@ function renderState(next) {
   const query = $("history-search").value;
   if (query.trim()) send("search_history", { query });
   else renderHistory(state.history, "");
+  renderUnfinished();
   renderDictionary();
   renderSnippets();
   renderStyles();
@@ -1029,8 +1169,10 @@ function renderState(next) {
   }
   updateRecordButton();
   renderChatgptSetup();
+  window.renderWords?.();
   saveQueued();
 }
+
 
 function updateRecordButton() {
   const button = $("try-button");
@@ -1057,6 +1199,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
   if (state) {
     renderProvider();
     renderStyles();
+    renderUnfinished();
     syncSettingsControls();
     if (state.updates?.supported) $("app-update-action").disabled = updateActionDisabled();
   }
@@ -1099,10 +1242,15 @@ function fitEntryText() {
   field.style.height = `${field.scrollHeight + 2}px`;
 }
 
+let entryEcho = null;
+let entrySaveTimer = 0;
+
 function saveEntry() {
+  clearTimeout(entrySaveTimer);
   const text = $("entry-text").value.trim();
   if (!currentEntry || !text || text === currentEntry.text.trim()) return;
   currentEntry.text = text;
+  entryEcho = currentEntry.id;
   send("edit_entry", { id: currentEntry.id, text });
 }
 
@@ -1130,8 +1278,8 @@ function handleAction(button) {
     case "download_model": send("download_model", { id: button.dataset.model }); break;
     case "cancel_model_download": send("cancel_model_download"); break;
     case "delete_model": {
-      const model = state.local_models.find((item) => item.id === button.dataset.model);
-      if (model) askConfirmation(`Delete ${model.name}?`, `This frees ${formatSize(model.size)}. Other apps that use the same Hugging Face model cache, such as Handy, lose their copy too.`, "Delete model", () => send("delete_model", { id: model.id }));
+      const model = findModel(button.dataset.model);
+      if (model) askConfirmation(`Delete ${model.name}?`, `This frees ${formatSize(model.size)}. Other apps that use the same Hugging Face model cache${state.local_models.includes(model) ? ", such as Handy," : ""} lose their copy too.`, "Delete model", () => send("delete_model", { id: model.id }));
       break;
     }
     case "copy": send("copy", { id: Number(id) }); break;
@@ -1141,7 +1289,11 @@ function handleAction(button) {
       break;
     case "favorite_entry":
     case "play_recording":
-    case "retranscribe": send(action, { id: Number(id) }); break;
+    case "retranscribe":
+    case "transcribe_unfinished": send(action, { id: Number(id) }); break;
+    case "delete_unfinished":
+      askConfirmation("Delete this recording?", "Its audio will be removed from this device without being transcribed.", "Delete recording", () => send(action, { id: Number(id) }));
+      break;
     case "delete_entry":
       askConfirmation("Delete this dictation?", "Its transcript and any saved recording will be removed from this device.", "Delete dictation", () => send(action, { id: Number(id) }));
       break;
@@ -1177,6 +1329,8 @@ function handleAction(button) {
       editingSnippet = snippet.trigger;
       $("snippet-trigger").value = snippet.trigger;
       $("snippet-text").value = snippet.expansion;
+      $("snippet-inline").checked = snippet.inline;
+      $("snippet-rich").checked = snippet.rich;
       $("save-snippet").textContent = "Update snippet";
       $("cancel-snippet").hidden = false;
       $("snippet-trigger").focus();
@@ -1216,7 +1370,8 @@ function handleAction(button) {
     case "remove_license":
       askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
       break;
-    case "delete_app_style": send(action, { app }); break;
+    case "delete_app_style": send(action, { app, site: button.dataset.site ?? null }); break;
+    case "close_answer": $("assistant-answer").hidden = true; break;
     case "enter_license":
       showView("settings", false);
       $("license-key").focus();
@@ -1351,7 +1506,7 @@ $("dictionary-form").addEventListener("submit", (event) => {
 });
 $("snippet-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  send("save_snippet", { previous: editingSnippet, snippet: { trigger: $("snippet-trigger").value, expansion: $("snippet-text").value } });
+  send("save_snippet", { previous: editingSnippet, snippet: { trigger: $("snippet-trigger").value, expansion: $("snippet-text").value, inline: $("snippet-inline").checked, rich: $("snippet-rich").checked } });
 });
 $("settings-form").addEventListener("input", (event) => {
   if (!state) return;
@@ -1397,6 +1552,8 @@ function saveSettings() {
       audio_feedback: $("audio-feedback").checked,
       output_device: $("output-device").value || null,
       feedback_volume: Number($("feedback-volume").value),
+      mouse_button: $("mouse-button").value || null,
+      live_preview: $("live-preview").checked,
     },
     advanced: {
       launch_at_login: $("launch-at-login").checked,
@@ -1435,13 +1592,26 @@ $("style-options").addEventListener("change", (event) => {
   const [style, id] = event.target.value.split(":");
   send("select_prompt", { style, custom_id: id ? Number(id) : null });
 });
+$("cleanup-engine").addEventListener("change", () => send("save_cleanup_engine", { engine: $("cleanup-engine").value }));
+$("cleanup-strength").addEventListener("change", () => send("save_cleanup_strength", { strength: $("cleanup-strength").value }));
+$("text-models").addEventListener("change", (event) => {
+  if (event.target.name === "text-model") send("select_text_model", { id: event.target.value });
+});
 $("app-style-app").addEventListener("change", renderOpenApps);
 $("app-style-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("app-style-app").value) sendAppStyle($("app-style-app").value, $("app-style-style").value);
+  const app = $("app-style-app").value;
+  if (app === "site:") sendAppStyle("", $("app-style-style").value, $("app-style-site").value);
+  else if (app) sendAppStyle(app, $("app-style-style").value);
 });
 // The key sits among the settings but is not one of them.
 for (const type of ["input", "change"]) $("license-panel").addEventListener(type, (event) => event.stopPropagation());
+$("app-style-site").addEventListener("input", renderOpenApps);
+for (const id of ["assist-form", "assist-options-form"]) {
+  $(id).addEventListener("input", () => { assistDirty = true; });
+  $(id).addEventListener("change", saveAssist);
+  $(id).addEventListener("submit", (event) => event.preventDefault());
+}
 $("license-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("activate_license", { key: $("license-key").value });
@@ -1470,7 +1640,12 @@ $("confirm-dialog").addEventListener("close", () => {
   if ($("confirm-dialog").returnValue === "confirm") confirmAction?.();
   confirmAction = null;
 });
-$("entry-text").addEventListener("input", fitEntryText);
+$("entry-text").addEventListener("input", () => {
+  fitEntryText();
+  // Saving on a pause lets correction suggestions appear while the dictation is open.
+  clearTimeout(entrySaveTimer);
+  entrySaveTimer = setTimeout(saveEntry, 1200);
+});
 $("entry-dialog").addEventListener("close", () => {
   saveEntry();
   currentEntry = null;
@@ -1491,13 +1666,20 @@ window.hanasuReceive = ({ type, data }) => {
       peak = Math.max(peak, level);
       break;
     case "model_progress": {
-      const model = state?.local_models.find((item) => item.id === data.id);
+      const model = state && findModel(data.id);
       if (state?.model_download) state.model_download.received = data.received;
       const progress = $(`model-progress-${data.id}`);
       if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;
       break;
     }
-    case "entry": showEntry(data); break;
+    case "entry":
+      // The app sends a saved edit back; keep what is being typed and keep a closed dialog closed.
+      if (data.id === entryEcho && (!$("entry-dialog").open || currentEntry?.id === data.id)) {
+        if ($("entry-dialog").open) currentEntry = data;
+        break;
+      }
+      showEntry(data);
+      break;
     case "shortcut_captured":
       if (document.activeElement?.matches("[data-shortcut]")) document.activeElement.dispatchEvent(new CustomEvent("captured", { detail: data }));
       break;
@@ -1541,7 +1723,14 @@ window.hanasuReceive = ({ type, data }) => {
       renderSettings();
       if (!data.busy) saveSettings();
       break;
+    case "assistant_answer":
+      $("assistant-question").textContent = data.question || "";
+      $("assistant-answer-text").textContent = data.answer;
+      $("assistant-answer").hidden = false;
+      showView("home");
+      break;
     case "notice":
+      if (data.text === "App style saved.") $("app-style-site").value = "";
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
       if (data.text === "Snippet saved.") resetSnippetForm();
       if (data.text.startsWith("License activated.")) $("license-form").reset();

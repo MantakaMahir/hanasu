@@ -12,6 +12,6 @@ Mode: Operate. The first screen teaches dictation and makes the most recent text
 
 **SIGNATURE:** The waveform in the dictation panel lights up in the accent while recording, together with the panel border.
 
-**FIRST VIEWPORT:** Sidebar with five destinations and a profile button with the account name and email that opens About and Sign out. The dictation panel anchors the content, with three real usage numbers beside the page title and a list of recent dictations below. Outside the window, a near-black pill shows microphone activity and delivery status.
+**FIRST VIEWPORT:** Sidebar with eight destinations and a connection footer. The dictation panel anchors the content, followed by three real usage numbers in one divided panel and a list of recent dictations. Outside the window, a near-black pill shows microphone activity and delivery status.
 
 **SCREENSHOTS:** `docs/screenshots/*.png` and the website copies are renders of the real `ui/` files with illustrative data (no personal history), at the window sizes the README and site declare.
