@@ -445,7 +445,9 @@ function styleRow(value, name, text) {
   radio.name = "style";
   radio.value = value;
   const copy = el("span", "row-text");
-  copy.append(el("strong", "", name), el("small", "", text));
+  const lock = el("small", "style-lock", "Needs ChatGPT or a cleanup model.");
+  lock.hidden = true;
+  copy.append(el("strong", "", name), el("small", "", text), lock);
   row.append(radio, copy);
   return row;
 }
@@ -484,8 +486,8 @@ function renderStyles() {
   $("cleanup-details").hidden = builtIn;
   if (changed("cleanup-details", builtIn)) $("cleanup-details").open = !builtIn;
   $("style-explanation").textContent = state.can_clean_up
-    ? "The cleanup model receives the transcript as text. If cleanup fails, Hanasu keeps the original."
-    : "Connect an OpenAI-compatible chat model to use a cleanup prompt. You can still dictate with Verbatim.";
+    ? "The model receives only the transcript text."
+    : "Any OpenAI-compatible chat model works.";
   const options = $("style-options");
   // Someone who chose an earlier style keeps it, and sees it, until they pick another.
   const earlier = state.style !== "custom" && !styleText[state.style] ? state.style : null;
@@ -496,8 +498,12 @@ function renderStyles() {
   }
   const chosen = settings.cleanup_prompt != null ? `custom:${settings.cleanup_prompt}` : state.style;
   options.querySelectorAll("input").forEach((radio) => {
+    // Only Verbatim works without a text model: the rest rewrite the transcript.
+    const locked = !state.can_clean_up && radio.value !== "verbatim";
     radio.checked = radio.value === chosen;
-    radio.disabled = phase !== "idle";
+    radio.disabled = phase !== "idle" || locked;
+    radio.closest(".style-row").classList.toggle("locked", locked);
+    radio.closest(".style-row").querySelector(".style-lock").hidden = !locked;
   });
   if (!editingPrompt) showPrompt(settings.cleanup_prompts.find((prompt) => prompt.id === settings.cleanup_prompt));
   $("strength-fields").hidden = state.style !== "clean" || settings.cleanup_prompt != null;
@@ -791,8 +797,14 @@ function modelRow(model, chosen, group = "local-model") {
   if (model.recommended) title.append(el("span", "tag model-tag", "Recommended"));
   if (model.installed) title.append(el("span", "tag", "Downloaded"));
   const languages = !model.languages.length ? "Many languages" : model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
-  text.append(title, el("span", "helper model-meta", `${formatSize(model.size)} · ${languages} · ${model.parameters} parameters · ${model.license}`));
-  if (model.description) text.append(el("span", "helper model-description", model.description));
+  if (group === "text-model" ? model.recommended : model.id === recommendedModel()) title.append(el("span", "model-badge", "Recommended"));
+  const meta = `${formatSize(model.size)} · ${languages}`;
+  // Downloaded: one line. To download: name over what it's good at, size by the button.
+  text.append(title);
+  if (model.installed) {
+    row.classList.add("compact");
+    title.append(el("span", "helper", meta));
+  } else if (model.description) text.append(el("span", "helper model-description", model.description));
   label.append(radio, text);
   const actions = el("div", "row-actions");
   const download = state.model_download;
@@ -851,11 +863,11 @@ function renderTextModels() {
   $("cleanup-form").hidden = onDevice;
   const model = state.text_models.find((item) => item.id === state.settings.text_model);
   $("cleanup-engine-hint").textContent = !available
-    ? "Models on this computer need an ARM processor with half-precision math (ARMv8.2 or newer). Use an endpoint instead. If cleanup fails, Hanasu keeps the original transcript."
-    : !onDevice ? "Choose what cleans up your transcripts. If cleanup fails, Hanasu keeps the original transcript."
-    : !model ? "Download a model below, then choose it. The recommended model suits this computer’s memory."
+    ? "This processor can’t run cleanup models. Use an endpoint instead."
+    : !onDevice ? "If cleanup fails, the original text is kept."
+    : !model ? "Download a model, then select it. Private and offline."
       : !model.installed ? `Download ${model.name} again to use it, or choose another model.`
-        : `Cleanup runs with ${model.name} on this computer. If it fails or takes too long, Hanasu keeps the original transcript.`;
+        : `Using ${model.name}. Private and offline.`;
   if (!onDevice || !changed("text-models", state.text_models, state.model_download?.id, state.settings.text_model)) return;
   $("text-models").replaceChildren(...state.text_models.map((item) => modelRow(item, state.settings.text_model, "text-model")));
 }

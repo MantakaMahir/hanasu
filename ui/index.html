@@ -296,11 +296,10 @@
           </form>
           <details class="disclosure" id="cleanup-details">
           <summary><h2 id="cleanup-title">Cleanup model</h2></summary>
-          <div class="panel form-panel" aria-labelledby="cleanup-engine-title">
-            <h2 id="cleanup-engine-title">Cleanup model</h2>
+          <div class="panel form-panel" aria-labelledby="cleanup-title">
             <p id="cleanup-engine-hint">If cleanup fails, the original is kept.</p>
             <label class="field-label" for="cleanup-engine">Run cleanup with</label>
-            <select id="cleanup-engine"><option value="on_device">A model on this computer (private, offline)</option><option value="endpoint">ChatGPT sign-in or an OpenAI-compatible endpoint</option></select>
+            <select id="cleanup-engine"><option value="on_device">This computer</option><option value="endpoint">ChatGPT or an online model</option></select>
             <div id="text-model-fields" hidden>
               <p class="helper detail">Transcripts never leave this computer. Download a model once, then clean up offline. Larger models follow the instructions more closely but take longer. The models are Qwen3 releases under the Apache 2.0 license, stored in the shared Hugging Face cache.</p>
               <div id="text-models" class="list model-list" role="radiogroup" aria-label="On-device text models"></div>
