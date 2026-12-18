@@ -1655,11 +1655,7 @@ impl App {
                 custom_id,
                 site,
             } => {
-                if !self
-                    .settings
-                    .license()
-                    .is_some_and(|license| license.active())
-                {
+                if !self.settings.has_pro() {
                     return Err("A style for each app is part of Hanasu Pro.");
                 }
                 let mut settings = self.settings.clone();
@@ -3008,11 +3004,7 @@ impl App {
         let rule = app
             .filter(|_| !cleanup_shortcut)
             .and_then(|app| self.settings.app_style(app, title.as_deref()))
-            .filter(|_| {
-                self.settings
-                    .license()
-                    .is_some_and(|license| license.active())
-            });
+            .filter(|_| self.settings.has_pro());
         let (style, prompt) = match rule {
             Some(rule) => (rule.style, rule.prompt),
             None if cleanup_shortcut => (self.settings.style(), self.settings.cleanup_prompt),

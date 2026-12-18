@@ -579,6 +579,11 @@ impl Settings {
         license::read(self.license.as_deref()?).ok()
     }
 
+    /// Whether an active Hanasu Pro license is entered. Business licenses include Pro.
+    pub fn has_pro(&self) -> bool {
+        self.license().is_some_and(|license| license.active())
+    }
+
     /// The style for the focused window. A website rule matched by its title comes first.
     pub fn app_style(&self, app: &str, title: Option<&str>) -> Option<&AppStyle> {
         let title = title.map(str::to_lowercase);
