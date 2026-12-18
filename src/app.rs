@@ -1688,6 +1688,7 @@ impl App {
                     ..self.settings.clone()
                 })?;
                 self.refresh_dashboard();
+                self.refresh_meetings();
                 self.notice("License activated. Thank you for supporting Hanasu.", false);
             }
             Command::RemoveLicense => {
@@ -1696,6 +1697,7 @@ impl App {
                     ..self.settings.clone()
                 })?;
                 self.refresh_dashboard();
+                self.refresh_meetings();
                 self.notice("License removed from this computer.", false);
             }
             Command::SaveAssist { assist } => self.save_assist(assist)?,

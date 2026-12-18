@@ -330,6 +330,23 @@ impl App {
                 }
             }
             Request::SaveShortcut { shortcut } => self.save_meeting_shortcut(&shortcut)?,
+            Request::SaveTemplate { template, custom } => {
+                if !self.settings.has_pro() {
+                    return Err(assist::TEMPLATES_NEED_PRO);
+                }
+                let config = Config {
+                    template,
+                    custom_template: custom
+                        .trim()
+                        .chars()
+                        .take(assist::MAX_CUSTOM_TEMPLATE)
+                        .collect(),
+                    ..self.meetings.config.clone()
+                };
+                config.save(&self.data_dir)?;
+                self.meetings.config = config;
+                self.refresh_meetings();
+            }
             Request::SaveFolder {
                 id,
                 name,
@@ -454,7 +471,11 @@ impl App {
                     cancel.store(true, Ordering::Relaxed);
                 }
             }
-            Request::Summarize { id, request } => self.summarize(id, request)?,
+            Request::Summarize {
+                id,
+                request,
+                template,
+            } => self.summarize(id, request, template)?,
             Request::Chat {
                 chat,
                 question,
@@ -972,7 +993,7 @@ impl App {
         });
     }
 
-    fn refresh_meetings(&self) {
+    pub(super) fn refresh_meetings(&self) {
         let recording = self.meetings.recording.as_ref().map(|recording| {
             serde_json::json!({
                 "id": recording.id,
@@ -992,6 +1013,7 @@ impl App {
                 "shortcut_limit": self.desktop.shortcut_limit().filter(|_| platform::system_shortcut().is_none()),
                 "meetings": self.meetings.list.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
                 "can_assist": self.settings.can_clean_up(),
+                "pro": self.settings.has_pro(),
                 "assist_hint": assist::NEEDS_BACKEND,
                 "thinking": self.meetings.thinking,
                 "summarizing": self.meetings.summarizing,
@@ -1511,13 +1533,32 @@ impl App {
         Ok(())
     }
 
-    fn summarize(&mut self, id: u64, request: String) -> Result<(), &'static str> {
+    /// Writes a meeting's summary. Without a `template`, the default from Meeting options.
+    fn summarize(
+        &mut self,
+        id: u64,
+        request: String,
+        template: Option<assist::Template>,
+    ) -> Result<(), &'static str> {
+        let pro = self.settings.has_pro();
+        let template = match template {
+            Some(template) => template.allowed(pro)?,
+            // A default chosen while Pro was active falls back once it isn't.
+            None => self
+                .meetings
+                .config
+                .template
+                .allowed(pro)
+                .unwrap_or_default(),
+        };
         let meeting = self.meeting(id)?;
         let transcript = meeting.text_for_reading();
         let needs_title = meeting.title.trim().is_empty();
         let guide = assist::Guide {
             notes: meeting.notes.clone(),
             request: request.trim().chars().take(500).collect(),
+            template,
+            custom: self.meetings.config.custom_template.clone(),
         };
         let (size, ask) = self.meeting_model().ok_or(assist::NEEDS_BACKEND)?;
         self.meetings.summarizing = Some(id);
@@ -1557,7 +1598,7 @@ impl App {
         {
             return;
         }
-        if let Err(error) = self.summarize(id, String::new()) {
+        if let Err(error) = self.summarize(id, String::new(), None) {
             self.notice(error, true);
         }
     }

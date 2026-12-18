@@ -5,6 +5,7 @@
 
 use super::store::{Meeting, clock, meeting_title};
 use crate::transcription::{TextBackend, TranscriptionClient};
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// Instructions and text in, the model's answer out.
@@ -38,6 +39,61 @@ const FORMAT: &str = r###"How to write them:
 - End with a "## Next steps" section only if someone said they would do something after the meeting. Write one bullet each, as "- **Name:** what they will do, by when", with the date only if it was said. Otherwise leave the section out.
 - Use only what was said. Never add facts."###;
 
+/// The longest custom template the user can save, in characters.
+pub const MAX_CUSTOM_TEMPLATE: usize = 2_000;
+pub const TEMPLATES_NEED_PRO: &str = "Summary templates are part of Hanasu Pro.";
+
+/// The kind of meeting a summary is shaped for. Every template but `Default` is Hanasu Pro.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Template {
+    #[default]
+    Default,
+    SalesCall,
+    OneOnOne,
+    Interview,
+    StandUp,
+    Lecture,
+    /// The instructions the user saved in Meeting options.
+    Custom,
+}
+
+impl Template {
+    /// The template itself without Pro is refused, so a changed dashboard can't unlock it.
+    pub fn allowed(self, pro: bool) -> Result<Self, &'static str> {
+        if self == Self::Default || pro {
+            Ok(self)
+        } else {
+            Err(TEMPLATES_NEED_PRO)
+        }
+    }
+
+    /// What this kind of meeting adds to the summary instructions. `None` for the default.
+    fn instructions(self, custom: &str) -> Option<String> {
+        let text = match self {
+            Self::Default => return None,
+            Self::SalesCall => "This was a sales call. Put the customer's needs and problems first, then their budget and timeline, who decides, objections and how they were answered, and any competitors they named. Put what each side agreed to do in the next steps.",
+            Self::OneOnOne => "This was a one-on-one between a manager and someone on their team. Cover how they are doing, progress on their work, what blocks them, feedback given either way, and growth or career topics. Keep personal matters short and neutral.",
+            Self::Interview => "This was a job interview. Cover the candidate's background, their answer to each main question with the examples they gave, strengths and concerns that came up, and the questions the candidate asked. Don't rate or recommend the candidate.",
+            Self::StandUp => "This was a stand-up meeting. Make one topic per person when their names are known, otherwise one per piece of work, each with what was done, what comes next, and what blocks it. Put blockers that need someone's help first.",
+            Self::Lecture => "This was a lecture or a class. Write the topics in the order they were taught, as study notes: key ideas, definitions, formulas, and examples. Put assignments, readings, and exam dates in the next steps.",
+            Self::Custom => {
+                let custom: String = custom.trim().chars().take(MAX_CUSTOM_TEMPLATE).collect();
+                if custom.is_empty() {
+                    return None;
+                }
+                return Some(format!(
+                    "\n\nThe user saved these instructions for their meeting notes. Follow them where they fit the rules above, and never add facts: {}",
+                    serde_json::Value::String(custom)
+                ));
+            }
+        };
+        Some(format!(
+            "\n\n{text} Keep the rules above for headings, bullets, and decisions."
+        ))
+    }
+}
+
 /// What the user adds to a summary.
 #[derive(Default)]
 pub struct Guide {
@@ -45,11 +101,17 @@ pub struct Guide {
     pub notes: String,
     /// How to write it this time, such as “shorter” or “in Bangla”.
     pub request: String,
+    pub template: Template,
+    /// The user's own instructions, used by `Template::Custom`.
+    pub custom: String,
 }
 
 impl Guide {
     fn instructions(&self, size: usize) -> String {
         let mut text = FORMAT.to_owned();
+        if let Some(template) = self.template.instructions(&self.custom) {
+            text.push_str(&template);
+        }
         let notes: String = self.notes.trim().chars().take(size / 6).collect();
         if !notes.is_empty() {
             text.push_str(&format!(
@@ -545,6 +607,7 @@ mod tests {
         let guide = Guide {
             notes: "ask about \"price\"".into(),
             request: "in Bangla".into(),
+            ..Guide::default()
         };
         let summary = summarize("[0:01] You: Hi\n", &guide, PART_CHARS, &ask).unwrap();
         assert_eq!(summary, "## Launch\n- Ship Friday");
@@ -555,6 +618,46 @@ mod tests {
                 .instructions(PART_CHARS)
                 .contains("typed the lines")
         );
+    }
+
+    #[test]
+    fn templates_add_to_the_summary_rules() {
+        let prompt = |template, custom: &str| {
+            Guide {
+                template,
+                custom: custom.into(),
+                ..Guide::default()
+            }
+            .instructions(PART_CHARS)
+        };
+        let plain = prompt(Template::Default, "");
+        assert_eq!(plain, FORMAT);
+        let sales = prompt(Template::SalesCall, "");
+        assert!(sales.starts_with(FORMAT) && sales.contains("This was a sales call."));
+        assert!(sales.ends_with("Keep the rules above for headings, bullets, and decisions."));
+        let custom = prompt(Template::Custom, " Lead with \"risks\" ");
+        assert!(custom.starts_with(FORMAT));
+        assert!(custom.contains(r#""Lead with \"risks\"""#));
+        assert_eq!(prompt(Template::Custom, "  "), plain);
+        // The user's request for this summary still comes last.
+        let both = Guide {
+            template: Template::Lecture,
+            request: "shorter".into(),
+            ..Guide::default()
+        }
+        .instructions(PART_CHARS);
+        assert!(both.find("lecture").unwrap() < both.find("\"shorter\"").unwrap());
+    }
+
+    #[test]
+    fn templates_other_than_default_need_pro() {
+        assert_eq!(Template::Default.allowed(false), Ok(Template::Default));
+        assert_eq!(Template::Interview.allowed(true), Ok(Template::Interview));
+        for template in [Template::SalesCall, Template::StandUp, Template::Custom] {
+            assert_eq!(template.allowed(false), Err(TEMPLATES_NEED_PRO));
+        }
+        let template: Template = serde_json::from_str(r#""one_on_one""#).unwrap();
+        assert_eq!(template, Template::OneOnOne);
     }
 
     #[test]

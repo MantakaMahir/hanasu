@@ -42,6 +42,10 @@ pub struct Config {
     pub call_names: bool,
     /// Starts and stops a recording from any app. Empty for none.
     pub shortcut: String,
+    /// How summaries are shaped unless the user picks another template. Hanasu Pro.
+    pub template: assist::Template,
+    /// The user's own summary instructions for `Template::Custom`.
+    pub custom_template: String,
 }
 
 impl Default for Config {
@@ -55,6 +59,8 @@ impl Default for Config {
             watch_calls: true,
             call_names: true,
             shortcut: String::new(),
+            template: assist::Template::Default,
+            custom_template: String::new(),
         }
     }
 }
@@ -124,6 +130,12 @@ pub enum Request {
     SaveShortcut {
         shortcut: String,
     },
+    /// The template summaries use by default, and the user's own one. Hanasu Pro.
+    SaveTemplate {
+        template: assist::Template,
+        #[serde(default)]
+        custom: String,
+    },
     SaveFolder {
         #[serde(default)]
         id: Option<u64>,
@@ -192,6 +204,9 @@ pub enum Request {
         /// How to write it this time, such as “shorter”.
         #[serde(default)]
         request: String,
+        /// The default template from Meeting options when missing.
+        #[serde(default)]
+        template: Option<assist::Template>,
     },
     /// Asks one meeting or several and keeps the answer in a chat. A chat with the ID of its
     /// meeting belongs to that meeting's page. `from` and `to` are milliseconds
