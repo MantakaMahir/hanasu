@@ -409,7 +409,7 @@ impl Default for Settings {
             cleanup: false,
             style: None,
             save_history: true,
-            save_recordings: false,
+            save_recordings: true,
             microphone: None,
             show_overlay: true,
             start_hidden: false,
