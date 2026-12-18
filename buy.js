@@ -2,12 +2,47 @@
 
 // Client-side tokens are public: they can only open a checkout.
 const TOKEN = "live_4dea91353fe5989714d2b638def";
-const PRICE = "pri_01m9yqgqs1qrg6cwz5rn4qp4ab";
+const BUSINESS_PRICE = "pri_01m9yqgqs1qrg6cwz5rn4qp4ab";
+const PRO_PRICE = "PRO_PRICE_ID";
+// Turns a paid transaction into a license key; see scripts/license-worker in the app's repository.
+const KEYS = "LICENSE_WORKER_URL";
 const YEARLY_USD = 29;
 
-const seats = document.getElementById("buy-seats");
-const total = document.getElementById("buy-total");
-const status = document.getElementById("buy-status");
+const $ = (id) => document.getElementById(id);
+const status = $("buy-status");
+
+function say(text) {
+  status.textContent = text;
+  $("key").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function showKey(transaction) {
+  say("Getting your license key…");
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      const answer = await fetch(`${KEYS}/key?transaction=${encodeURIComponent(transaction)}`);
+      const body = await answer.json();
+      if (answer.ok) {
+        $("key-text").textContent = body.key;
+        $("key-box").hidden = false;
+        const who = body.plan === "business"
+          ? `Hanasu for Business, ${body.seats} ${body.seats === 1 ? "person" : "people"}`
+          : "Hanasu Pro";
+        say(`Here is your key for ${who}. In Hanasu, open Settings → Hanasu Pro and paste it. Keep your Paddle receipt: its transaction ID brings this key back.`);
+        return;
+      }
+      // A payment can take a few seconds to finish.
+      if (answer.status !== 409) {
+        say(body.error);
+        return;
+      }
+    } catch {
+      // Try again below.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+  }
+  say(`Your payment went through, but the key isn’t ready yet. Enter ${transaction} below in a minute, or email mantakamahir@gmail.com.`);
+}
 
 if (window.Paddle) {
   Paddle.Initialize({
@@ -15,24 +50,42 @@ if (window.Paddle) {
     checkout: { settings: { displayMode: "overlay", variant: "one-page", theme: "light", locale: "en" } },
     eventCallback(event) {
       if (event.name === "checkout.completed") {
-        status.textContent = "Thank you. Your payment went through, and Paddle is emailing your receipt.";
+        Paddle.Checkout.close();
+        showKey(event.data.transaction_id);
       } else if (event.name === "checkout.error") {
-        status.textContent = "Checkout ran into a problem. Please try again, or email us and we’ll help.";
+        say("Checkout ran into a problem. Please try again, or email us and we’ll help.");
       }
     },
   });
 }
 
-seats.addEventListener("input", () => {
-  if (seats.validity.valid) total.textContent = `$${(seats.valueAsNumber * YEARLY_USD).toLocaleString("en-US")}`;
-});
-
-document.getElementById("buy").addEventListener("submit", (event) => {
-  event.preventDefault();
+function checkout(items) {
   if (!window.Paddle) {
-    status.textContent = "Checkout couldn’t load. Check your connection or ad blocker and reload the page, or email us.";
+    say("Checkout couldn’t load. Check your connection or ad blocker and reload the page, or email us.");
     return;
   }
   status.textContent = "";
-  Paddle.Checkout.open({ items: [{ priceId: PRICE, quantity: seats.valueAsNumber }] });
+  Paddle.Checkout.open({ items });
+}
+
+const seats = $("buy-seats");
+seats.addEventListener("input", () => {
+  if (seats.validity.valid) $("buy-total").textContent = `$${(seats.valueAsNumber * YEARLY_USD).toLocaleString("en-US")}`;
+});
+
+$("buy").addEventListener("submit", (event) => {
+  event.preventDefault();
+  checkout([{ priceId: BUSINESS_PRICE, quantity: seats.valueAsNumber }]);
+});
+
+$("buy-pro").addEventListener("click", () => checkout([{ priceId: PRO_PRICE, quantity: 1 }]));
+
+$("find-key").addEventListener("submit", (event) => {
+  event.preventDefault();
+  showKey($("key-transaction").value.trim());
+});
+
+$("key-copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("key-text").textContent);
+  $("key-copy").textContent = "Copied";
 });

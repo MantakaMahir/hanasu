@@ -81,25 +81,3 @@ for (const box of document.querySelectorAll(".bars")) {
   }));
 }
 
-// App tour: each description becomes a button that shows its screen.
-{
-  const shot = $("tour-shot");
-  const buttons = [...document.querySelectorAll("#tour-tabs .tab")].map((item, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "tab";
-    button.ariaPressed = String(index === 0);
-    const name = document.createElement("strong");
-    name.textContent = item.querySelector("h3").textContent;
-    const text = document.createElement("span");
-    text.textContent = item.querySelector("p").textContent;
-    button.append(name, text);
-    button.addEventListener("click", () => {
-      buttons.forEach((other) => { other.ariaPressed = String(other === button); });
-      shot.src = `assets/app-${item.dataset.shot}.webp`;
-      shot.alt = item.dataset.alt;
-    });
-    item.replaceWith(button);
-    return button;
-  });
-}

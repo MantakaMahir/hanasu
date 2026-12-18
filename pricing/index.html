@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F4F5FB">
   <title>Pricing | Hanasu</title>
-  <meta name="description" content="Hanasu is free for everyone. Hanasu for Business adds a commercial license and priority support for $29 per person per year.">
+  <meta name="description" content="Hanasu is free for everyone. Hanasu Pro is $29 once for one person. Hanasu for Business is $29 per person per year.">
   <link rel="canonical" href="https://hanasu.gotiq.co/pricing/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Pricing | Hanasu">
-  <meta property="og:description" content="Hanasu is free for everyone. Hanasu for Business adds a commercial license and priority support for $29 per person per year.">
+  <meta property="og:description" content="Hanasu is free for everyone. Hanasu Pro is $29 once for one person. Hanasu for Business is $29 per person per year.">
   <meta property="og:url" content="https://hanasu.gotiq.co/pricing/">
   <meta property="og:image" content="https://hanasu.gotiq.co/assets/home-windows.png">
   <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
@@ -32,30 +32,51 @@
         <p>Plans and policies</p><nav aria-label="Policies"><a href="../pricing/" aria-current="page">Pricing</a><a href="../terms/">Terms</a><a href="../privacy/">Privacy</a><a href="../refund/">Refunds</a></nav></aside>
     <article class="docs-content">
       <h1>Pricing</h1>
-      <p class="docs-lead">Hanasu is free for everyone. Hanasu for Business adds a commercial license and priority support for $29 per person per year.</p>
+      <p class="docs-lead">Hanasu is free for everyone, with no word limit. Hanasu Pro adds extras for $29, paid once. Hanasu for Business gives Pro to your whole team for $29 per person per year.</p>
       <section>
         <h2>Hanasu: free</h2>
-        <p>The full app, with no subscription and no word limit. Free for personal use and at work, under the <a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a>.</p>
-        <ul><li>Push-to-talk dictation on Mac, Windows, and Linux</li><li>On-device speech models that work offline</li><li>Your own ChatGPT account or speech-to-text endpoint</li><li>Help through <a href="https://github.com/MantakaMahir/hanasu/issues">GitHub Issues</a></li></ul>
+        <p>The full app, with no subscription, no word limit, and no account. Free for personal use and at work, under the <a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a>.</p>
+        <ul><li>Push-to-talk dictation in every app, on Mac, Windows, and Linux</li><li>Meeting notes without a bot: transcripts, summaries, real names from calls, folders, and Ask</li><li>78 on-device speech models that work offline, your ChatGPT account, or your own endpoint</li><li>Styles, edit by voice, dictionary, snippets, history, stats, and sync through your own folder</li><li>Help through <a href="https://github.com/MantakaMahir/hanasu/issues">GitHub issues</a></li></ul>
         <div class="btn-row"><a class="btn btn--secondary" href="../#download">Download Hanasu</a></div>
+      </section>
+      <section id="pro">
+        <h2>Hanasu Pro: $29 once</h2>
+        <p>For people who use Hanasu every day. Pay once and keep it, on up to three of your own computers.</p>
+        <ul><li>A different style for each app, such as bullet points in Slack and formal text in Gmail</li><li>Meeting summary templates: sales calls, one-on-ones, interviews, stand-ups, lectures, and your own</li><li>Save every meeting to a folder as Markdown, such as an Obsidian vault or a synced folder</li><li>The Pro extras we add later, at no extra cost</li><li>Priority email support</li></ul>
+        <p>Your license key appears on this page right after you pay. Paste it in Hanasu under <strong>Settings → Hanasu Pro</strong>. Keys are checked on your computer, so Pro works offline.</p>
+        <div class="btn-row"><button class="btn btn--primary" type="button" id="buy-pro">Buy Hanasu Pro for $29</button></div>
       </section>
       <section id="business">
         <h2>Hanasu for Business: $29 per person, per year</h2>
-        <p>An optional plan for companies that want a commercial license on record and someone to email. It uses the same app as the free version.</p>
-        <ul><li>A yearly commercial license for each person you buy it for</li><li>An invoice for your records</li><li>Priority email support</li><li>Written help setting up Hanasu to use only on-device models</li></ul>
-        <p>Prices are in US dollars. Depending on your country, sales tax or VAT is either included or added. Checkout shows the full amount before you pay. The plan renews every year until you cancel.</p>
+        <p>Hanasu Pro for everyone on your team, with a commercial license on record and someone to email.</p>
+        <ul><li>Everything in Pro, for each person you buy it for</li><li>A yearly commercial license and an invoice for your records</li><li>Priority email support</li><li>Written help setting up a shared dictionary, and Hanasu to use only on-device models</li></ul>
+        <p>Prices are in US dollars. Depending on your country, sales tax or VAT is either included or added. Checkout shows the full amount before you pay. The plan renews every year until you cancel, and each renewal gives you a new key for the year.</p>
         <form class="buy" id="buy">
           <label for="buy-seats">People</label>
           <input id="buy-seats" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required>
           <button class="btn btn--primary" type="submit"><span>Buy for <span id="buy-total">$29</span> a year</span></button>
         </form>
-        <p id="buy-status" role="status"></p>
         <p>Paddle takes the payment and sends your invoice. For more than 100 people, or if you have a question first, email <a href="mailto:mantakamahir@gmail.com?subject=Hanasu%20for%20Business">mantakamahir@gmail.com</a>.</p>
+      </section>
+      <section id="key">
+        <h2>Your license key</h2>
+        <p id="buy-status" role="status"></p>
+        <div id="key-box" class="key-box" hidden><code id="key-text"></code><button class="btn btn--secondary" type="button" id="key-copy">Copy key</button></div>
+        <p>Lost your key? Enter the transaction ID from your Paddle receipt email. It starts with <code>txn_</code>.</p>
+        <form class="buy" id="find-key">
+          <label for="key-transaction">Transaction ID</label>
+          <input id="key-transaction" type="text" autocomplete="off" spellcheck="false" placeholder="txn_…" required>
+          <button class="btn btn--secondary" type="submit">Get my key</button>
+        </form>
       </section>
       <section>
         <h2>Questions</h2>
         <h3>Do I have to pay to use Hanasu at work?</h3>
-        <p>No. The free version can be used at work. The Business plan pays for support and helps fund development.</p>
+        <p>No. The free version can be used at work. Pro and Business add extras and support, and they fund development.</p>
+        <h3>Will features I use today become paid?</h3>
+        <p>No. Everything Hanasu does for free today stays free. Only new extras are part of Pro.</p>
+        <h3>Does Hanasu run AI on its own servers?</h3>
+        <p>No. Speech and text models run on your computer, your ChatGPT account, or a server you choose. Hanasu has no servers that see your audio or text.</p>
         <h3>Does the price include transcription?</h3>
         <p>On-device models have no usage charge. If you connect another provider, that provider may charge you. Each speech model has its own license, shown in Setup; check that it allows commercial use.</p>
         <h3>Can I get a refund?</h3>

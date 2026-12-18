@@ -28,17 +28,17 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <a class="news" href="pricing/#business"><strong>Hanasu for Business is here.</strong> <span>$29 per person, per year</span> <b aria-hidden="true">→</b></a>
+  <a class="news" href="#meetings"><strong>New in 0.7: meeting notes without a bot.</strong> <span>Real names from your calls, folders, and Ask</span> <b aria-hidden="true">→</b></a>
   <header class="nav">
     <a class="mark" href="./" aria-label="Hanasu home"><img src="assets/hanasu.svg" width="26" height="26" alt="">Hanasu</a>
-    <nav aria-label="Main"><a class="wide" href="#why">Why Hanasu</a><a class="wide" href="#how">How it works</a><a href="pricing/#business">Business</a><a href="pricing/">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <nav aria-label="Main"><a class="wide" href="#features">Features</a><a class="wide" href="#meetings">Meetings</a><a class="wide" href="#why">Why Hanasu</a><a href="#plans">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
     <a class="btn" href="#download">Download</a>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <h1 id="hero-title">Say it.<br><em>It’s written.</em></h1>
       <p>Hold a key, speak, and your words land in the app you’re using. Free and open source, for Mac, Windows, and Linux.</p>
-      <div class="row"><a class="btn big" href="#download">Download for free</a><a class="btn ghost big" href="pricing/#business">Get it for your team</a></div>
+      <div class="row"><a class="btn big" href="#download">Download for free</a><a class="btn ghost big" href="#features">See what it does</a></div>
       <div class="ribbon" id="ribbon">
         <svg viewBox="0 0 1440 520" aria-hidden="true" focusable="false">
           <path id="voice-path" d="M-40 262 C 110 330 330 330 332 160 C 334 40 178 40 178 165 C 178 330 430 400 720 400" fill="none"/>
@@ -97,40 +97,44 @@
       </div>
     </section>
 
-    <section class="tour" aria-labelledby="tour-title">
+    <section id="features" class="features" aria-labelledby="features-title">
       <div class="wrap">
-        <h2 id="tour-title">Teach it your words.<br><em>Find them later.</em></h2>
-        <div class="tour-grid">
-          <div id="tour-tabs">
-            <div class="tab" data-shot="history" data-alt="Hanasu’s History page with a search field and dictations grouped by day."><h3>History you can search</h3><p>Search, star, and copy past dictations, or turn an audio or video file into text. Turn it off if you’d rather keep nothing.</p></div>
-            <div class="tab" data-shot="dictionary" data-alt="Hanasu’s Dictionary page with a field to add a word and three saved words."><h3>Names spelled right</h3><p>Add words that get misheard. Hanasu sends them as hints to ChatGPT, your endpoint, and on-device models that accept them.</p></div>
-            <div class="tab" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Cleaner sentences</h3><p>Tidy transcripts with a model on your computer, your ChatGPT sign-in, or your own endpoint. If cleanup fails, you keep the original.</p></div>
-            <div class="tab" data-shot="settings" data-alt="Hanasu’s Settings page with shortcut, language and microphone options."><h3>Set up your way</h3><p>Choose your shortcut, languages, and microphone. Every change saves by itself.</p></div>
-          </div>
-          <div class="frame"><img id="tour-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="lazy" decoding="async"></div>
-        </div>
-      </div>
-    </section>
-
-    <section id="next" class="next" aria-labelledby="next-title">
-      <div class="wrap">
-        <p class="soon">New in version 0.7</p>
-        <h2 id="next-title">Meetings, <em>without the bot</em></h2>
-        <p class="lead">Record a call on your computer, then search it, summarize it, and ask it questions. Hanasu takes the call’s echo out of your microphone, and on Windows it names the people from Zoom, Teams, and Meet. The recording stays with you. Audio goes only to the speech model you chose, and summaries use your own cleanup model.</p>
-        <div class="frame"><img src="assets/app-meetings.webp" width="2400" height="1560" alt="A meeting in Hanasu with Summary, My notes, Transcript, and Ask tabs, showing a summary by topic with decisions and next steps." loading="lazy" decoding="async"></div>
-        <h3 class="also">Also new</h3>
+        <p class="soon">Everything in one free app</p>
+        <h2 id="features-title">Dictation, meetings,<br><em>and answers.</em></h2>
+        <p class="lead">Hanasu types what you say in any app, takes notes in your calls, and answers questions about them. It runs on your computer, with the speech model you choose.</p>
+        <article class="spot" id="dictate">
+          <div class="spot-copy"><p class="kicker">Dictation</p><h3>Type with your voice, in every app</h3><p>Hold a shortcut anywhere, speak, and let go. Your words appear where your cursor is: email, Slack, Docs, ChatGPT, or your code editor.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Hold, tap, or double-tap for hands-free dictation of up to 30 minutes</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A small pill shows your voice live, and Escape cancels</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A mouse button can start dictation too</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Switch languages from Home or the tray, or speak one language and write another</li></ul></div>
+          <div class="frame"><img src="assets/app-home.webp" width="2400" height="1560" alt="Hanasu’s Home page with the microphone button, a language picker, and recent dictations." loading="lazy" decoding="async"></div>
+        </article>
+        <article class="spot flip" id="meetings">
+          <div class="spot-copy"><p class="kicker">Meetings</p><h3>Meeting notes, without a bot in the call</h3><p>Record Zoom, Teams, Meet, or a conversation in the room. Nobody joins your call. Hanasu writes the transcript as you talk and a summary when you stop.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Summaries by topic, with decisions and next steps</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Real names from Zoom, Teams, and Meet on Windows, and up to four voices told apart on any system</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>The call’s echo is taken out of your microphone, and lines a model makes up in silence are dropped</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Notices when a call starts, offers to record, and stops after it ends</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Folders, search, a 30-day trash, uploads, and export to Markdown, text, or SRT</li></ul></div>
+          <div class="frame"><img src="assets/app-meetings.webp" width="2400" height="1560" alt="A meeting in Hanasu with Summary, My notes, Transcript, and Ask tabs, showing a summary by topic with decisions and next steps." loading="lazy" decoding="async"></div>
+        </article>
+        <article class="spot" id="ask">
+          <div class="spot-copy"><p class="kicker">Ask</p><h3>Ask your meetings anything</h3><p>Ask about one meeting, a folder, a day, a week, or all of them. Each answer links to the moment it came from, so you can play it back.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>“What did we decide about pricing?”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>“What did I promise to send, and to whom?”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Chats stay on your computer, and Claude Desktop can read your meetings if you allow it</li></ul></div>
+          <div class="frame"><img src="assets/app-ask.webp" width="2400" height="1560" alt="Hanasu’s Ask tab inside a meeting, with an answer that links to the moments it came from." loading="lazy" decoding="async"></div>
+        </article>
+        <article class="spot flip" id="styles">
+          <div class="spot-copy"><p class="kicker">Writing</p><h3>Clean text, in your voice</h3><p>Natural style drops “um”, repeats, and false starts, and applies spoken fixes such as “no, I meant Friday.” Verbatim keeps every word.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Edit by voice: select text in any app and say “make this shorter”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Your own styles, such as bullet points or a formal email</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Run cleanup on your computer with a Qwen3 model, or use ChatGPT or your own endpoint</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>If cleanup fails, you keep the original words</li></ul><p class="pro-tag">Hanasu Pro adds a different style for each app.</p></div>
+          <div class="frame"><img src="assets/app-styles.webp" width="2400" height="1560" alt="Hanasu’s Styles page with Natural, Verbatim, and a custom style." loading="lazy" decoding="async"></div>
+        </article>
+        <article class="spot" id="words">
+          <div class="spot-copy"><p class="kicker">Your words</p><h3>Names and jargon, spelled right</h3><p>Add the names, acronyms, and product words you use. Hanasu passes them to the speech model, and learns from the fixes you make.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A dictionary with starred words</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Replacement rules, such as “hana sue” to “Hanasu”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Snippets: say “my address” to paste the whole thing, with formatting</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Share them with your team, or sync your computers through a folder you choose</li></ul></div>
+          <div class="frame"><img src="assets/app-dictionary.webp" width="2400" height="1560" alt="Hanasu’s Dictionary page with saved words shown as chips." loading="lazy" decoding="async"></div>
+        </article>
+        <article class="spot flip" id="private">
+          <div class="spot-copy"><p class="kicker">Privacy</p><h3>Your voice can stay on your computer</h3><p>Download one of 78 open speech models, including Whisper, Parakeet, and Voxtral, and dictate with no internet connection. Or sign in with ChatGPT, or use your own server.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>No Hanasu account and no Hanasu servers</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Recordings, history, and meetings are stored on your computer</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Open source under the MIT License, so anyone can check it</li></ul></div>
+          <div class="frame"><img src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s speech model settings with the Offline tab selected and models to download." loading="lazy" decoding="async"></div>
+        </article>
+        <h3 class="also">And the rest</h3>
         <ul class="next-list">
-          <li><h4>Edit by voice</h4><p>Select text in any app and say what to change, such as “make this shorter.”</p></li>
-          <li><h4>Hands-free dictation</h4><p>Double-tap the shortcut and keep talking, for up to 30 minutes.</p></li>
-          <li><h4>Offline cleanup</h4><p>Fix punctuation and filler words with a text model on your own computer.</p></li>
-          <li><h4>Speak one language, write another</h4><p>Your cleanup model translates as you dictate.</p></li>
-          <li><h4>Folders and trash</h4><p>Sort meetings into folders, record more later, or upload a recording. Deleted meetings wait 30 days.</p></li>
-          <li><h4>Ask with sources</h4><p>Ask one meeting or all of them, and jump to the moment each answer comes from.</p></li>
-          <li><h4>Audio and video files</h4><p>Drop in an MP3, M4A, MP4, or MKV file and get the text.</p></li>
-          <li><h4>Learns your words</h4><p>Correct a transcript once, and Hanasu offers to fix that word next time.</p></li>
-          <li><h4>Sync through your own folder</h4><p>Share your dictionary and snippets between computers or with your team, using Dropbox, OneDrive, or a network folder.</p></li>
+          <li><h4>History you can search</h4><p>Find, copy, or export past dictations. Turn history off if you’d rather keep nothing.</p></li>
+          <li><h4>Audio and video files</h4><p>Drop in an MP3, M4A, WAV, MP4, MOV, or MKV file, even hours long, and get the text.</p></li>
+          <li><h4>Stats</h4><p>Words dictated, your speaking speed, time saved, and the apps you dictate into.</p></li>
+          <li><h4>Nothing gets lost</h4><p>If a transcription fails, the recording waits in History so you can try again.</p></li>
+          <li><h4>Light and dark</h4><p>A calm dashboard that follows your system theme.</p></li>
+          <li><h4>Mac, Windows, and Linux</h4><p>One app for Apple silicon Macs, Windows 10 and 11, and Ubuntu, including Wayland on GNOME.</p></li>
         </ul>
-        <p class="fine">Ask everyone on a call before you record it. On Linux, editing text by voice needs X11. The Microsoft Store version updates separately and may take a few days to catch up.</p>
       </div>
     </section>
 
@@ -152,10 +156,11 @@
 
     <section id="plans" class="plans" aria-labelledby="plans-title">
       <div class="wrap">
-        <h2 id="plans-title">Free for everyone.<br><em>Backed for business.</em></h2>
-        <div class="plan-grid">
-          <article class="plan"><h3>Hanasu</h3><p class="cost">$0</p><p>The full app, for home and work. No subscription and no word limit.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Dictation on Mac, Windows, and Linux</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>On-device models that work offline</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Your own ChatGPT account or endpoint</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Public source code, MIT License</li></ul><a class="btn ghost big" href="#download">Download for free</a></article>
-          <article class="plan biz"><h3>Hanasu for Business</h3><p class="cost">$29 <small>per person, per year</small></p><p>The same app, with the paperwork and support a company needs.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A yearly commercial license for each person</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>An invoice for your records</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Priority email support</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Written help setting up on-device-only dictation</li></ul><a class="btn big" href="pricing/#business">Buy for your team</a><p class="guard">Pay by card or PayPal. Refunds within 14 days of any payment.</p></article>
+        <h2 id="plans-title">Free for everyone.<br><em>Pro if you want more.</em></h2>
+        <div class="plan-grid three">
+          <article class="plan"><h3>Hanasu</h3><p class="cost">$0</p><p>The whole app, for home and work. No subscription, no word limit, and no account.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Dictation, meetings, and Ask</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Offline speech models</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Open source, MIT License</li></ul><a class="btn ghost big" href="#download">Download for free</a></article>
+          <article class="plan pro"><p class="badge">Pay once</p><h3>Hanasu Pro</h3><p class="cost">$29 <small>once, for one person</small></p><p>Extras for people who use Hanasu every day, on up to three of your computers.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A different style for each app</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Meeting summary templates, such as sales calls and interviews</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Save every meeting to a folder, such as an Obsidian vault</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>New Pro extras as we add them</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Priority email support</li></ul><a class="btn big" href="pricing/#pro">Get Hanasu Pro</a></article>
+          <article class="plan biz"><h3>Hanasu for Business</h3><p class="cost">$29 <small>per person, per year</small></p><p>Pro for everyone on your team, with the paperwork a company needs.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Everything in Pro, for each person</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A commercial license and invoices</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Help setting up a shared dictionary and offline-only use</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Priority support</li></ul><a class="btn big" href="pricing/#business">Buy for your team</a></article>
         </div>
       </div>
     </section>
@@ -165,7 +170,8 @@
         <h2 id="qa-title">Before you <em>install</em></h2>
         <div>
           <details><summary>Do I have to pay to use Hanasu at work?</summary><p>No. The free app can be used at work. Hanasu for Business is for companies that want a commercial license on record, an invoice, and someone to email. <a href="pricing/#business">See the Business plan</a></p></details>
-          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app. Hanasu now has <a href="#next">meeting notes and sync</a> too. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
+          <details><summary>What does Hanasu Pro add?</summary><p>Everything Hanasu does today stays free. Pro is a one-time $29 licence for one person, on up to three computers. It adds a different style for each app, meeting summary templates, saving meetings to a folder, and the Pro extras we add later. It also helps fund the free app. <a href="pricing/#pro">See Hanasu Pro</a></p></details>
+          <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app. Hanasu now has <a href="#meetings">meeting notes and sync</a> too. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
           <details><summary>Can I dictate into ChatGPT, Claude, or my code editor?</summary><p>Yes. Click into the prompt field and use the shortcut. For a standalone terminal, paste the transcript yourself and check it before you run anything.</p></details>
           <details><summary>Which languages does it support?</summary><p>That depends on what does the transcription. Some on-device models are English only, and others cover many languages. Each model lists its languages before you download it. ChatGPT detects the language you speak.</p></details>
           <details><summary>Why might Windows show a warning?</summary><p>The Setup and portable downloads aren’t signed yet, so SmartScreen may ask you to confirm. The Microsoft Store version is signed. You can also check any download against its published SHA-256 checksum.</p></details>
