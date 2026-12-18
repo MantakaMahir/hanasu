@@ -41,6 +41,10 @@ pub(super) fn system_shortcut() -> Option<String> {
     None
 }
 
+pub(super) fn set_system_action(_: usize, _: &str) -> Result<(), &'static str> {
+    Ok(())
+}
+
 pub(super) fn set_system_shortcut(_: &str) -> Result<(), &'static str> {
     Err("Set this shortcut in Settings.")
 }

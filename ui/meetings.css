@@ -225,3 +225,15 @@ span.meeting-source { color: var(--secondary); background: var(--surface-raised)
 @media (forced-colors: active) {
   .meeting-dot { background: Highlight; }
 }
+
+/* Breathing room in the meeting options dialog and the Record menu. */
+#meeting-options { width: min(36rem, calc(100% - 2rem)); }
+#meeting-options .dialog-top { margin-bottom: .5rem; }
+#meeting-options .switch-row, .meeting-shortcut-row { gap: 1.5rem; padding: 1rem 0; }
+#meeting-options .switch-row small, .meeting-shortcut-row small { margin-top: .25rem; line-height: 1.25rem; }
+.meeting-shortcut-row label { display: block; font-size: .9375rem; font-weight: 500; }
+.meeting-shortcut-row small { font-size: .875rem; }
+.record-menu { padding: .5rem; }
+.record-menu .switch-row { gap: 1rem; padding: .75rem; margin-bottom: .25rem; border-bottom: 1px solid var(--border); border-radius: 0; }
+.record-menu .switch-row small { margin-top: .25rem; }
+.record-menu-item { gap: .75rem; min-height: 2.5rem; padding: .5rem .75rem; font-size: .875rem; }

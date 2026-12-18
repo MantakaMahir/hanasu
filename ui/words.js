@@ -35,15 +35,10 @@ function renderStats() {
   if (!changed("stats", stats, keepsApps)) return;
   const days = (count) => `${prettyNumber.format(count)} ${count === 1 ? "day" : "days"}`;
   $("stats-streak").textContent = days(stats.streak);
-  $("stats-longest").textContent = days(stats.longest_streak);
-  $("stats-dictations").textContent = prettyNumber.format(stats.dictations);
   $("stats-words").textContent = prettyNumber.format(stats.words);
-  $("stats-words-label").textContent = stats.today_words ? `Words dictated · ${prettyNumber.format(stats.today_words)} today` : "Words dictated";
+  $("stats-words-label").textContent = stats.today_words ? `Words · ${prettyNumber.format(stats.today_words)} today` : "Words dictated";
   $("stats-speed").textContent = stats.words_per_minute ? prettyNumber.format(stats.words_per_minute) : "—";
   $("stats-saved").textContent = savedTimeText(stats.saved_minutes);
-  $("stats-apps-note").textContent = keepsApps
-    ? "Counted from dictations you start with your shortcut. Share is by words dictated."
-    : "Dictation history is off, so Hanasu doesn’t save which app you dictate into. Turn history on in Settings to count apps.";
   const list = $("stats-apps");
   list.replaceChildren(...stats.apps.map(({ app, words, percent }) => {
     const row = el("div", "row");
@@ -60,8 +55,8 @@ function renderStats() {
   }));
   if (!stats.apps.length) {
     list.append(keepsApps
-      ? empty("speed", "No apps counted yet", "Dictate into another app with your shortcut to see where you use Hanasu.")
-      : empty("history", "App counts are off", "They are saved only while dictation history is on."));
+      ? empty("speed", "No apps yet", "Dictate into an app with your shortcut.")
+      : empty("history", "App counts are off", "Turn on History in Settings to count apps."));
   }
   $("clear-stats").disabled = !stats.dictations && !stats.apps.length;
 }
@@ -69,8 +64,8 @@ function renderStats() {
 function resetReplacementForm() {
   editingReplacement = null;
   $("replacement-form").reset();
-  $("replacement-title").textContent = "Replace words automatically";
-  $("save-replacement").lastChild.textContent = "Add";
+  $("replacement-title").textContent = "Replacements";
+  $("save-replacement").lastChild.textContent = "Add replacement";
   $("cancel-replacement").hidden = true;
 }
 
@@ -85,10 +80,10 @@ function renderReplacements() {
     text.append(el("span", "", from), el("span", "replacement-arrow", "→"), el("strong", "", to));
     const actions = el("div", "row-actions");
     actions.append(iconButton("pen", `Edit the replacement for ${from}`, "edit_replacement", { from }), iconButton("trash", `Remove the replacement for ${from}`, "delete_replacement", { from }));
-    row.append(icon("refresh", "row-leading"), text, actions);
+    row.append(text, actions);
     return row;
   }));
-  if (!rules.length) list.append(empty("refresh", "No replacements yet", "Add one above, or correct a transcript in History and choose Always fix."));
+  if (!rules.length) list.append(empty("refresh", "No replacements yet", "Add one above, or choose Always fix in History."));
 }
 
 const lower = (text) => text.toLocaleLowerCase();
@@ -129,14 +124,6 @@ function renderSuggestions() {
 
 function setEntryEditing(editing) {
   entryEditing = editing;
-  $("entry-text").hidden = editing;
-  $("entry-edit").hidden = !editing;
-  $("entry-actions").hidden = editing;
-  $("entry-edit-actions").hidden = !editing;
-  if (editing) {
-    $("entry-edit").value = currentEntry.text;
-    $("entry-edit").focus();
-  }
   renderSuggestions();
 }
 
@@ -173,26 +160,6 @@ document.addEventListener("click", (event) => {
     }
     case "cancel_replacement": resetReplacementForm(); break;
     case "delete_replacement": send(action, { from }); break;
-    case "edit_open_entry": if (currentEntry) setEntryEditing(true); break;
-    case "cancel_entry_edit": setEntryEditing(false); break;
-    case "save_entry_edit": {
-      if (!currentEntry) break;
-      const text = $("entry-edit").value;
-      if (!text.trim()) {
-        showToast("Enter the corrected transcript, or select Cancel.", true);
-        break;
-      }
-      if (new TextEncoder().encode(text).length > MAX_MESSAGE_BYTES) {
-        showToast("This transcript is too long to edit in Hanasu. Copy it and edit it in another app.", true);
-        break;
-      }
-      if (text === currentEntry.text) {
-        setEntryEditing(false);
-        break;
-      }
-      send("edit_entry", { id: currentEntry.id, text });
-      break;
-    }
     case "suggest_word": send("add_word", { word: to }); break;
     case "suggest_rule": send("save_replacement", { previous: null, from, to }); break;
   }

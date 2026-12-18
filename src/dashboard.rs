@@ -81,6 +81,7 @@ pub enum Command {
         show_whats_new: bool,
     },
     DismissUpdate,
+    DismissWelcome,
     CheckForUpdates,
     InstallUpdate,
     SetAutomaticUpdateChecks {
@@ -106,6 +107,10 @@ pub enum Command {
     RemoveCleanupKey,
     SetSystemShortcut {
         shortcut: String,
+    },
+    /// A system shortcut for Rewrite by voice (2) or Ask Hanasu (3) was pressed.
+    ToggleAssist {
+        slot: usize,
     },
     SaveCleanupShortcut {
         shortcut: String,
@@ -235,6 +240,8 @@ pub enum Command {
     /// Private sync and the team folder; see `sync::SyncCommand`.
     Sync(crate::sync::SyncCommand),
     ToggleRecording,
+    /// The dictation shortcut added to the system settings (GNOME on Wayland) was pressed.
+    ToggleSystemShortcut,
     CancelRecording,
     /// Everything in the Meetings view.
     Meeting {
@@ -245,7 +252,7 @@ pub enum Command {
         action: WindowAction,
     },
     Quit,
-    /// Notes and file transcription, in `workspace.rs`. Tried when no command above matches.
+    /// File transcription and export, in `workspace.rs`. Tried when no command above matches.
     #[serde(untagged)]
     Workspace(crate::workspace::Command),
 }
@@ -736,10 +743,6 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/meetings.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../ui/meetings.css"),
-        ),
-        "/notes.js" => (
-            "text/javascript; charset=utf-8",
-            include_bytes!("../ui/notes.js"),
         ),
         "/files.js" => (
             "text/javascript; charset=utf-8",

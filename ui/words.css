@@ -1,23 +1,22 @@
 /* Learning dictionary, replacements, rich snippets, stats, and the language switch. */
-.language-switch { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; color: var(--secondary); font-size: .8125rem; }
+.language-switch { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; color: var(--secondary); font-size: .875rem; }
 .language-switch select { width: auto; min-width: 10rem; max-width: 100%; }
-.compact-select { width: auto; min-height: 1.75rem; padding-block: .125rem; font-size: .8125rem; }
+.compact-select { width: auto; min-height: 1.75rem; padding-block: .125rem; font-size: .875rem; }
 .section-heading .inline-controls { gap: .75rem; }
 .replacement-panel { margin-top: 1.5rem; }
 .replacement-arrow { color: var(--secondary); padding-inline: .25rem; }
 .transfer-actions { margin-top: 1.5rem; }
 .transfer-actions .helper { flex-basis: 100%; }
-.word-uses { color: var(--secondary); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.word-uses { color: var(--secondary); font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .snippet-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; }
 .snippet-tags .tag { background: var(--surface-raised); color: var(--secondary); }
 
-#stats .metrics + .metrics { margin-top: .75rem; }
 .stats-heading { margin-top: 2rem; }
 .stats-note { margin-bottom: .625rem; }
 .app-share { flex: 1; min-width: 0; }
 .app-share-top { display: flex; justify-content: space-between; gap: .75rem; }
 .app-share-top strong { font-weight: 500; overflow-wrap: anywhere; }
-.app-share-top span { color: var(--secondary); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-share-top span { color: var(--secondary); font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .share-track { height: .375rem; margin-top: .375rem; background: var(--surface-raised); border-radius: 99rem; overflow: hidden; }
 .share-fill { height: 100%; width: 0; background: var(--accent); border-radius: 99rem; }
 

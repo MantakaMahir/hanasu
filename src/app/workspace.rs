@@ -1,18 +1,15 @@
-//! Notes and file transcription, run from the app's one event loop.
+//! File transcription, run from the app's one event loop.
 
 use super::{App, Event, JobDestination, Phase, Transcript};
 use crate::library::Style;
 use crate::media::{self, FileJob, FileTranscript, Update};
-use crate::notes::{Draft, FileDestination, Notes};
 use crate::workspace::{self, Command, Format};
-use global_hotkey::hotkey::HotKey;
 use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
-const MISSING_NOTE: &str = "That note no longer exists.";
 /// Finished files stay listed for export until there are this many.
 const KEEP_FINISHED: usize = 50;
 
@@ -34,8 +31,6 @@ struct FileItem {
     done_ms: u64,
     total_ms: Option<u64>,
     message: &'static str,
-    destination: FileDestination,
-    note: Option<u64>,
     entry: Option<u64>,
     #[serde(skip)]
     cancel: Arc<AtomicBool>,
@@ -47,100 +42,16 @@ impl FileItem {
     }
 }
 
+#[derive(Default)]
 pub(super) struct Workspace {
-    notes: Notes,
-    error: Option<&'static str>,
-    draft: Draft,
-    query: String,
-    editor_focused: bool,
-    /// The next dictation goes into the open note, because it started from the note's button.
-    pub(super) dictating: bool,
-    hotkey: Option<HotKey>,
     files: Vec<FileItem>,
     next_file: u64,
     jobs: Option<Sender<FileJob>>,
 }
 
-impl Workspace {
-    pub(super) fn load(data_dir: &Path) -> Self {
-        let notes = Notes::load(data_dir);
-        Self {
-            error: notes.as_ref().err().copied(),
-            notes: notes.unwrap_or_default(),
-            draft: Draft::default(),
-            query: String::new(),
-            editor_focused: false,
-            dictating: false,
-            hotkey: None,
-            files: Vec::new(),
-            next_file: 0,
-            jobs: None,
-        }
-    }
-}
-
 impl App {
     pub(super) fn workspace_command(&mut self, command: Command) -> Result<(), &'static str> {
         match command {
-            Command::ListNotes { query } => {
-                if query.len() > 512 {
-                    return Err("The search is too long.");
-                }
-                self.workspace.query = query;
-                self.send_notes();
-            }
-            Command::OpenNote { id } => {
-                let note = self.workspace.notes.get(id).ok_or(MISSING_NOTE)?;
-                self.dashboard.event("note", note);
-            }
-            Command::NewNote => {
-                self.notes_ready()?;
-                let id = self.workspace.notes.create(String::new(), 0)?;
-                self.save_notes()?;
-                self.send_notes();
-                if let Some(note) = self.workspace.notes.get(id) {
-                    self.dashboard.event("note", note);
-                }
-            }
-            Command::SaveNote {
-                id,
-                revision,
-                part,
-                parts,
-                text,
-            } => {
-                self.notes_ready()?;
-                let Some(text) = self.workspace.draft.add(id, revision, part, parts, text)? else {
-                    return Ok(());
-                };
-                if self.workspace.notes.update(id, text)? {
-                    self.save_notes()?;
-                    self.send_notes();
-                }
-                self.dashboard.event(
-                    "note_saved",
-                    serde_json::json!({"id": id, "revision": revision}),
-                );
-            }
-            Command::PinNote { id } => {
-                self.notes_ready()?;
-                self.workspace.notes.toggle_pin(id)?;
-                self.save_notes()?;
-                self.send_notes();
-            }
-            Command::DeleteNote { id } => {
-                self.notes_ready()?;
-                self.workspace.notes.delete(id);
-                self.save_notes()?;
-                self.send_notes();
-                self.notice("Note deleted.", false);
-            }
-            Command::ExportNote { id, format } => {
-                let note = self.workspace.notes.get(id).ok_or(MISSING_NOTE)?;
-                let name = workspace::file_name(&note.title(), "Note", format);
-                let text = workspace::export(&note.text, note.audio_ms, format, true);
-                self.export(&name, format, &text)?;
-            }
             Command::ExportEntry { id, format } => {
                 let entry = self
                     .library
@@ -150,23 +61,9 @@ impl App {
                     .ok_or("That dictation is no longer in History.")?;
                 let day = entry.created_at.get(..10).unwrap_or_default();
                 let name = workspace::file_name(&format!("Transcript {day}"), "Transcript", format);
-                let text = workspace::export(&entry.text, entry.audio_ms, format, false);
+                let text = workspace::export(&entry.text, entry.audio_ms, format);
                 self.export(&name, format, &text)?;
             }
-            Command::NoteFocus { active } => self.workspace.editor_focused = active,
-            Command::DictateNote => {
-                let starting = matches!(self.phase, Phase::Idle);
-                if starting {
-                    self.workspace.dictating = true;
-                }
-                if let Err(error) = self.toggle_recording() {
-                    if starting {
-                        self.workspace.dictating = false;
-                    }
-                    return Err(error);
-                }
-            }
-            Command::SaveNotesShortcut { shortcut } => self.save_notes_shortcut(shortcut)?,
             Command::CancelFile { id } => {
                 if let Some(item) = self.workspace.files.iter_mut().find(|item| item.id == id) {
                     item.cancel.store(true, Ordering::Relaxed);
@@ -186,41 +83,14 @@ impl App {
                 self.workspace.files.retain(FileItem::active);
                 self.send_files(false);
             }
-            Command::SetFileDestination { destination } => {
-                self.notes_ready()?;
-                self.workspace.notes.file_destination = destination;
-                self.save_notes()?;
-                self.send_files(false);
-            }
             Command::DropFiles(paths) => self.queue_files(paths)?,
         }
         Ok(())
     }
 
-    /// Sends notes and the file queue, when the dashboard loads.
+    /// Sends the file queue, when the dashboard loads.
     pub(super) fn refresh_workspace(&mut self) {
-        self.send_notes();
         self.send_files(false);
-    }
-
-    fn notes_ready(&self) -> Result<(), &'static str> {
-        self.workspace.error.map_or(Ok(()), Err)
-    }
-
-    fn save_notes(&self) -> Result<(), &'static str> {
-        self.workspace.notes.save(&self.data_dir)
-    }
-
-    fn send_notes(&self) {
-        self.dashboard.event(
-            "notes",
-            serde_json::json!({
-                "query": self.workspace.query,
-                "rows": self.workspace.notes.rows(&self.workspace.query),
-                "error": self.workspace.error,
-                "shortcut_ready": self.workspace.hotkey.is_some(),
-            }),
-        );
     }
 
     fn send_files(&self, added: bool) {
@@ -228,7 +98,6 @@ impl App {
             "files",
             serde_json::json!({
                 "items": self.workspace.files,
-                "destination": self.workspace.notes.file_destination,
                 "added": added,
             }),
         );
@@ -251,104 +120,6 @@ impl App {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         self.notice(&format!("Exported {saved}."), false);
-        Ok(())
-    }
-
-    /// Hands a finished dictation to the open note, if the note asked for it.
-    pub(super) fn insert_into_note(&mut self, text: &str) -> bool {
-        let wanted = std::mem::take(&mut self.workspace.dictating)
-            || (self.workspace.editor_focused
-                && self.dashboard_ready
-                && self.dashboard.is_active());
-        if wanted {
-            self.dashboard.event("note_insert", text);
-        }
-        wanted
-    }
-
-    pub(super) fn register_notes_shortcut(&mut self) {
-        if self.desktop.shortcut_limit().is_some() {
-            return;
-        }
-        if let Ok(Some(key)) = self.settings.notes_hotkey()
-            && !self.registered.contains(&Some(key))
-            && self.desktop.register(key).is_ok()
-        {
-            self.workspace.hotkey = Some(key);
-        }
-    }
-
-    /// Opens Notes when its shortcut is pressed.
-    pub(super) fn notes_shortcut_pressed(&mut self, id: u32) -> bool {
-        if !self.workspace.hotkey.is_some_and(|key| key.id() == id) {
-            return false;
-        }
-        self.dashboard.show();
-        self.dashboard
-            .event("open_notes", self.workspace.notes.latest());
-        true
-    }
-
-    /// Frees the notes shortcut while a shortcut field records keys.
-    pub(super) fn notes_capture(&mut self, active: bool) {
-        let Some(key) = self.workspace.hotkey else {
-            return;
-        };
-        if active {
-            self.desktop.unregister(key);
-        } else if self.desktop.register(key).is_err() {
-            self.workspace.hotkey = None;
-            self.send_notes();
-        }
-    }
-
-    fn save_notes_shortcut(&mut self, shortcut: String) -> Result<(), &'static str> {
-        if let Some(limit) = self.desktop.shortcut_limit() {
-            return Err(limit);
-        }
-        let mut settings = self.settings.clone();
-        settings.notes_shortcut = shortcut.trim().into();
-        let key = settings.notes_hotkey()?;
-        let taken = settings.hotkeys()?.contains(&key) || settings.cancel_hotkey()? == key;
-        if key.is_some() && taken {
-            return Err("Dictation already uses that shortcut. Choose another one for Notes.");
-        }
-        let previous = self.workspace.hotkey.take();
-        if let Some(previous) = previous {
-            self.desktop.unregister(previous);
-        }
-        let restore = |app: &mut Self| {
-            if let Some(previous) = previous
-                && app.desktop.register(previous).is_ok()
-            {
-                app.workspace.hotkey = Some(previous);
-            }
-        };
-        if let Some(key) = key
-            && let Err(error) = self.desktop.register(key)
-        {
-            restore(self);
-            return Err(error);
-        }
-        if let Err(error) = settings.save() {
-            if let Some(key) = key {
-                self.desktop.unregister(key);
-            }
-            restore(self);
-            return Err(error);
-        }
-        self.settings = settings;
-        self.workspace.hotkey = key;
-        self.refresh_dashboard();
-        self.send_notes();
-        self.notice(
-            if key.is_some() {
-                "Notes shortcut saved."
-            } else {
-                "Notes shortcut removed."
-            },
-            false,
-        );
         Ok(())
     }
 
@@ -381,7 +152,6 @@ impl App {
                 jobs
             }
         };
-        let destination = self.workspace.notes.file_destination;
         for path in paths {
             let source = self.transcription_source()?;
             self.workspace.next_file += 1;
@@ -407,8 +177,6 @@ impl App {
                 done_ms: 0,
                 total_ms: None,
                 message: "",
-                destination,
-                note: None,
                 entry: None,
                 cancel,
             });
@@ -455,7 +223,6 @@ impl App {
             return;
         };
         let name = item.name.clone();
-        let destination = item.destination;
         let transcript = match result {
             Err(media::CANCELLED) => {
                 item.state = FileState::Cancelled;
@@ -477,43 +244,27 @@ impl App {
             Ok(transcript) => transcript,
         };
         let body = workspace::transcript_text(&transcript.segments);
-        let saved = match destination {
-            FileDestination::Notes => self.notes_ready().and_then(|()| {
-                let note = self
-                    .workspace
-                    .notes
-                    .create(format!("# {name}\n\n{body}"), transcript.audio_ms)?;
-                self.save_notes()?;
-                self.send_notes();
-                Ok((Some(note), None))
-            }),
-            FileDestination::History => self
-                .store_transcript(
-                    Transcript {
-                        text: body,
-                        html: None,
-                        audio_ms: transcript.audio_ms,
-                        style: Style::Verbatim,
-                        wav: None,
-                    },
-                    JobDestination::Import,
-                )
-                .map(|()| (None, self.library.history.first().map(|entry| entry.id))),
-        };
+        let saved = self
+            .store_transcript(
+                Transcript {
+                    text: body,
+                    html: None,
+                    audio_ms: transcript.audio_ms,
+                    style: Style::Verbatim,
+                    wav: None,
+                },
+                JobDestination::Import,
+            )
+            .map(|()| self.library.history.first().map(|entry| entry.id));
         let Some(item) = self.file(id) else {
             return;
         };
         match saved {
-            Ok((note, entry)) => {
+            Ok(entry) => {
                 item.state = FileState::Done;
                 item.done_ms = transcript.audio_ms;
-                item.note = note;
                 item.entry = entry;
-                let place = if note.is_some() { "Notes" } else { "History" };
-                self.notice(
-                    &format!("{name} is transcribed and saved to {place}."),
-                    false,
-                );
+                self.notice(&format!("{name} is transcribed and saved to History."), false);
             }
             Err(error) => {
                 item.state = FileState::Failed;
@@ -529,7 +280,7 @@ mod tests {
     use crate::dashboard::Command;
 
     #[test]
-    fn dashboard_commands_fall_back_to_notes_and_files() {
+    fn dashboard_commands_fall_back_to_files() {
         let parse = |json: &str| serde_json::from_str::<Command>(json).unwrap();
         assert!(matches!(parse(r#"{"type":"ready"}"#), Command::Ready));
         assert!(matches!(
@@ -537,12 +288,8 @@ mod tests {
             Command::Copy { id: 4 }
         ));
         assert!(matches!(
-            parse(r#"{"type":"list_notes","query":"plan"}"#),
-            Command::Workspace(crate::workspace::Command::ListNotes { .. })
-        ));
-        assert!(matches!(
-            parse(r#"{"type":"export_note","id":2,"format":"srt"}"#),
-            Command::Workspace(crate::workspace::Command::ExportNote {
+            parse(r#"{"type":"export_entry","id":2,"format":"srt"}"#),
+            Command::Workspace(crate::workspace::Command::ExportEntry {
                 id: 2,
                 format: crate::workspace::Format::Srt
             })

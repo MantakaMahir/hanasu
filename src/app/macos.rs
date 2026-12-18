@@ -66,6 +66,10 @@ pub fn system_shortcut() -> Option<String> {
     None
 }
 
+pub fn set_system_action(_: usize, _: &str) -> Result<(), &'static str> {
+    Ok(())
+}
+
 pub fn set_system_shortcut(_: &str) -> Result<(), &'static str> {
     Err("Choose the shortcut in Settings.")
 }

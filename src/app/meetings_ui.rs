@@ -1,7 +1,7 @@
 //! The Meetings view: recording, live transcription, speakers, summaries, and questions.
 //! Background threads report back as `Event::Meeting`, like every other worker.
 
-use super::{App, Event, Phase};
+use super::{App, Event, Phase, platform};
 use crate::audio::Playback;
 use crate::media::MediaReader;
 use crate::meetings::store::{self, Meeting, Status};
@@ -111,8 +111,8 @@ pub(super) struct Meetings {
     chats: Vec<chats::Chat>,
     /// The chat and question being answered.
     asking: Option<(u64, String)>,
-    notes_draft: crate::notes::Draft,
-    summary_draft: crate::notes::Draft,
+    notes_draft: Draft,
+    summary_draft: Draft,
     hotkey: Option<HotKey>,
     /// The meeting whose summary is being written.
     summarizing: Option<u64>,
@@ -988,7 +988,8 @@ impl App {
                 "recording": recording,
                 "folders": self.meetings.folders,
                 "trash": self.meetings.trash.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
-                "shortcut_limit": self.desktop.shortcut_limit(),
+                // GNOME on Wayland holds the shortcut for Hanasu instead.
+                "shortcut_limit": self.desktop.shortcut_limit().filter(|_| platform::system_shortcut().is_none()),
                 "meetings": self.meetings.list.iter().map(Meeting::summary_row).collect::<Vec<_>>(),
                 "can_assist": self.settings.can_clean_up(),
                 "assist_hint": assist::NEEDS_BACKEND,
@@ -1340,6 +1341,12 @@ impl App {
         if !self.meetings.hotkey.is_some_and(|key| key.id() == id) {
             return false;
         }
+        self.toggle_meeting_shortcut();
+        true
+    }
+
+    /// The meeting shortcut, pressed in any app: starts a meeting, or stops the one recording.
+    pub(super) fn toggle_meeting_shortcut(&mut self) {
         let shown = Some(Duration::from_secs(3));
         if let Some(recording) = &self.meetings.recording {
             recording.shared.stop.store(true, Ordering::Relaxed);
@@ -1361,12 +1368,20 @@ impl App {
                 Err(error) => self.notice(error, true),
             }
         }
-        true
     }
 
     fn save_meeting_shortcut(&mut self, shortcut: &str) -> Result<(), &'static str> {
         if let Some(limit) = self.desktop.shortcut_limit() {
-            return Err(limit);
+            platform::system_shortcut().ok_or(limit)?;
+            optional_shortcut(shortcut, false)?;
+            platform::set_system_action(super::MEETING_SLOT, shortcut.trim())?;
+            self.meetings.config = Config {
+                shortcut: shortcut.trim().into(),
+                ..self.meetings.config.clone()
+            };
+            self.meetings.config.save(&self.data_dir)?;
+            self.refresh_meetings();
+            return Ok(());
         }
         let key = optional_shortcut(shortcut, false)?;
         if key.is_some() && key == self.meetings.hotkey {
@@ -1375,8 +1390,7 @@ impl App {
         let settings = &self.settings;
         if key.is_some()
             && (settings.hotkeys()?.contains(&key)
-                || settings.cancel_hotkey()? == key
-                || settings.notes_hotkey()? == key)
+                || settings.cancel_hotkey()? == key)
         {
             return Err("Hanasu already uses that shortcut. Choose another one for meetings.");
         }
@@ -1670,5 +1684,63 @@ impl App {
             assist::complete(&TranscriptionClient::new()?, &backend, instructions, text)
         };
         Some((size, Box::new(model)))
+    }
+}
+
+/// Meeting notes and summaries arrive from the dashboard in parts of up to 16 KB.
+const MAX_NOTE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PARTS: u32 = 2_000;
+
+/// Puts a note back together from the parts the dashboard sends.
+#[derive(Default)]
+pub struct Draft {
+    id: u64,
+    revision: u64,
+    parts: u32,
+    text: String,
+    received: u32,
+}
+
+impl Draft {
+    /// Adds one part and returns the whole text once every part has arrived.
+    pub fn add(
+        &mut self,
+        id: u64,
+        revision: u64,
+        part: u32,
+        parts: u32,
+        text: String,
+    ) -> Result<Option<String>, &'static str> {
+        if parts == 0 || parts > MAX_PARTS || part >= parts {
+            return Err("This note is too long to save. Split it into smaller notes.");
+        }
+        if part == 0 {
+            *self = Self {
+                id,
+                revision,
+                parts,
+                text: String::new(),
+                received: 0,
+            };
+        } else if self.id != id
+            || self.revision != revision
+            || self.parts != parts
+            || self.received != part
+        {
+            // A part of an older save; the newer save resends everything.
+            return Ok(None);
+        }
+        if self.text.len() + text.len() > MAX_NOTE_BYTES {
+            *self = Self::default();
+            return Err("This note is too long to save. Split it into smaller notes.");
+        }
+        self.text.push_str(&text);
+        self.received += 1;
+        if self.received < self.parts {
+            return Ok(None);
+        }
+        let text = std::mem::take(&mut self.text);
+        *self = Self::default();
+        Ok(Some(text))
     }
 }

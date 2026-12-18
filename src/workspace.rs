@@ -1,54 +1,18 @@
-//! Notes and file transcripts: the dashboard commands for them, and their text exports.
+//! File transcripts: their dashboard commands and the text exports of History.
 
 use crate::media::Segment;
-use crate::notes::FileDestination;
 use serde::Deserialize;
 use std::fmt::Write;
 use std::path::PathBuf;
 
-/// Dashboard commands for Notes and file transcription. `dashboard::Command` falls back to
+/// Dashboard commands for file transcription and export. `dashboard::Command` falls back to
 /// these, so their `type` names must not match one of its own.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
-    ListNotes {
-        #[serde(default)]
-        query: String,
-    },
-    OpenNote {
-        id: u64,
-    },
-    NewNote,
-    /// Note text arrives in parts, because one dashboard message holds at most 16 KB.
-    SaveNote {
-        id: u64,
-        revision: u64,
-        part: u32,
-        parts: u32,
-        text: String,
-    },
-    PinNote {
-        id: u64,
-    },
-    DeleteNote {
-        id: u64,
-    },
-    ExportNote {
-        id: u64,
-        format: Format,
-    },
     ExportEntry {
         id: u64,
         format: Format,
-    },
-    /// The note editor gained or lost focus.
-    NoteFocus {
-        active: bool,
-    },
-    /// The microphone button in the note editor.
-    DictateNote,
-    SaveNotesShortcut {
-        shortcut: String,
     },
     CancelFile {
         id: u64,
@@ -57,9 +21,6 @@ pub enum Command {
         id: u64,
     },
     ClearFiles,
-    SetFileDestination {
-        destination: FileDestination,
-    },
     /// Files dropped on the window; never sent by the page.
     #[serde(skip)]
     DropFiles(Vec<PathBuf>),
@@ -111,12 +72,10 @@ pub fn transcript_text(segments: &[Segment]) -> String {
         .join("\n\n")
 }
 
-/// Renders note or History text for export. `markdown` says whether the text is a note.
-pub fn export(text: &str, audio_ms: u64, format: Format, markdown: bool) -> String {
+/// Renders History text for export.
+pub fn export(text: &str, audio_ms: u64, format: Format) -> String {
     let mut output = match format {
-        Format::Md => text.trim_end().to_owned(),
-        Format::Txt if markdown => plain(text),
-        Format::Txt => text.trim_end().to_owned(),
+        Format::Md | Format::Txt => text.trim_end().to_owned(),
         Format::Srt => srt(text, audio_ms),
     };
     output.push('\n');
@@ -389,8 +348,7 @@ mod tests {
             plain("# Title\n\n**Bold** and #hashtag\n- item"),
             "Title\n\nBold and #hashtag\n- item"
         );
-        assert_eq!(export("# Title", 0, Format::Md, true), "# Title\n");
-        assert_eq!(export("# Title", 0, Format::Txt, true), "Title\n");
+        assert_eq!(export("# Title", 0, Format::Md), "# Title\n");
     }
 
     #[test]
@@ -402,10 +360,10 @@ mod tests {
     #[test]
     fn commands_have_their_own_names() {
         let command: Command = serde_json::from_str(
-            r#"{"type":"save_note","id":3,"revision":1,"part":0,"parts":1,"text":"hi"}"#,
+            r#"{"type":"export_entry","id":3,"format":"txt"}"#,
         )
         .unwrap();
-        assert!(matches!(command, Command::SaveNote { id: 3, .. }));
+        assert!(matches!(command, Command::ExportEntry { id: 3, .. }));
         assert!(serde_json::from_str::<Command>(r#"{"type":"drop_files"}"#).is_err());
     }
 }

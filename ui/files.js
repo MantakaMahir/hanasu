@@ -1,6 +1,6 @@
 "use strict";
 
-// The queue of audio and video files on History. Loaded after app.js and notes.js.
+// The queue of audio and video files on History. Loaded after app.js.
 
 Object.assign(icons, {
   file: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M10 11v6l5-3z"/>',
@@ -22,8 +22,7 @@ function fileStatus(item) {
       : `Transcribing · ${clockText(item.done_ms)}`;
   }
   if (item.state === "done") {
-    const place = item.note ? "Saved to Notes" : "Saved to History";
-    return `${place} · ${clockText(item.done_ms)}`;
+    return `Saved to History · ${clockText(item.done_ms)}`;
   }
   if (item.state === "failed" || item.state === "cancelled") return item.message || fileStates[item.state];
   return fileStates.queued;
@@ -32,7 +31,6 @@ function fileStatus(item) {
 function exportSelect(label, item) {
   const select = el("select", "export-select");
   select.setAttribute("aria-label", label);
-  select.dataset.note = item.note ?? "";
   select.dataset.entry = item.entry ?? "";
   for (const [value, text] of [["", "Export"], ["txt", "Text (.txt)"], ["md", "Markdown (.md)"], ["srt", "Subtitles (.srt)"]]) {
     const option = el("option", "", text);
@@ -63,7 +61,6 @@ function fileRow(item) {
       const open = el("button", "button outline", "Open");
       open.type = "button";
       open.dataset.action = "open_file_result";
-      open.dataset.note = item.note ?? "";
       open.dataset.entry = item.entry ?? "";
       actions.append(open, exportSelect(`Export ${item.name}`, item));
     }
@@ -74,17 +71,13 @@ function fileRow(item) {
 }
 
 function renderFiles(data) {
-  $("file-destination").value = data.destination;
   const list = $("file-list");
   list.replaceChildren(...data.items.map(fileRow));
   list.hidden = !data.items.length;
+  $("file-queue").hidden = !data.items.length;
   $("file-queue-actions").hidden = !data.items.some((item) => !["queued", "working"].includes(item.state));
   if (data.added && currentView !== "history") showView("history", false);
 }
-
-$("file-destination").addEventListener("change", (event) => {
-  send("set_file_destination", { destination: event.target.value });
-});
 
 document.addEventListener("change", (event) => {
   const select = event.target.closest(".file-row .export-select");
@@ -92,27 +85,27 @@ document.addEventListener("change", (event) => {
   const format = select.value;
   select.value = "";
   if (!format) return;
-  if (select.dataset.note) send("export_note", { id: Number(select.dataset.note), format });
-  else if (select.dataset.entry) send("export_entry", { id: Number(select.dataset.entry), format });
+  if (select.dataset.entry) send("export_entry", { id: Number(select.dataset.entry), format });
 });
 
 $("entry-export").addEventListener("change", (event) => {
   const format = event.target.value;
   event.target.value = "";
-  if (format && currentEntry) send("export_entry", { id: currentEntry.id, format });
+  if (!format || !currentEntry) return;
+  saveEntry();
+  send("export_entry", { id: currentEntry.id, format });
 });
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
-  const { action, id, note, entry } = button.dataset;
+  const { action, id, entry } = button.dataset;
   switch (action) {
     case "cancel_file":
     case "remove_file": send(action, { id: Number(id) }); break;
     case "clear_files": send("clear_files"); break;
     case "open_file_result":
-      if (note) send("open_note", { id: Number(note) });
-      else if (entry) send("read_entry", { id: Number(entry) });
+      if (entry) send("read_entry", { id: Number(entry) });
       break;
   }
 });

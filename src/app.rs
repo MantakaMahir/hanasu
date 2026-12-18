@@ -44,6 +44,8 @@ mod meetings_ui;
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
 
+/// The system shortcut slot (GNOME on Wayland) that starts and stops a meeting.
+const MEETING_SLOT: usize = 4;
 const APP_NAME: &str = "Hanasu";
 const TICK_MS: u32 = 16;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -61,6 +63,8 @@ const TAP_TIME: Duration = Duration::from_millis(250);
 const DOUBLE_TAP: Duration = Duration::from_millis(400);
 /// The id that a chosen mouse button reports in place of a keyboard shortcut.
 const MOUSE_SHORTCUT: u32 = 0xFFFF_FF01;
+/// The id of a press that came from a shortcut the system holds.
+const SYSTEM_SHORTCUT: u32 = 0xFFFF_FF02;
 
 /// Whether a press at `now` completes a double tap: a quick first tap, then a quick press.
 fn is_double_tap(first_press: Instant, released: Option<Instant>, now: Instant) -> bool {
@@ -151,7 +155,7 @@ fn release_notes() -> &'static [&'static str] {
         "0.6.0" => &[
             "Meetings: record a call on your computer, then search it, summarize it, and ask questions.",
             "Notes: write and dictate notes, and transcribe audio and video files.",
-            "Edit by voice: select text in any app and say what to change. Set the shortcut in Styles.",
+            "Voice editing: select text in any app and say what to change. Set the shortcut in Styles.",
             "Longer dictation of up to 30 minutes, hands-free with a double tap, and recovery if something fails.",
             "Clean up text with a model on your own computer, or translate as you dictate.",
             "Sync your dictionary and snippets through a folder you choose, and see your stats.",
@@ -223,9 +227,9 @@ enum Event {
     OpenDashboard,
     Dashboard(Command),
     Devices(Result<Devices, &'static str>),
-    ChatGptChecked(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptChecked(Result<chatgpt::Account, chatgpt::SetupError>),
     ChatGptSignInPage(chatgpt::SignInPage),
-    ChatGptSignedIn(Result<Option<String>, chatgpt::SetupError>),
+    ChatGptSignedIn(Result<chatgpt::Account, chatgpt::SetupError>),
     ChatGptLogout(Result<(), chatgpt::SetupError>),
     ModelProgress {
         id: &'static str,
@@ -572,7 +576,7 @@ struct App {
     playback_event_at: Option<Instant>,
     output_mute: Option<OutputMute>,
     chatgpt_connection: ChatGptConnection,
-    chatgpt_account: Option<String>,
+    chatgpt_account: Option<chatgpt::Account>,
     chatgpt_sign_in: Option<chatgpt::SignIn>,
     /// The code to type into the sign-in page, when it needs one.
     chatgpt_code: Option<String>,
@@ -592,6 +596,8 @@ struct App {
     key_down: Option<u32>,
     destination: JobDestination,
     update_from: Option<String>,
+    /// A fresh install shows the onboarding steps until they are closed.
+    welcome: bool,
     update_package: Option<Package>,
     available_update: Option<Update>,
     update_checking: bool,
@@ -647,15 +653,12 @@ impl App {
             .spawn(move || worker(command_receiver, worker_events, worker_level))
             .map_err(|_| "Couldn't start the dictation worker.")?;
 
+        let existing_install = Settings::exists() || data_dir.join("library.json").is_file();
         let update_from = settings_error
             .is_none()
-            .then(|| {
-                update_from(
-                    &settings,
-                    Settings::exists() || data_dir.join("library.json").is_file(),
-                )
-            })
+            .then(|| update_from(&settings, existing_install))
             .flatten();
+        let welcome = settings_error.is_none() && !existing_install;
         let cleanup_hotkey = settings
             .cleanup_hotkey()
             .ok()
@@ -677,7 +680,7 @@ impl App {
             }
         }
         let meetings = meetings_ui::Meetings::load(&data_dir);
-        let workspace = workspace::Workspace::load(&data_dir);
+        let workspace = workspace::Workspace::default();
         let sync = syncing::SyncState::new(&data_dir, &waker, &settings.sync)?;
         let mut app = Self {
             tray,
@@ -710,6 +713,7 @@ impl App {
             key_down: None,
             destination: JobDestination::Dictation,
             update_from,
+            welcome,
             update_package: Package::current(),
             available_update: None,
             update_checking: false,
@@ -738,7 +742,6 @@ impl App {
         }
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
-        app.register_notes_shortcut();
         app.register_meeting_shortcut();
         #[cfg(windows)]
         app.watch_calls();
@@ -921,12 +924,14 @@ impl App {
                     "shortcut_available": self.registered[0].is_some(),
                     "cleanup_shortcut_available": self.registered[1].is_some(),
                     "assist": assist_flow::dashboard_state(&self.registered),
+                    "max_recording_seconds": MAX_RECORDING.as_secs(),
                     "shortcut_limit": self.desktop.shortcut_limit(),
                     "system_shortcut": platform::system_shortcut(),
                     "can_show_tray": self.tray.is_some(),
                     "can_float": self.status.available(),
                     "version": VERSION,
                     "update_from": self.update_from,
+                    "welcome": self.welcome,
                     "updates": {
                         "supported": self.update_package.is_some(),
                         "available": self.available_update.as_ref().map(|update| &update.tag),
@@ -1338,7 +1343,6 @@ impl App {
                 if active != self.capturing_shortcut {
                     self.capturing_shortcut = active;
                     self.desktop.capture_shortcut(active);
-                    self.notes_capture(active);
                     self.meeting_capture(active);
                     if active {
                         for key in self.registered.into_iter().flatten() {
@@ -1481,6 +1485,7 @@ impl App {
                 self.refresh_dashboard();
             }
             Command::DismissUpdate => self.dismiss_update()?,
+            Command::DismissWelcome => self.welcome = false,
             Command::CheckForUpdates => self.check_update(true)?,
             Command::InstallUpdate => self.install_update()?,
             Command::SetAutomaticUpdateChecks { enabled } => {
@@ -1602,7 +1607,6 @@ impl App {
                     ..self.settings.clone()
                 })?;
                 self.refresh_dashboard();
-                self.notice("Post-processing prompt selected.", false);
             }
             Command::SaveCleanupEngine { engine } => {
                 self.update_settings(Settings {
@@ -1932,10 +1936,23 @@ impl App {
             Command::ExportWords => self.export_words()?,
             Command::ImportWords => self.import_words()?,
             // The system still sends its shortcut while a new one is being chosen.
-            Command::ToggleRecording if self.capturing_shortcut => (),
+            Command::ToggleRecording | Command::ToggleSystemShortcut if self.capturing_shortcut => (),
+            // Started from the system shortcut, so the result is pasted where the person was.
+            Command::ToggleSystemShortcut if matches!(self.phase, Phase::Idle) => self.start(
+                Some(ShortcutPress {
+                    id: SYSTEM_SHORTCUT,
+                    at: Instant::now(),
+                    behavior: ShortcutBehavior::Toggle,
+                    released: None,
+                    hands_free: true,
+                }),
+                false,
+            )?,
             Command::Meeting { request } => self.meeting_request(request)?,
             Command::Sync(command) => self.sync_command(command)?,
-            Command::ToggleRecording => self.toggle_recording()?,
+            Command::ToggleRecording | Command::ToggleSystemShortcut => self.toggle_recording()?,
+            Command::ToggleAssist { slot: MEETING_SLOT } => self.toggle_meeting_shortcut(),
+            Command::ToggleAssist { slot } => self.toggle_assist(slot)?,
             Command::CancelRecording => self.cancel_recording(),
             Command::Window { action } => self.dashboard.window_action(action),
             Command::Quit => unreachable!("quit is handled by the event loop"),
@@ -2296,6 +2313,24 @@ impl App {
         Ok(())
     }
 
+    /// A system shortcut starts Rewrite by voice or Ask Hanasu, and a second press stops it.
+    fn toggle_assist(&mut self, slot: usize) -> Result<(), &'static str> {
+        if !matches!(self.phase, Phase::Idle) {
+            return self.toggle_recording();
+        }
+        if !(2..=3).contains(&slot) {
+            return Err("That shortcut can't be used here.");
+        }
+        let press = ShortcutPress {
+            id: SYSTEM_SHORTCUT,
+            at: Instant::now(),
+            behavior: ShortcutBehavior::Toggle,
+            released: None,
+            hands_free: true,
+        };
+        self.start_assist(press, assist::Mode::for_slot(slot))
+    }
+
     fn toggle_recording(&mut self) -> Result<(), &'static str> {
         match &self.phase {
             Phase::Idle => self.start(None, false),
@@ -2558,7 +2593,7 @@ impl App {
             Event::ChatGptChecked(result) => {
                 let connection = match result {
                     Ok(account) => {
-                        self.chatgpt_account = account;
+                        self.chatgpt_account = Some(account);
                         ChatGptConnection::SignedIn
                     }
                     Err(error) => error.into(),
@@ -2581,7 +2616,7 @@ impl App {
                 if self.chatgpt_sign_in.take().is_some() {
                     match result {
                         Ok(account) => {
-                            self.chatgpt_account = account;
+                            self.chatgpt_account = Some(account);
                             self.set_chatgpt_connection(ChatGptConnection::SignedIn);
                             self.dashboard.show();
                         }
@@ -2694,7 +2729,6 @@ impl App {
                     AudioFate::Keep => self.settle_spool(true),
                     AudioFate::AfterDelivery => {}
                 }
-                self.workspace.dictating = false;
             }
             Event::Meeting(update) => self.meeting_update(update),
             Event::Workspace(update) => self.workspace_event(update),
@@ -2724,41 +2758,31 @@ impl App {
                     if !self.paste_dictation && self.dashboard_ready {
                         self.dashboard.event("dictation_preview", &transcript.text);
                     }
-                    let in_note = self.insert_into_note(&transcript.text);
-                    if in_note {
-                        self.complete("Added to your note.");
-                    } else {
-                        let mut text = transcript.text.clone();
-                        let mut html = transcript.html.clone();
-                        if self.settings.advanced.trailing_space {
-                            text.push(' ');
-                            if let Some(html) = &mut html {
-                                html.push(' ');
-                            }
+                    let mut text = transcript.text.clone();
+                    let mut html = transcript.html.clone();
+                    if self.settings.advanced.trailing_space {
+                        text.push(' ');
+                        if let Some(html) = &mut html {
+                            html.push(' ');
                         }
-                        let target = if self.paste_dictation && self.settings.auto_paste {
-                            self.desktop.focused_target()
-                        } else {
-                            None
-                        };
-                        self.phase = Phase::Delivering(
-                            PendingDelivery::with_shortcut(
-                                text,
-                                target,
-                                self.settings.advanced.paste_shortcut,
-                            )
-                            .with_html(html),
-                        );
-                        self.tick();
                     }
-                    self.count_dictation(&transcript.text, transcript.audio_ms);
-                    // Text sent to a note is in the editor; otherwise the audio waits
-                    // until the text is in History or has been pasted or copied.
-                    let unsaved = if in_note {
-                        AudioFate::Discard
+                    let target = if self.paste_dictation && self.settings.auto_paste {
+                        self.desktop.focused_target()
                     } else {
-                        AudioFate::AfterDelivery
+                        None
                     };
+                    self.phase = Phase::Delivering(
+                        PendingDelivery::with_shortcut(
+                            text,
+                            target,
+                            self.settings.advanced.paste_shortcut,
+                        )
+                        .with_html(html),
+                    );
+                    self.tick();
+                    self.count_dictation(&transcript.text, transcript.audio_ms);
+                    // The audio waits until the text is in History or has been pasted or copied.
+                    let unsaved = AudioFate::AfterDelivery;
                     if !self.settings.save_history {
                         return unsaved;
                     }
@@ -2825,7 +2849,7 @@ impl App {
     }
 
     fn press(&mut self, id: u32) {
-        if self.notes_shortcut_pressed(id) || self.meeting_shortcut_pressed(id) {
+        if self.meeting_shortcut_pressed(id) {
             return;
         }
         if self

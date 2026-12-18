@@ -26,8 +26,6 @@
     #clock[data-ending] { color: #FF6B6B; }
     [data-state="recording"] #clock { display: block; }
     [data-state="recording"] #text { display: none; }
-    #done { display: none; color: #4CB782; }
-    [data-state="complete"] #done { display: block; }
     #live { display: none; position: relative; flex: 1; min-width: 0; height: 18px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 24px); }
     #live-text { position: absolute; right: 0; white-space: nowrap; }
     [data-state="recording"][data-live] { width: calc(100% - 6px); }
@@ -42,7 +40,6 @@
 <body>
   <main hidden>
     <button id="cancel" type="button" aria-label="Cancel recording" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-    <svg id="done" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
     <span id="bars" aria-hidden="true"></span>
     <span id="clock" role="timer"></span>
     <span id="live" aria-live="polite"><span id="live-text"></span></span>

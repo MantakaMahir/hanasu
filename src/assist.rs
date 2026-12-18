@@ -12,10 +12,10 @@ use std::time::Duration;
 pub const NEED_BACKEND_EDIT: &str =
     "Editing by voice needs a cleanup connection. Set one up in Styles.";
 pub const NEED_BACKEND_TRANSFORM: &str =
-    "Quick edits need a cleanup connection. Set one up in Styles.";
+    "One-key rewrites need a cleanup connection. Set one up in Styles.";
 pub const NEED_BACKEND_ASSISTANT: &str =
     "The assistant needs a cleanup connection. Set one up in Styles.";
-pub const NEED_BACKEND_TRANSLATE: &str = "Writing in another language needs a cleanup connection. Set one up in Styles, or choose the language you speak under Write in.";
+pub const NEED_BACKEND_TRANSLATE: &str = "Writing in another language needs a cleanup connection. Set one up in Styles, or choose the language you speak under Output language.";
 pub const NOTHING_SELECTED: &str = "Select some text first, then press the quick edit shortcut.";
 const TOO_LONG: &str = "The selection is too long to edit. Select less text and try again.";
 /// Selections longer than this are refused rather than sent.
@@ -27,7 +27,7 @@ pub const CONTEXT_WAIT: Duration = Duration::from_secs(2);
 pub const TRANSFORMS: &[(&str, &str, &str)] = &[
     (
         "polish",
-        "Polish",
+        "Improve flow",
         "Polish the text: improve its flow and clarity and fix grammar, spelling, and punctuation. Keep the meaning, tone, language, and roughly the same length.",
     ),
     (

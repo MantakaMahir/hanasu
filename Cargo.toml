@@ -80,6 +80,8 @@ tray-icon = { version = "0.27", default-features = false, features = ["libappind
 webkit2gtk = "3"
 wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
 x11rb = { version = "0.13", features = ["xkb", "xtest"] }
+# Pastes on Wayland through the desktop portal. Already in the tree through the keyring.
+dbus = "0.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Runs on-device text models on the Mac's GPU.
