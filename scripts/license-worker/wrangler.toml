@@ -7,5 +7,5 @@ workers_dev = true
 
 [vars]
 SITE = "https://hanasu.gotiq.co"
-PRO_PRICE = "PRO_PRICE_ID"
+PRO_PRICE = "pri_01ma48hjhqxxfg62h3t1s3m219"
 BUSINESS_PRICE = "pri_01m9yqgqs1qrg6cwz5rn4qp4ab"
