@@ -46,6 +46,8 @@ pub struct Config {
     pub template: assist::Template,
     /// The user's own summary instructions for `Template::Custom`.
     pub custom_template: String,
+    /// Where each meeting is also saved as Markdown once it has a summary. Hanasu Pro.
+    pub save_folder: Option<String>,
 }
 
 impl Default for Config {
@@ -61,6 +63,7 @@ impl Default for Config {
             shortcut: String::new(),
             template: assist::Template::Default,
             custom_template: String::new(),
+            save_folder: None,
         }
     }
 }
@@ -136,6 +139,9 @@ pub enum Request {
         #[serde(default)]
         custom: String,
     },
+    /// Saves meetings as Markdown in a folder the user picks. Hanasu Pro.
+    ChooseSaveFolder,
+    StopSaveFolder,
     SaveFolder {
         #[serde(default)]
         id: Option<u64>,

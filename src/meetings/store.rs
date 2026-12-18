@@ -74,6 +74,10 @@ pub struct Meeting {
     pub problem: Option<String>,
     /// Something about the recording itself, such as the computer's sound being unavailable.
     pub note: Option<String>,
+    /// The Markdown file this meeting was saved as in the user's meetings folder, so it
+    /// keeps the same name when the title changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_file: Option<String>,
 }
 
 impl Meeting {

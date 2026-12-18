@@ -112,6 +112,67 @@ pub fn file_name(title: &str, format: Format) -> String {
     format!("{name}.{}", format.extension())
 }
 
+pub const FOLDER_NEEDS_PRO: &str = "Saving meetings to a folder is part of Hanasu Pro.";
+
+/// The folder meetings are saved to, while Hanasu Pro is active.
+pub fn save_folder(folder: Option<&str>, pro: bool) -> Option<PathBuf> {
+    folder
+        .filter(|folder| pro && !folder.is_empty())
+        .map(PathBuf::from)
+}
+
+/// `<YYYY-MM-DD> <title>.md`, for a meeting saved in the user's folder.
+pub fn folder_file_name(meeting: &Meeting) -> String {
+    let date = meeting.created_at.get(..10).unwrap_or_default();
+    file_name(
+        &format!("{date} {}", meeting_title(meeting)),
+        Format::Markdown,
+    )
+}
+
+/// Writes a meeting as Markdown in the user's folder, replacing the file it wrote there
+/// before. Returns the file name to remember for next time.
+pub fn save_to_folder(folder: &Path, meeting: &Meeting) -> Result<String, &'static str> {
+    let error = "Hanasu couldn't save the meeting in your meetings folder. It's still here in Hanasu.";
+    if !folder.is_dir() {
+        return Err(
+            "Hanasu couldn't find your meetings folder. Choose it again in Meeting options.",
+        );
+    }
+    let name = match &meeting.saved_file {
+        Some(name) if is_plain_name(name) => name.clone(),
+        _ => free_name(folder, &folder_file_name(meeting)),
+    };
+    // Written beside it first, so a sync app never picks up half a file.
+    let partial = folder.join(format!(".{name}.partial"));
+    std::fs::write(&partial, render(meeting, Format::Markdown)).map_err(|_| error)?;
+    std::fs::rename(&partial, folder.join(&name)).map_err(|_| {
+        let _ = std::fs::remove_file(&partial);
+        error
+    })?;
+    Ok(name)
+}
+
+/// A name that stays inside the folder.
+fn is_plain_name(name: &str) -> bool {
+    name.ends_with(".md") && !name.starts_with('.') && !name.contains(['/', '\\', ':'])
+}
+
+/// `name`, or `name (2)` and so on when another meeting has that file already.
+fn free_name(folder: &Path, name: &str) -> String {
+    let stem = name.strip_suffix(".md").unwrap_or(name);
+    (1..1000)
+        .map(|number| {
+            if number == 1 {
+                name.to_owned()
+            } else {
+                format!("{stem} ({number}).md")
+            }
+        })
+        .find(|name| !folder.join(name).exists())
+        .unwrap_or_else(|| name.to_owned())
+}
+
 /// The user's Downloads folder, where exports are saved.
 pub fn downloads_dir() -> Option<PathBuf> {
     #[cfg(windows)]
@@ -206,6 +267,40 @@ mod tests {
             text.starts_with("Plan: Q1/Q2?\n2026-12-16 09:05 UTC · 2:05\n\nSummary\n\nShip it.")
         );
         assert!(text.ends_with("[0:01] You: Hello\n[1:01:01] Nabila: Hi\n"));
+    }
+
+    #[test]
+    fn meetings_save_to_a_folder_under_one_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut meeting = meeting();
+        assert_eq!(folder_file_name(&meeting), "2026-12-16 Plan Q1 Q2.md");
+        std::fs::write(dir.path().join("2026-12-16 Plan Q1 Q2.md"), "someone else's").unwrap();
+        let name = save_to_folder(dir.path(), &meeting).unwrap();
+        assert_eq!(name, "2026-12-16 Plan Q1 Q2 (2).md");
+        meeting.saved_file = Some(name.clone());
+        meeting.title = "Renamed".into();
+        meeting.summary = Some("Shipped.".into());
+        assert_eq!(save_to_folder(dir.path(), &meeting).unwrap(), name);
+        let saved = std::fs::read_to_string(dir.path().join(&name)).unwrap();
+        assert!(saved.starts_with("# Renamed\n") && saved.contains("Shipped."));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        // A remembered name that leaves the folder is not used.
+        meeting.saved_file = Some("../escape.md".into());
+        assert_eq!(
+            save_to_folder(dir.path(), &meeting).unwrap(),
+            "2026-12-16 Renamed.md"
+        );
+        assert!(save_to_folder(&dir.path().join("gone"), &meeting).is_err());
+    }
+
+    #[test]
+    fn the_meetings_folder_needs_pro() {
+        assert_eq!(save_folder(Some("D:/Vault"), false), None);
+        assert_eq!(save_folder(Some(""), true), None);
+        assert_eq!(
+            save_folder(Some("D:/Vault"), true),
+            Some(PathBuf::from("D:/Vault"))
+        );
     }
 
     #[test]

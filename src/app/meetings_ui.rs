@@ -327,9 +327,34 @@ impl App {
                         meeting.summary = Some(text).filter(|text| !text.trim().is_empty());
                         meeting.summary_edited = meeting.summary.is_some();
                     })?;
+                    self.save_meeting_file(id);
                 }
             }
             Request::SaveShortcut { shortcut } => self.save_meeting_shortcut(&shortcut)?,
+            Request::ChooseSaveFolder => {
+                if !self.settings.has_pro() {
+                    return Err(export::FOLDER_NEEDS_PRO);
+                }
+                let Some(folder) = self
+                    .dashboard
+                    .pick_folder("Choose a folder for your meetings")?
+                else {
+                    return Ok(());
+                };
+                let folder = folder
+                    .to_str()
+                    .ok_or("Hanasu can't use a folder with this name. Choose another folder.")?
+                    .to_owned();
+                self.save_meetings_folder(Some(folder))?;
+                self.notice(
+                    "Meetings are saved to this folder when their summary is written.",
+                    false,
+                );
+            }
+            Request::StopSaveFolder => {
+                self.save_meetings_folder(None)?;
+                self.notice("Hanasu stopped saving meetings to the folder.", false);
+            }
             Request::SaveTemplate { template, custom } => {
                 if !self.settings.has_pro() {
                     return Err(assist::TEMPLATES_NEED_PRO);
@@ -798,6 +823,7 @@ impl App {
                         {
                             self.notice(error, true);
                         }
+                        self.save_meeting_file(id);
                     }
                     Err(error) => {
                         self.notice(error, true);
@@ -966,6 +992,41 @@ impl App {
         store::save(&self.data_dir, meeting)?;
         self.refresh_meetings();
         Ok(())
+    }
+
+    fn save_meetings_folder(&mut self, folder: Option<String>) -> Result<(), &'static str> {
+        let config = Config {
+            save_folder: folder,
+            ..self.meetings.config.clone()
+        };
+        config.save(&self.data_dir)?;
+        self.meetings.config = config;
+        self.refresh_meetings();
+        Ok(())
+    }
+
+    /// Saves a meeting with a summary in the user's meetings folder, if they chose one.
+    /// A failure only shows a notice: the meeting itself is already saved.
+    fn save_meeting_file(&mut self, id: u64) {
+        let pro = self.settings.has_pro();
+        let Some(folder) = export::save_folder(self.meetings.config.save_folder.as_deref(), pro)
+        else {
+            return;
+        };
+        let Ok(meeting) = self.meeting(id) else {
+            return;
+        };
+        if meeting.summary.is_none() {
+            return;
+        }
+        let known = meeting.saved_file.clone();
+        match export::save_to_folder(&folder, meeting) {
+            Ok(name) if known.as_deref() != Some(name.as_str()) => {
+                let _ = self.edit_meeting(id, |meeting| meeting.saved_file = Some(name));
+            }
+            Ok(_) => {}
+            Err(error) => self.notice(error, true),
+        }
     }
 
     /// Works out a meeting's status from what is still running and what is transcribed.
