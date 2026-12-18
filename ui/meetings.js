@@ -65,6 +65,16 @@ function renderTemplates(data) {
   if (document.activeElement !== $("meeting-custom")) $("meeting-custom").value = data.config.custom_template;
 }
 
+function renderSaveFolder(data) {
+  const folder = data.config.save_folder;
+  $("meeting-save-note").textContent = folder && data.pro
+    ? `Saving each meeting to ${folder} when its summary is written.`
+    : "Saves each meeting as a Markdown file when its summary is written. Good for Obsidian, Notion import, or a synced folder.";
+  $("meeting-save-choose").disabled = !data.pro;
+  $("meeting-save-stop").hidden = !folder;
+  $("meeting-save-pro").hidden = Boolean(data.pro);
+}
+
 function saveTemplate() {
   meetingSend("save_template", { template: $("meeting-template").value, custom: $("meeting-custom").value });
 }
@@ -141,6 +151,7 @@ function renderMeetings(data) {
   $("meeting-mcp").hidden = !config.ai_access;
   $("meeting-mcp-config").value = data.mcp.config;
   renderTemplates(data);
+  renderSaveFolder(data);
 
   const model = data.speaker_model;
   const downloading = model.received !== null && model.received !== undefined;
@@ -845,6 +856,8 @@ function meetingAction(button) {
     case "play": meetingSend("play", { id, start_ms: Number(button.dataset.start) }); break;
     case "stop_playback": meetingSend("stop_playback"); break;
     case "cancel_model": meetingSend("cancel_speaker_model"); break;
+    case "choose_save_folder": meetingSend("choose_save_folder"); break;
+    case "stop_save_folder": meetingSend("stop_save_folder"); break;
     case "copy_mcp":
       navigator.clipboard.writeText($("meeting-mcp-config").value)
         .then(() => showToast("Copied."), () => {
