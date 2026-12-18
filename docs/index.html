@@ -31,7 +31,7 @@
   <main id="main" class="wrap docs-layout">
     <aside class="docs-nav" aria-label="Guide contents">
       <p>On this page</p>
-      <nav aria-label="On this page"><a href="#install">Install</a><a href="#connect">Connect a provider</a><a href="#dictate">Dictate</a><a href="#styles">Styles and prompts</a><a href="#history">History and recordings</a><a href="#meetings">Meetings</a><a href="#edit">Edit by voice</a><a href="#sync">Sync</a><a href="#settings">Advanced settings</a><a href="#update">Updates and removal</a><a href="#troubleshooting">Troubleshooting</a><a href="#privacy">Data and privacy</a></nav>
+      <nav aria-label="On this page"><a href="#install">Install</a><a href="#connect">Connect a provider</a><a href="#dictate">Dictate</a><a href="#styles">Styles and prompts</a><a href="#history">History and recordings</a><a href="#meetings">Meetings</a><a href="#edit">Edit by voice</a><a href="#sync">Sync</a><a href="#settings">Advanced settings</a><a href="#update">Updates and removal</a><a href="#troubleshooting">Troubleshooting</a><a href="#code-signing-policy">Code signing</a><a href="#privacy">Data and privacy</a></nav>
     </aside>
     <article class="docs-content">
       <h1>Hanasu Docs</h1>
@@ -143,8 +143,15 @@
         <details><summary>The shortcut or paste doesn’t work</summary><p>On Wayland, use Home and paste manually. On Windows and X11, verify the shortcut is available in Settings and test it in a text editor. Keep the original window in focus. For a recognized terminal, elevated window, or other unsuitable target, paste using the clipboard.</p></details>
         <details><summary>Hanasu doesn’t paste on my Mac</summary><p>Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong> and turn on Hanasu, then quit and reopen it. If it was already on after an update, remove Hanasu from the list and add it again. Terminals get the text on the clipboard instead.</p></details>
         <details><summary>The endpoint rejects a recording</summary><p>Check the URL, model, key, and provider permissions. On Linux, make sure your desktop keyring is running and unlocked if you use a saved key. If only cleanup fails, verify the chat completions model separately in Styles.</p></details>
+        <details><summary>Why might Windows show a warning?</summary><p>The Setup and portable downloads aren’t signed yet, so SmartScreen may ask you to confirm. The Microsoft Store version is signed. You can also check any download against its published SHA-256 checksum.</p></details>
         <details><summary>The Windows window won’t open</summary><p>Install or repair <a href="https://developer.microsoft.com/microsoft-edge/webview2/">Microsoft Edge WebView2 Runtime</a>. If Hanasu is already running, open it from the Start menu or tray. The installer is per user; it doesn’t need elevated permissions.</p></details>
         <p>For other issues, use <strong>About → Log directory</strong> and <a href="https://github.com/MantakaMahir/hanasu/issues">report the problem on GitHub</a> with your OS, app version, and what you tried.</p>
+      </section>
+
+      <section id="code-signing-policy" aria-labelledby="signing-title">
+        <h2 id="signing-title">Code signing policy</h2>
+        <p>Hanasu’s Windows Setup and portable EXE are unsigned, so Windows SmartScreen may show a warning. The Mac app isn’t verified by Apple yet, so macOS asks you to allow it. You can check every download against the SHA-256 checksums on the <a href="https://github.com/MantakaMahir/hanasu/releases/tag/v0.7.0">release page</a>.</p>
+          <p><a href="https://github.com/MantakaMahir">Mantaka Mahir</a> maintains the project, reviews changes, and approves releases. Packages are built from the <a href="https://github.com/MantakaMahir/hanasu">public source code</a> using GitHub Actions. See the <a href="#privacy">Hanasu privacy policy</a> for how the app handles audio and transcripts.</p>
       </section>
 
       <section id="privacy" aria-labelledby="privacy-title">
