@@ -217,9 +217,11 @@
               </div>
               <div id="meeting-summary" class="meeting-prose" aria-live="polite"></div>
               <form id="meeting-rewrite" class="meeting-rewrite" autocomplete="off">
+                <label class="sr-only" for="meeting-pick-template">Template</label><select id="meeting-pick-template" class="meeting-template"></select>
                 <label class="sr-only" for="meeting-request">How to write it</label><input id="meeting-request" maxlength="500" placeholder="Optional: shorter, in Bangla, only my tasks">
                 <button type="submit" class="button primary" id="meeting-summarize">Write summary</button>
               </form>
+              <p class="meeting-pro" id="meeting-pick-pro" hidden><span>Summary templates are part of Hanasu Pro.</span><button type="button" class="button quiet" data-action="open_pro">Get Hanasu Pro <span data-icon="external"></span></button></p>
             </div>
             <div id="meeting-notes-panel" role="tabpanel" aria-labelledby="meeting-tab-notes" hidden>
               <label class="sr-only" for="meeting-notes">My notes</label><textarea id="meeting-notes" class="meeting-notes" maxlength="50000" placeholder="Type what matters to you. Hanasu covers these points in the summary."></textarea>
@@ -532,6 +534,9 @@
   <dialog id="meeting-options" aria-labelledby="meeting-options-title">
     <div class="dialog-top"><h2 id="meeting-options-title">Meeting options</h2><button type="button" class="icon-button" data-m="close_options" aria-label="Close meeting options"><span data-icon="close"></span></button></div>
     <label class="switch-row"><span><strong>Write the summary when a meeting ends</strong><small id="meeting-auto-note">Uses the cleanup model from Styles, and gives the meeting a title.</small></span><input id="meeting-auto" type="checkbox" role="switch"></label>
+    <div class="meeting-shortcut-row"><span><label for="meeting-template">Summary template</label><small>Shapes summaries for the kind of meeting, including the one written when a meeting ends.</small></span><select id="meeting-template" class="meeting-template"></select></div>
+    <p class="meeting-pro" id="meeting-template-pro" hidden><span>Summary templates are part of Hanasu Pro.</span><button type="button" class="button quiet" data-action="open_pro">Get Hanasu Pro <span data-icon="external"></span></button></p>
+    <div class="meeting-custom-row" id="meeting-custom-row" hidden><label for="meeting-custom">Your template</label><textarea id="meeting-custom" rows="4" maxlength="2000" placeholder="For example: start with risks, then list every number that was said."></textarea></div>
     <label class="switch-row" id="meeting-calls-row"><span><strong>Notice calls</strong><small>Offers to record when a call starts in Zoom, Teams, Meet, or another call app, and stops about a minute after the call ends. Hanasu only checks which app is using the microphone.</small></span><input id="meeting-calls" type="checkbox" role="switch"></label>
     <label class="switch-row" id="meeting-names-row"><span><strong>Use names from the call</strong><small>Reads who is talking from the Zoom, Teams, or Meet window, so their lines get real names. This stays on your computer.</small></span><input id="meeting-names" type="checkbox" role="switch"></label>
     <label class="switch-row"><span><strong>Tell speakers apart</strong><small id="meeting-speakers-note"></small></span><input id="meeting-speakers" type="checkbox" role="switch"></label>

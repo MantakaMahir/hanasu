@@ -61,6 +61,13 @@ body:has(#meetings:not([hidden]) #meeting-detail:not([hidden]) #meeting-live:not
 .meeting-rewrite[hidden] { display: none; }
 .meeting-rewrite input { flex: 1; min-width: 0; }
 .meeting-rewrite .button { flex: none; }
+.meeting-template { flex: none; width: auto; min-width: 10rem; margin: 0; }
+.meeting-pro { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; margin: .5rem 0 0; color: var(--secondary); font-size: .875rem; }
+.meeting-pro[hidden] { display: none; }
+#meeting-options .meeting-pro { margin: 0; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.meeting-custom-row { padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.meeting-custom-row[hidden] { display: none; }
+.meeting-custom-row textarea { display: block; width: 100%; resize: vertical; }
 .meeting-notes { display: block; width: 100%; min-height: 20rem; padding: 0; background: none; border: 0; resize: none; field-sizing: content; font-size: .9375rem; line-height: 1.6; }
 .meeting-notes:focus { outline: none; box-shadow: none; }
 

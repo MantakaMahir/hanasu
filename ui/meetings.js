@@ -20,6 +20,55 @@ const meetingState = {
   notesRevision: 0,
 };
 
+const meetingTemplates = [
+  ["default", "Default"],
+  ["sales_call", "Sales call"],
+  ["one_on_one", "One-on-one"],
+  ["interview", "Interview"],
+  ["stand_up", "Stand-up"],
+  ["lecture", "Lecture or class"],
+  ["custom", "Custom"],
+];
+
+for (const id of ["meeting-template", "meeting-pick-template"]) {
+  $(id).replaceChildren(...meetingTemplates.map(([value, name]) => {
+    const option = el("option", "", name);
+    option.value = value;
+    return option;
+  }));
+}
+
+// Every template but Default is Hanasu Pro. Rust refuses them too.
+function templateLocked(value) {
+  return value !== "default" && !meetingState.data?.pro;
+}
+
+// The default template, or Default when Pro is no longer active.
+function defaultTemplate() {
+  const template = meetingState.data?.config.template || "default";
+  return templateLocked(template) ? "default" : template;
+}
+
+function renderTemplates(data) {
+  const pro = Boolean(data.pro);
+  for (const id of ["meeting-template", "meeting-pick-template"]) {
+    [...$(id).options].forEach((option, index) => {
+      const name = meetingTemplates[index][1];
+      option.text = pro || option.value === "default" ? name : `${name} (Pro)`;
+    });
+  }
+  // Custom is offered on a meeting once there is something saved for it.
+  $("meeting-pick-template").querySelector("[value=custom]").hidden = pro && !data.config.custom_template;
+  if (document.activeElement !== $("meeting-template")) $("meeting-template").value = defaultTemplate();
+  if (pro) $("meeting-template-pro").hidden = $("meeting-pick-pro").hidden = true;
+  $("meeting-custom-row").hidden = !pro || $("meeting-template").value !== "custom";
+  if (document.activeElement !== $("meeting-custom")) $("meeting-custom").value = data.config.custom_template;
+}
+
+function saveTemplate() {
+  meetingSend("save_template", { template: $("meeting-template").value, custom: $("meeting-custom").value });
+}
+
 function meetingSend(action, fields = {}) {
   send("meeting", { request: { action, ...fields } });
 }
@@ -91,6 +140,7 @@ function renderMeetings(data) {
   $("meeting-call").textContent = data.call ? `A ${data.call} call is going on.` : "";
   $("meeting-mcp").hidden = !config.ai_access;
   $("meeting-mcp-config").value = data.mcp.config;
+  renderTemplates(data);
 
   const model = data.speaker_model;
   const downloading = model.received !== null && model.received !== undefined;
@@ -326,6 +376,8 @@ function renderMeeting(data) {
     $("meeting-question").value = "";
     renderMeetingAsk();
     $("meeting-request").value = "";
+    $("meeting-pick-template").value = defaultTemplate();
+    $("meeting-pick-pro").hidden = true;
     showMeetingTab(data.recording ? "notes" : meeting.summary || summarizing ? "summary" : "transcript");
     $("meeting-tab-summary").scrollIntoView?.({ block: "nearest" });
   } else if (summarizing && !meetingState.wasSummarizing && !$("meeting-notes-panel").contains(document.activeElement)) {
@@ -851,9 +903,23 @@ $("meeting-rewrite").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!meetingState.open) return;
   saveMeetingNotes();
-  meetingSend("summarize", { id: meetingState.open, request: $("meeting-request").value.trim() });
+  meetingSend("summarize", { id: meetingState.open, request: $("meeting-request").value.trim(), template: $("meeting-pick-template").value });
   $("meeting-request").value = "";
 });
+$("meeting-pick-template").addEventListener("change", (event) => {
+  const locked = templateLocked(event.target.value);
+  $("meeting-pick-pro").hidden = !locked;
+  if (locked) event.target.value = "default";
+});
+$("meeting-template").addEventListener("change", (event) => {
+  const locked = templateLocked(event.target.value);
+  $("meeting-template-pro").hidden = !locked;
+  if (locked) event.target.value = defaultTemplate();
+  else saveTemplate();
+  $("meeting-custom-row").hidden = locked || event.target.value !== "custom";
+  if (event.target.value === "custom" && !locked) $("meeting-custom").focus();
+});
+$("meeting-custom").addEventListener("change", saveTemplate);
 
 $("meeting-title").addEventListener("change", () => {
   if (meetingState.open) meetingSend("rename", { id: meetingState.open, title: $("meeting-title").value });
