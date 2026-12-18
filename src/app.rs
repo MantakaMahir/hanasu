@@ -152,6 +152,11 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.7.2" => &[
+            "New installs on Windows dictate by holding Ctrl+Win. To switch, open Settings → Recording → Dictation shortcut and press Ctrl+Win.",
+            "New installs save recordings with your history, so you can play them back.",
+            "Linux Wayland: Ctrl no longer stays held down after Hanasu pastes.",
+        ],
         "0.7.1" => &[
             "Hanasu Pro: summary templates for sales calls, one-on-ones, interviews, stand-ups, lectures, or your own.",
             "Hanasu Pro: save every meeting to a folder as Markdown, such as an Obsidian vault.",
