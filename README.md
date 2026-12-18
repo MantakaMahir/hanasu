@@ -81,7 +81,7 @@ Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About →
 
 | Desktop session | How to dictate | Where the text goes |
 | --- | --- | --- |
-| Windows or Linux X11 | In a text field, hold **Ctrl+Shift+F9**, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the app in focus when the transcript is ready. If paste is unavailable, the transcript goes to the clipboard. |
+| Windows or Linux X11 | In a text field, hold **Ctrl+Win** on Windows or **Ctrl+Shift+F9** on Linux, speak, then release. In Settings, choose **Hold**, **Toggle**, or **Auto**, and change the shortcut or floating pill position. | Hanasu pastes into the app in focus when the transcript is ready. If paste is unavailable, the transcript goes to the clipboard. |
 | Mac | In a text field, hold **Ctrl+Shift+Space**, speak, then release. | Hanasu pastes into the app in focus once you allow **Accessibility**. Otherwise, the transcript goes to the clipboard. |
 | Linux Wayland | On **Home**, select **Try dictation** and then **Stop recording**. On GNOME, set a **Start and stop shortcut** in Settings to start and stop recording from any app. | Hanasu copies the transcript. Paste it wherever you want. The floating pill appears through XWayland when it is available. Hold-to-talk and auto-paste require X11 on Linux. |
 
