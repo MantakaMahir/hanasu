@@ -1625,6 +1625,11 @@ document.querySelectorAll("[data-shortcut]").forEach((field) => {
   });
   field.addEventListener("keyup", (event) => {
     if (!capturedKey) {
+      // Ctrl+Win alone arrives from windows_hook.rs as "captured" once it's released.
+      if (superName === "Win" && field.value === "Ctrl+Win") {
+        held = 0;
+        return;
+      }
       if (held > 1) showToast("Add a letter, number, Space, or function key to that combination.", true);
       held = 0;
       field.value = saved;

@@ -1,11 +1,12 @@
-//! Win-key shortcuts that Windows keeps for itself, such as Ctrl+Win+Space.
+//! Win-key shortcuts that Windows keeps for itself, such as Ctrl+Win+Space, and
+//! Ctrl+Win held on its own.
 //!
 //! `RegisterHotKey` refuses those, so a low-level keyboard hook sees the keys first.
 //! The hook runs on its own thread, and only while a shortcut or the shortcut field
 //! in Settings needs it. Keys are compared and passed on, never stored.
 
 use super::{Event, Waker};
-use global_hotkey::hotkey::{HotKey, Modifiers};
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, mpsc};
@@ -30,6 +31,11 @@ static THREAD: AtomicU32 = AtomicU32::new(0);
 /// The held key whose press was taken, or 0, and the shortcut it belongs to.
 static HELD_KEY: AtomicU32 = AtomicU32::new(0);
 static HELD_ID: AtomicU32 = AtomicU32::new(0);
+/// The Ctrl+Win shortcut being held, CAPTURED while Settings records it, or 0.
+static CHORD: AtomicU32 = AtomicU32::new(0);
+const CAPTURED: u32 = u32::MAX;
+/// A key code with no meaning, sent to keep Start closed.
+const NO_KEY: u32 = 0xE8;
 
 fn shortcuts() -> MutexGuard<'static, Vec<Shortcut>> {
     SHORTCUTS
@@ -47,7 +53,12 @@ pub(super) fn register(hotkey: HotKey) -> bool {
         return false;
     }
     let name = hotkey.key.to_string();
-    let Some(key) = (1..255).find(|&key| key_name(key).as_deref() == Some(name.as_str())) else {
+    // Key 0 stands for Ctrl+Win alone; see settings::parse_shortcut.
+    let chord = hotkey.key == Code::Fn && hotkey.mods == CTRL_WIN;
+    let Some(key) = (1..255)
+        .find(|&key| key_name(key).as_deref() == Some(name.as_str()))
+        .or(chord.then_some(0))
+    else {
         return false;
     };
     shortcuts().push(Shortcut {
@@ -63,6 +74,7 @@ pub(super) fn register(hotkey: HotKey) -> bool {
 }
 
 pub(super) fn unregister(hotkey: HotKey) {
+    let _ = CHORD.compare_exchange(hotkey.id(), 0, Ordering::Relaxed, Ordering::Relaxed);
     shortcuts().retain(|shortcut| shortcut.id != hotkey.id());
     update();
 }
@@ -102,6 +114,7 @@ fn update() -> bool {
             return false;
         };
         HELD_KEY.store(0, Ordering::Relaxed);
+        CHORD.store(0, Ordering::Relaxed);
         THREAD.store(thread, Ordering::Relaxed);
     } else if !needed && thread != 0 && HELD_KEY.load(Ordering::Relaxed) == 0 {
         unsafe { PostThreadMessageW(thread, WM_QUIT, 0, 0) };
@@ -125,7 +138,74 @@ unsafe extern "system" fn keyboard(code: i32, message: WPARAM, data: LPARAM) -> 
     unsafe { CallNextHookEx(null_mut(), code, message, data) }
 }
 
+const CTRL_WIN: Modifiers = Modifiers::CONTROL.union(Modifiers::META);
+
+/// Ctrl and Win keys, left and right.
+fn chord_key(key: u32) -> Option<Modifiers> {
+    match key {
+        0xA2 | 0xA3 => Some(Modifiers::CONTROL),
+        0x5B | 0x5C => Some(Modifiers::META),
+        _ => None,
+    }
+}
+
+/// Ctrl+Win starts when the second of the two goes down, and the keys still reach
+/// Windows. Any other key in between ends it, so Ctrl+Win+D and the like still work.
+fn chord_pressed(key: u32) {
+    let chord = CHORD.load(Ordering::Relaxed);
+    let Some(modifier) = chord_key(key) else {
+        if chord != 0 && key != NO_KEY {
+            chord_released();
+        }
+        return;
+    };
+    if chord != 0 {
+        return;
+    }
+    let capturing = CAPTURING.load(Ordering::Relaxed);
+    let id = if capturing {
+        CAPTURED
+    } else {
+        let found = shortcuts()
+            .iter()
+            .find(|shortcut| shortcut.key == 0)
+            .map(|shortcut| shortcut.id);
+        let Some(id) = found else {
+            return;
+        };
+        id
+    };
+    // The key going down isn't in the async state yet.
+    if held_modifiers() | modifier != CTRL_WIN {
+        return;
+    }
+    let Some(waker) = WAKER.get() else {
+        return;
+    };
+    if !capturing {
+        waker.post(Event::HotkeyPressed { id });
+    }
+    CHORD.store(id, Ordering::Relaxed);
+    keep_start_menu_closed();
+}
+
+/// Ends Ctrl+Win. While Settings records a shortcut, a release counts as choosing it,
+/// but another key cancels it.
+fn chord_released() {
+    let id = CHORD.swap(0, Ordering::Relaxed);
+    let Some(waker) = WAKER.get() else {
+        return;
+    };
+    if id != 0 && id != CAPTURED {
+        waker.post(Event::HotkeyReleased {
+            id,
+            at: Instant::now(),
+        });
+    }
+}
+
 fn pressed(key: u32) -> bool {
+    chord_pressed(key);
     if HELD_KEY.load(Ordering::Relaxed) == key {
         return true;
     }
@@ -165,6 +245,21 @@ fn pressed(key: u32) -> bool {
 }
 
 fn released(key: u32) -> bool {
+    if chord_key(key).is_some() {
+        if CHORD.load(Ordering::Relaxed) == CAPTURED
+            && let Some(waker) = WAKER.get()
+        {
+            waker.post(Event::ShortcutCaptured {
+                shift: false,
+                ctrl: true,
+                alt: false,
+                key: String::new(),
+            });
+        }
+        if CHORD.load(Ordering::Relaxed) != 0 {
+            chord_released();
+        }
+    }
     if HELD_KEY.load(Ordering::Relaxed) != key {
         return false;
     }
@@ -192,13 +287,13 @@ fn held_modifiers() -> Modifiers {
 }
 
 /// Windows opens Start when the Win key goes up with no other key seen in between,
-/// and the taken key was hidden from it. 0xE8 is a key code with no meaning.
+/// and the taken key was hidden from it.
 fn keep_start_menu_closed() {
     let key = |flags| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: 0xE8,
+                wVk: NO_KEY as u16,
                 wScan: 0,
                 dwFlags: flags,
                 time: 0,

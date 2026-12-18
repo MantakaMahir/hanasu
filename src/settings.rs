@@ -41,7 +41,10 @@ pub const NEED_ENDPOINT: &str = "Save a transcription endpoint in Setup to start
 // The F keys on a Mac control brightness and sound by default.
 #[cfg(target_os = "macos")]
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+Space";
-#[cfg(not(target_os = "macos"))]
+// Hold Ctrl and Win together, as in Wispr Flow. windows_hook.rs watches for it.
+#[cfg(windows)]
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Super";
+#[cfg(target_os = "linux")]
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F9";
 #[cfg(windows)]
 pub const KEY_STORE: &str = "Windows Credential Manager";
@@ -886,9 +889,25 @@ pub fn optional_shortcut(
         .transpose()
 }
 
+/// Ctrl and Win held together with no other key.
+#[cfg(windows)]
+fn is_ctrl_win(shortcut: &str) -> bool {
+    let mut keys: Vec<String> = shortcut
+        .split('+')
+        .map(|key| key.trim().to_ascii_lowercase())
+        .collect();
+    keys.sort();
+    keys == ["ctrl", "super"] || keys == ["ctrl", "win"]
+}
+
 pub fn parse_shortcut(shortcut: &str, allow_escape: bool) -> Result<HotKey, &'static str> {
     if shortcut.len() > MAX_HOTKEY {
         return Err("Enter a shortcut under 64 characters.");
+    }
+    #[cfg(windows)]
+    if is_ctrl_win(shortcut) {
+        // Fn has no Windows key code, so only the keyboard hook can take this one.
+        return Ok(HotKey::new(Some(Modifiers::CONTROL | Modifiers::META), Code::Fn));
     }
     let hotkey: HotKey = shortcut
         .parse()
@@ -1149,6 +1168,15 @@ mod tests {
         assert!(on_device.cleanup_strength == Strength::Light);
         let ready = load(r#"{"cleanup_engine":"on_device","text_model":"qwen3-0.6b"}"#);
         assert!(ready.can_clean_up());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ctrl_win_is_a_shortcut_on_its_own() {
+        let hotkey = parse_shortcut(DEFAULT_SHORTCUT, false).unwrap();
+        assert_eq!(hotkey.mods, Modifiers::CONTROL | Modifiers::META);
+        assert_eq!(parse_shortcut("Win+Ctrl", false).unwrap(), hotkey);
+        assert!(parse_shortcut("Ctrl+Alt", false).is_err());
     }
 
     #[test]

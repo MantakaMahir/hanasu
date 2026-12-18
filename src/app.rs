@@ -2379,7 +2379,11 @@ impl App {
                 } else {
                     "Press"
                 },
-                self.settings.shortcut
+                if cfg!(windows) {
+                    self.settings.shortcut.replace("Super", "Win")
+                } else {
+                    self.settings.shortcut.clone()
+                }
             )),
             false,
         );
