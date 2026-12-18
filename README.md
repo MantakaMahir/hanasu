@@ -202,7 +202,7 @@ With an on-device model, recordings and dictionary hints stay on your computer. 
 
 ## Hanasu for Business
 
-[Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) costs $29 per person per year. It adds a commercial license on record, an invoice, priority email support, and written help setting up on-device-only dictation. It uses the same open-source app, and buying it helps fund development.
+[Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) costs $39 per person per year. It adds a commercial license on record, an invoice, priority email support, and written help setting up on-device-only dictation. It uses the same open-source app, and buying it helps fund development.
 
 ## Build from source
 
