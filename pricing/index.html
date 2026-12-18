@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-radius="soft">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,57 +15,60 @@
   <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="../assets/system.css">
-  <link rel="stylesheet" href="../site.css">
+  <link rel="preload" href="../assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../home.css">
   <link rel="stylesheet" href="../plans.css">
+  <script defer src="../home.js"></script>
   <script defer src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
   <script defer src="../buy.js"></script>
 </head>
-<body>
-  <header class="site-header"><div class="wrap site-bar">
-    <a class="skip-link" href="#main">Skip to content</a>
-    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
-    <nav class="site-nav" aria-label="Main"><a class="wide-nav" href="../#how">How it works</a><a href="../pricing/#business">Business</a><a href="../pricing/" aria-current="page">Pricing</a><a class="wide-nav" href="../docs/">Docs</a><a class="wide-nav" href="../compare/">Compare</a><a class="github-nav" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
-    <a class="btn btn--primary header-download" href="../#download">Download</a>
-  </div></header>
-  <main id="main" class="pricing-page">
+<body class="pricing-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <a class="mark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="26" height="26" alt="">Hanasu</a>
+    <nav aria-label="Main"><a class="wide" href="../#features">Features</a><a class="wide" href="../#how">How it works</a><a class="wide" href="../#why">Why Hanasu</a><a href="../pricing/" aria-current="page">Pricing</a><a class="wide" href="../docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <a class="btn" href="../#download">Download</a>
+  </header>
+  <main id="main">
     <div class="wrap pricing">
-      <div class="pricing-head"><h1>Pricing</h1><p>Hanasu is free for everyone. Pay once for Pro extras, or yearly to give Pro to your team.</p></div>
+      <div class="pricing-head"><h1>Start free.<br><em>Pay once for more.</em></h1><p>Hanasu is free for everyone. Pay once for Pro extras, or yearly to give Pro to your team.</p></div>
       <div class="cards">
           <article class="card" id="free"><p class="card-tag">Free</p><p class="card-for">For everyone</p><h3>Hanasu</h3><p class="card-price"><strong>$0</strong></p><p class="card-bill">Free forever. No account, no word limit.</p><a class="btn ghost" href="../#download">Download free</a><p class="card-list-title">Includes</p><ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Dictation in every app, with no word limit</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Meeting notes without a bot, with real names from calls</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Ask questions across your meetings</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Offline speech models, your ChatGPT account, or your own endpoint</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Styles, edit by voice, dictionary, and snippets</span></li></ul><p class="card-note">Open source under the MIT License. Free at work too.</p></article>
           <article class="card featured" id="pro"><p class="card-tag">Pay once</p><p class="card-for">For daily users</p><h3>Hanasu Pro</h3><p class="card-price"><strong>$29</strong><span>one time</span></p><p class="card-bill">Pay once and keep it. One person, up to three computers.</p><button class="btn" type="button" id="buy-pro">Get Hanasu Pro</button><p class="card-list-title">Everything in Free, plus</p><ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>A different style for each app</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Meeting summary templates: sales calls, interviews, stand-ups, and your own</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Save every meeting to a folder, such as an Obsidian vault</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>New Pro extras as we add them</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Priority email support</span></li></ul><p class="card-note">Your key appears right after you pay. Pro works offline.</p></article>
-          <article class="card" id="business"><p class="card-tag">Teams</p><p class="card-for">For companies</p><h3>Hanasu for Business</h3><p class="card-price"><strong>$39</strong><span>per person / year</span></p><p class="card-bill">Billed yearly. Renews until you cancel.</p><form class="card-buy" id="buy"><label for="buy-seats">People</label><input id="buy-seats" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required><button class="btn" type="submit"><span>Buy for <span id="buy-total">$39</span> a year</span></button></form><p class="card-list-title">Everything in Pro, plus</p><ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Pro for every person you buy it for</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>A commercial license on record, with invoices</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Help setting up a shared dictionary and offline-only use</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Priority email support</span></li></ul><p class="card-note">More than 100 people? Email <a href="mailto:mantakamahir@gmail.com?subject=Hanasu%20for%20Business">mantakamahir@gmail.com</a>.</p></article>
+          <article class="card" id="business"><p class="card-tag">Teams</p><p class="card-for">For companies</p><h3>Hanasu for Business</h3><p class="card-price"><strong>$39</strong><span>per person / year</span></p><p class="card-bill">Billed yearly. Renews until you cancel.</p><form class="card-buy" id="buy"><label for="buy-seats">People</label><div class="stepper"><button type="button" data-step="-1" aria-label="One fewer person">−</button><input id="buy-seats" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required><button type="button" data-step="1" aria-label="One more person">+</button></div><button class="btn" type="submit"><span>Buy for <span id="buy-total">$39</span> a year</span></button></form><p class="card-list-title">Everything in Pro, plus</p><ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Pro for every person you buy it for</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>A commercial license on record, with invoices</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Help setting up a shared dictionary and offline-only use</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Priority email support</span></li></ul><p class="card-note">More than 100 people? Email <a href="mailto:mantakamahir@gmail.com?subject=Hanasu%20for%20Business">mantakamahir@gmail.com</a>.</p></article>
         </div>
       <p class="pricing-fine">Prices are in US dollars. Sales tax or VAT is included or added depending on your country, and checkout shows the total before you pay. Refunds within 14 days. Paddle handles payment and invoices. See the <a href="../refund/">refund policy</a>.</p>
       <section class="compare" aria-labelledby="compare-title"><h2 id="compare-title">Compare plans</h2><div class="compare-scroll"><table><thead><tr><td></td><th scope="col">Free<small>$0</small></th><th scope="col">Pro<small>$29 once</small></th><th scope="col">Business<small>$39 per person / year</small></th></tr></thead><tbody><tr class="group"><th scope="rowgroup" colspan="4">Dictation</th></tr><tr><th scope="row">Push-to-talk dictation in any app</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Word limit</th><td>None</td><td>None</td><td>None</td></tr><tr><th scope="row">Mac, Windows, and Linux</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Offline speech models</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Styles and edit by voice</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Dictionary, replacements, and snippets</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">A different style for each app</th><td><span class="no" aria-label="Not included">–</span></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr class="group"><th scope="rowgroup" colspan="4">Meetings</th></tr><tr><th scope="row">Meeting notes without a bot</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Real names from Zoom, Teams, and Meet</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Ask your meetings</th><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Summary templates</th><td><span class="no" aria-label="Not included">–</span></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Save meetings to a folder</th><td><span class="no" aria-label="Not included">–</span></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr class="group"><th scope="rowgroup" colspan="4">License and support</th></tr><tr><th scope="row">How you pay</th><td>Free</td><td>Once</td><td>Every year</td></tr><tr><th scope="row">Computers</th><td>Any</td><td>Up to 3</td><td>Per person</td></tr><tr><th scope="row">Commercial license on record</th><td><span class="no" aria-label="Not included">–</span></td><td><span class="no" aria-label="Not included">–</span></td><td><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg></td></tr><tr><th scope="row">Support</th><td>GitHub issues</td><td>Priority email</td><td>Priority email</td></tr></tbody></table></div></section>
       <section id="key" class="key-section">
         <h2>Your license key</h2>
         <p id="buy-status" role="status"></p>
-        <div id="key-box" class="key-box" hidden><code id="key-text"></code><button class="btn btn--secondary" type="button" id="key-copy">Copy key</button></div>
+        <div id="key-box" class="key-box" hidden><code id="key-text"></code><button class="btn ghost" type="button" id="key-copy">Copy key</button></div>
         <p>After you pay, your key appears here. Paste it in Hanasu under <strong>Settings → Hanasu Pro</strong>. Lost it? Enter the transaction ID from your Paddle receipt email. It starts with <code>txn_</code>.</p>
-        <form class="buy" id="find-key">
+        <form class="key-find" id="find-key">
           <label for="key-transaction">Transaction ID</label>
           <input id="key-transaction" type="text" autocomplete="off" spellcheck="false" placeholder="txn_…" required>
-          <button class="btn btn--secondary" type="submit">Get my key</button>
+          <button class="btn ghost" type="submit">Get my key</button>
         </form>
       </section>
-      <div class="pricing-qa">
-      <section>
-        <h2>Questions</h2>
-        <h3>Do I have to pay to use Hanasu at work?</h3>
-        <p>No. The free version can be used at work. Pro and Business add extras and support, and they fund development.</p>
-        <h3>Will features I use today become paid?</h3>
-        <p>No. Everything Hanasu does for free today stays free. Only new extras are part of Pro.</p>
-        <h3>Does Hanasu run AI on its own servers?</h3>
-        <p>No. Speech and text models run on your computer, your ChatGPT account, or a server you choose. Hanasu has no servers that see your audio or text.</p>
-        <h3>Does the price include transcription?</h3>
-        <p>On-device models have no usage charge. If you connect another provider, that provider may charge you. Each speech model has its own license, shown in Setup; check that it allows commercial use.</p>
-        <h3>Can I get a refund?</h3>
-        <p>Yes, within 14 days of any payment. See the <a href="../refund/">refund policy</a>.</p>
-      </section>
-      </div>
     </div>
+    <section class="qa" aria-labelledby="qa-title">
+      <div class="wrap qa-grid">
+        <h2 id="qa-title">Questions about <em>paying</em></h2>
+        <div>
+          <details><summary>Do I have to pay to use Hanasu at work?</summary><p>No. The free version can be used at work. Pro and Business add extras and support, and they fund development.</p></details>
+          <details><summary>Will features I use today become paid?</summary><p>No. Everything Hanasu does for free today stays free. Only new extras are part of Pro.</p></details>
+          <details><summary>Does Hanasu run AI on its own servers?</summary><p>No. Speech and text models run on your computer, your ChatGPT account, or a server you choose. Hanasu has no servers that see your audio or text.</p></details>
+          <details><summary>Does the price include transcription?</summary><p>On-device models have no usage charge. If you connect another provider, that provider may charge you. Each speech model has its own license, shown in Setup; check that it allows commercial use.</p></details>
+          <details><summary>Can I get a refund?</summary><p>Yes, within 14 days of any payment. See the <a href="../refund/">refund policy</a>.</p></details>
+        </div>
+      </div>
+    </section>
   </main>
-  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../pricing/#business">Hanasu for Business</a><a class="link" href="../pricing/">Pricing</a><a class="link" href="../terms/">Terms</a><a class="link" href="../privacy/">Privacy</a><a class="link" href="../refund/">Refunds</a><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+  <footer class="foot">
+    <div class="wrap">
+      <p><span lang="ja">話す</span> Hanasu is Japanese for “to speak.”</p>
+      <nav aria-label="Footer"><a href="../pricing/">Pricing</a><a href="../docs/">Docs</a><a href="../compare/">Compare</a><a href="https://github.com/MantakaMahir/hanasu">Source code</a><a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a><a href="../terms/">Terms</a><a href="../privacy/">Privacy</a><a href="../refund/">Refunds</a></nav>
+    </div>
+  </footer>
 </body>
 </html>
