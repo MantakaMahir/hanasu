@@ -152,6 +152,14 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.7.0" => &[
+            "A new look, with ChatGPT, Offline, and Custom setup in Settings.",
+            "Meetings: folders, trash, record more of a meeting, upload a recording, and a record shortcut.",
+            "Ask has its own tab in each meeting, and answers link to the moment they come from.",
+            "Cleaner transcripts: the call's echo is removed, and made-up lines are dropped.",
+            "On Windows, people on Zoom, Teams, and Meet calls get their real names.",
+            "Edit a meeting summary, find words in a transcript, and transcribe again.",
+        ],
         "0.6.0" => &[
             "Meetings: record a call on your computer, then search it, summarize it, and ask questions.",
             "Notes: write and dictate notes, and transcribe audio and video files.",
