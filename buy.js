@@ -2,11 +2,11 @@
 
 // Client-side tokens are public: they can only open a checkout.
 const TOKEN = "live_4dea91353fe5989714d2b638def";
-const BUSINESS_PRICE = "pri_01m9yqgqs1qrg6cwz5rn4qp4ab";
+const BUSINESS_PRICE = "pri_01ma496tp6zdbg2crw0xvtctv8";
 const PRO_PRICE = "pri_01ma48hjhqxxfg62h3t1s3m219";
 // Turns a paid transaction into a license key; see scripts/license-worker in the app's repository.
 const KEYS = "https://hanasu-license.gotiq-website.workers.dev";
-const YEARLY_USD = 29;
+const YEARLY_USD = 39;
 
 const $ = (id) => document.getElementById(id);
 const status = $("buy-status");
