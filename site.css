@@ -131,13 +131,6 @@ code { font-family: var(--font-mono); }
 .docs-content h3 { font-family: var(--font-text); font-weight: 600; }
 
 /* The paid plan */
-#business { margin-top: var(--s-7); padding: clamp(24px, 4vw, 44px); border: 0; border-radius: 28px; background: #FFC44D; }
-#business :is(p, li, li::marker) { color: var(--ink); }
-#business a:not(.btn) { color: #2B3591; }
-#business .btn { min-height: 48px; padding-inline: 22px; background: var(--ink); color: #fff; }
-#business .btn:hover { background: #252A66; }
-#business .buy input { min-height: 48px; border-color: var(--ink); }
-#business + section { border-top: 0; margin-top: 0; }
 #find-key input { width: min(320px, 100%); font-family: ui-monospace, Consolas, monospace; }
 .key-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; padding: 16px; border: 1px solid var(--hairline-strong); border-radius: var(--r-btn); background: var(--p-surface); }
 .key-box code { flex: 1 1 300px; overflow-wrap: anywhere; font-size: .875rem; }
