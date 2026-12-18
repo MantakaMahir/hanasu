@@ -6,7 +6,7 @@ The app is free, including at work, with no subscription. Provider costs, compat
 
 [Website](https://hanasu.gotiq.co/) · [Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
-![Animated demo: hold Ctrl+Shift+F9, speak, and let go. The words appear in a message, then in a code editor. Speech models can also run offline on your own computer.](docs/demo.gif)
+![Animated demo: hold Ctrl+Shift+F9, speak, and let go. The words appear in a message, then in a code editor. Speech models can also run offline on your own computer, and meetings get summaries without a bot.](docs/demo.gif)
 
 ## Download Hanasu
 
