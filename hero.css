@@ -1,0 +1,115 @@
+/* Hero: a live example. Keys go down, the pill listens, the spoken words show,
+   and clean text streams into a real-looking app. Driven by home.js. */
+.stage { --stage-ink: #15161C; position: relative; isolation: isolate; display: grid; gap: 18px; padding: 20px 28px 150px; border-radius: 28px; background: radial-gradient(90% 70% at 85% 0%, #D9DDFF 0%, transparent 62%), radial-gradient(70% 60% at 0% 100%, #FFE7B3 0%, transparent 60%), #E8EAF7; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .6), 0 1px 2px rgb(21 22 28 / .04); }
+.stage::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background-image: radial-gradient(rgb(63 75 181 / .13) 1px, transparent 1.2px); background-size: 18px 18px; mask-image: radial-gradient(80% 70% at 50% 40%, #000 30%, transparent 80%); -webkit-mask-image: radial-gradient(80% 70% at 50% 40%, #000 30%, transparent 80%); pointer-events: none; }
+
+/* Scene tabs, each with a bar that fills while its scene plays */
+.stage-tabs { display: flex; justify-self: center; gap: 2px; padding: 4px; border-radius: 12px; background: rgb(255 255 255 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.stage-tabs button { position: relative; overflow: hidden; min-height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--soft); font: 500 .875rem "Inter", sans-serif; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
+.stage-tabs button:hover { color: var(--ink); }
+.stage-tabs button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgb(21 22 28 / .08); }
+.stage-tabs i { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; border-radius: 2px; background: var(--indigo); transform: scaleX(0); transform-origin: left; opacity: 0; }
+.stage-tabs [aria-pressed="true"] i { opacity: .7; }
+
+/* The app window */
+.app { position: relative; overflow: hidden; height: 350px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgb(21 22 28 / .06), 0 2px 4px rgb(21 22 28 / .04), 0 18px 40px -8px rgb(37 42 102 / .22); transition: background-color .5s var(--out); }
+.app.dark { background: #17181E; box-shadow: 0 0 0 1px rgb(255 255 255 / .06), 0 2px 4px rgb(21 22 28 / .1), 0 18px 40px -8px rgb(21 22 28 / .45); }
+.app-bar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px; border-bottom: 1px solid #ECEEF5; transition: border-color .5s; }
+.app.dark .app-bar { border-color: #262833; }
+.lights { display: flex; gap: 6px; }
+.lights i { width: 10px; height: 10px; border-radius: 50%; background: #E2E4EE; }
+.app.dark .lights i { background: #33353F; }
+.app-name { color: var(--soft); font-size: .8125rem; font-weight: 500; }
+.app.dark .app-name { color: #9A9EB0; }
+.app-body { position: absolute; inset: 40px 0 0; padding: 18px 22px; }
+.app-body.enter { animation: scene-in .55s var(--out) both; }
+@keyframes scene-in { from { opacity: 0; transform: translateY(8px) scale(.99); filter: blur(4px); } }
+
+/* Text that streams in, word by word */
+.field { font-size: 1.1875rem; line-height: 1.55; letter-spacing: -.012em; color: var(--stage-ink); }
+.w { display: inline; opacity: 0; filter: blur(5px); transition: opacity .45s var(--out), filter .45s var(--out); }
+.w.in { opacity: 1; filter: blur(0); }
+.cursor { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; border-radius: 1px; background: var(--indigo); vertical-align: -.2em; animation: blink 1.05s steps(1) infinite; }
+.app.dark .cursor { background: #9AA3FF; }
+
+/* Mail */
+.mail-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; padding: 8px 0; border-bottom: 1px solid #F0F1F6; color: var(--ink); font-size: .9375rem; }
+.mail-row span { color: var(--soft); font-size: .875rem; }
+.chip { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 3px 10px 3px 3px; border-radius: 999px; background: #F1F2F8; font-size: .875rem; }
+.chip b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #FFC44D; color: var(--ink); font-size: .6875rem; font-weight: 650; }
+.mail .field { margin-top: 18px; }
+
+/* Chat */
+.chat { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
+.msg { display: grid; grid-template-columns: 32px 1fr; gap: 10px; font-size: .9375rem; line-height: 1.45; }
+.msg .av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff; font-size: .75rem; font-weight: 650; }
+.msg p b { margin-right: 8px; font-weight: 600; }
+.msg p small { color: var(--soft); font-size: .75rem; }
+.msg p span { display: block; color: #3A3D4A; }
+.msg.sent { animation: sent .5s var(--out) both; }
+@keyframes sent { from { opacity: 0; transform: translateY(14px); } }
+.composer { margin-top: 4px; padding: 12px 14px; border: 1px solid #DDE0EC; border-radius: 12px; font-size: 1rem; line-height: 1.5; transition: border-color .2s; }
+.composer.on { border-color: var(--indigo); box-shadow: 0 0 0 3px rgb(63 75 181 / .12); }
+.composer .field { font-size: 1rem; }
+.composer .hint { color: #A0A4B4; }
+
+/* Code editor */
+.code { display: grid; grid-template-rows: 1fr auto; gap: 14px; height: 100%; padding-bottom: 18px; }
+.code pre { margin: 0; overflow: hidden; color: #C9CCDA; font: .8125rem/1.7 ui-monospace, "Cascadia Code", Consolas, monospace; }
+.code pre em { color: #5C6070; font-style: normal; }
+.code .k { color: #B4A2FF; }
+.code .f { color: #7FD0FF; }
+.code .s { color: #F2C879; }
+.prompt { padding: 12px 14px; border: 1px solid #2E3140; border-radius: 12px; background: #1E2029; }
+.prompt small { display: block; margin-bottom: 4px; color: #7C8094; font-size: .75rem; font-weight: 500; }
+.prompt .field { color: #EDEEF4; font-size: 1rem; }
+
+/* Meeting */
+.meet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.meet-head b { font-size: 1rem; font-weight: 600; }
+.rec { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #FDECEC; color: #C2413E; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
+.line { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 4px 0; font-size: .9375rem; line-height: 1.45; animation: sent .45s var(--out) both; }
+.line b { font-size: .8125rem; font-weight: 600; line-height: 1.75; }
+.summary { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #EEF0FC; font-size: .9375rem; animation: sent .5s var(--out) both; }
+.summary small { display: block; margin-bottom: 4px; color: var(--indigo); font-size: .75rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.summary li { margin-left: 18px; line-height: 1.5; }
+
+/* What you said, before cleanup */
+.said { position: absolute; left: 50%; bottom: 84px; z-index: 2; width: min(92%, 560px); padding: 10px 16px; border-radius: 14px; background: rgb(21 22 28 / .86); color: #E7E8EF; font-size: .9375rem; line-height: 1.45; text-align: center; transform: translate(-50%, 8px); opacity: 0; box-shadow: 0 10px 30px rgb(21 22 28 / .25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .35s var(--out), transform .35s var(--out); pointer-events: none; }
+.said.on { opacity: 1; transform: translate(-50%, 0); }
+.said .w { filter: none; transition: opacity .25s; }
+.said .um { color: #9A9EB0; transition: color .4s, text-decoration-color .4s, opacity .4s; text-decoration: line-through 1.5px transparent; }
+.said.clean .um { color: #FF8C8A; text-decoration-color: #FF8C8A; opacity: .55; }
+
+/* Shortcut keys */
+.keys { position: absolute; left: 28px; bottom: 26px; display: flex; gap: 6px; transition: opacity .3s; }
+.keys.off { opacity: 0; }
+.keys kbd { display: grid; place-items: center; min-width: 46px; height: 42px; padding: 0 12px; border-radius: 9px; background: #fff; color: var(--ink); font: 600 .8125rem "Inter", sans-serif; box-shadow: 0 0 0 1px rgb(21 22 28 / .08), 0 3px 0 #C9CDE0, 0 4px 8px rgb(21 22 28 / .08); transition: transform .12s var(--out), box-shadow .12s var(--out), background-color .12s; }
+.keys kbd.down { background: #F1F2FF; transform: translateY(3px); box-shadow: 0 0 0 1px rgb(63 75 181 / .35), 0 0 0 #C9CDE0, 0 1px 2px rgb(21 22 28 / .08); }
+
+/* The recording pill */
+.pill { position: absolute; left: 50%; bottom: 22px; z-index: 3; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: #15161C; color: #fff; font: 500 .8125rem "Inter", sans-serif; cursor: pointer; transform: translateX(-50%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 10px 28px rgb(21 22 28 / .28); transition: padding .35s var(--out), box-shadow .3s; }
+.pill:focus-visible { outline: 3px solid var(--indigo); outline-offset: 3px; }
+.pill .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #5C5F6E; transition: background-color .25s, box-shadow .25s; }
+.pill.listening .dot { background: #F25F5C; box-shadow: 0 0 0 4px rgb(242 95 92 / .22); animation: pulse 1.4s ease-in-out infinite; }
+.pill.thinking .dot { background: #9AA3FF; }
+.wave { display: flex; align-items: center; gap: 3px; height: 26px; }
+.wave i { width: 3px; height: 26px; border-radius: 2px; background: #fff; transform: scaleY(.12); transform-origin: center; will-change: transform; }
+.pill.thinking .wave i { background: #9AA3FF; }
+.pill-time { min-width: 30px; color: #A6A9B8; font-variant-numeric: tabular-nums; }
+@keyframes pulse { 50% { opacity: .45; } }
+
+@media (max-width: 700px) {
+  .stage { padding: 16px 12px 150px; border-radius: 22px; }
+  .stage-tabs button { padding: 0 10px; font-size: .8125rem; }
+  .app { height: 330px; }
+  .app-body { padding: 14px 16px; }
+  .field { font-size: 1.0625rem; }
+  .keys { display: none; }
+  .said { bottom: 80px; font-size: .875rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w { opacity: 1; filter: none; transition: none; }
+  .app-body.enter, .msg.sent, .line, .summary { animation: none; }
+}

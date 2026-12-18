@@ -24,6 +24,7 @@
   </script>
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="plans.css">
+  <link rel="stylesheet" href="hero.css">
   <script defer src="home.js"></script>
 </head>
 <body>
@@ -42,13 +43,16 @@
         <div class="row"><a class="btn big" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>Download for free</a></div>
         <p class="meta">Mac, Windows, and Linux <span aria-hidden="true">·</span> No account needed <span aria-hidden="true">·</span> MIT License</p>
       </div>
-      <div class="demo" id="demo">
-        <div class="demo-tabs" id="demo-tabs" role="group" aria-label="Show a feature"><button type="button" aria-pressed="true">Dictation</button><button type="button" aria-pressed="false">Snippets</button><button type="button" aria-pressed="false">Meetings</button></div>
-        <div class="win" aria-hidden="true">
-          <div class="win-bar"><span id="win-title">New message</span></div>
-          <div class="win-body" id="win-body"><p class="win-head">To: Olivia</p><p class="win-text">Can you move the design review to Thursday afternoon? I’ll send the new screenshots before lunch.</p></div>
+      <div class="stage" id="demo">
+        <div class="stage-tabs" id="demo-tabs" role="group" aria-label="Pick an example"><button type="button" aria-pressed="true">Email<i></i></button><button type="button" aria-pressed="false">Chat<i></i></button><button type="button" aria-pressed="false">Code<i></i></button><button type="button" aria-pressed="false">Meetings<i></i></button></div>
+        <div class="app" id="app" aria-hidden="true">
+          <div class="app-bar"><span class="lights"><i></i><i></i><i></i></span><span class="app-name" id="app-name">Mail</span></div>
+          <div class="app-body" id="app-body"></div>
         </div>
-        <button type="button" id="pill" class="pill" aria-label="Pause animation"><span class="dot"></span><span class="pill-bars" id="pill-bars"></span></button>
+        <p class="said" id="said" aria-hidden="true"></p>
+        <div class="keys" id="keys" aria-hidden="true"></div>
+        <button type="button" id="pill" class="pill" aria-label="Pause the example"><span class="dot"></span><span class="wave" id="wave"></span><span class="pill-time" id="pill-time"></span></button>
+        <p class="visually-hidden">An example: hold the shortcut and talk, including “um” and a correction. Hanasu drops the filler words and types a clean sentence into an email, a chat, or a code editor. In a meeting, it writes the transcript and a summary.</p>
       </div>
     </section>
 
