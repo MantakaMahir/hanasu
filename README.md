@@ -27,7 +27,7 @@ The Mac app isn’t verified by Apple yet, so macOS blocks it the first time.
 
 1. Open Hanasu. When macOS blocks it, go to **System Settings → Privacy & Security**, scroll down, and select **Open Anyway**.
 2. When macOS asks, allow **Accessibility** so Hanasu can paste for you. Then quit and reopen Hanasu.
-3. In **Setup**, sign in with ChatGPT or download an on-device model.
+3. In **Settings**, sign in with ChatGPT or download an on-device model under **Offline**.
 4. Click into a text field, hold **Ctrl+Shift+Space**, speak, and let go. Allow the microphone the first time.
 
 On a Mac, terminals get the text on the clipboard instead of a paste, and the recording pill has no buttons.
@@ -91,7 +91,7 @@ Hanasu supports auto-paste in editor and chat fields, including in VS Code and C
 
 ## Set up transcription
 
-Hanasu offers three separate providers in **Setup**.
+Hanasu offers three separate providers, as tabs in **Settings → Transcription**.
 
 ### ChatGPT account
 
@@ -107,7 +107,7 @@ This mode is an unofficial integration. Hanasu signs in with the same browser fl
 
 ### On-device model (private, offline)
 
-1. In **Setup**, choose **On-device model (private, offline)**.
+1. In **Settings → Transcription**, choose **Offline**.
 2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
 3. Select the downloaded model. Dictation then works without an internet connection.
 
