@@ -36,3 +36,12 @@ document.getElementById("buy").addEventListener("submit", (event) => {
   status.textContent = "";
   Paddle.Checkout.open({ items: [{ priceId: PRICE, quantity: seats.valueAsNumber }] });
 });
+
+// The − and + buttons next to People.
+for (const button of document.querySelectorAll("[data-step]")) {
+  button.addEventListener("click", () => {
+    const next = Math.min(100, Math.max(1, (seats.valueAsNumber || 1) + Number(button.dataset.step)));
+    seats.value = String(next);
+    seats.dispatchEvent(new Event("input"));
+  });
+}

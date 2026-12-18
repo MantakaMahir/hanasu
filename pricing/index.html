@@ -1,68 +1,73 @@
 <!doctype html>
-<html lang="en" data-radius="soft">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F4F5FB">
   <title>Pricing | Hanasu</title>
-  <meta name="description" content="Hanasu is free for everyone. Hanasu for Business adds a commercial license and priority support for $29 per person per year.">
+  <meta name="description" content="Hanasu is free to start. Hanasu Pro adds 30-minute dictations, Meetings, and Ask Hanasu for $29 per person per year.">
   <link rel="canonical" href="https://hanasu.gotiq.co/pricing/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Pricing | Hanasu">
-  <meta property="og:description" content="Hanasu is free for everyone. Hanasu for Business adds a commercial license and priority support for $29 per person per year.">
+  <meta property="og:description" content="Hanasu is free to start. Hanasu Pro adds 30-minute dictations, Meetings, and Ask Hanasu for $29 per person per year.">
   <meta property="og:url" content="https://hanasu.gotiq.co/pricing/">
   <meta property="og:image" content="https://hanasu.gotiq.co/assets/home-windows.png">
   <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/hanasu.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="../assets/system.css">
-  <link rel="stylesheet" href="../site.css">
+  <link rel="preload" href="../assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../home.css">
+  <script defer src="../home.js"></script>
   <script defer src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
   <script defer src="../buy.js"></script>
 </head>
-<body>
-  <header class="site-header"><div class="wrap site-bar">
-    <a class="skip-link" href="#main">Skip to content</a>
-    <a class="wordmark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="36" height="36" alt="">Hanasu</a>
-    <nav class="site-nav" aria-label="Main"><a class="wide-nav" href="../#how">How it works</a><a href="../pricing/#business">Business</a><a href="../pricing/" aria-current="page">Pricing</a><a class="wide-nav" href="../docs/">Docs</a><a class="wide-nav" href="../compare/">Compare</a><a class="github-nav" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
-    <a class="btn btn--primary header-download" href="../#download">Download</a>
-  </div></header>
-  <main id="main" class="wrap docs-layout">
-    <aside class="docs-nav" aria-label="Plans and policies">
-        <p>Plans and policies</p><nav aria-label="Policies"><a href="../pricing/" aria-current="page">Pricing</a><a href="../terms/">Terms</a><a href="../privacy/">Privacy</a><a href="../refund/">Refunds</a></nav></aside>
-    <article class="docs-content">
-      <h1>Pricing</h1>
-      <p class="docs-lead">Hanasu is free for everyone. Hanasu for Business adds a commercial license and priority support for $29 per person per year.</p>
-      <section>
-        <h2>Hanasu: free</h2>
-        <p>The full app, with no subscription and no word limit. Free for personal use and at work, under the <a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a>.</p>
-        <ul><li>Push-to-talk dictation on Mac, Windows, and Linux</li><li>On-device speech models that work offline</li><li>Your own ChatGPT account or speech-to-text endpoint</li><li>Help through <a href="https://github.com/MantakaMahir/hanasu/issues">GitHub Issues</a></li></ul>
-        <div class="btn-row"><a class="btn btn--secondary" href="../#download">Download Hanasu</a></div>
-      </section>
-      <section id="business">
-        <h2>Hanasu for Business: $29 per person, per year</h2>
-        <p>An optional plan for companies that want a commercial license on record and someone to email. It uses the same app as the free version.</p>
-        <ul><li>A yearly commercial license for each person you buy it for</li><li>An invoice for your records</li><li>Priority email support</li><li>Written help setting up Hanasu to use only on-device models</li></ul>
-        <p>Prices are in US dollars. Depending on your country, sales tax or VAT is either included or added. Checkout shows the full amount before you pay. The plan renews every year until you cancel.</p>
-        <form class="buy" id="buy">
-          <label for="buy-seats">People</label>
-          <input id="buy-seats" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required>
-          <button class="btn btn--primary" type="submit"><span>Buy for <span id="buy-total">$29</span> a year</span></button>
-        </form>
-        <p id="buy-status" role="status"></p>
-        <p>Paddle takes the payment and sends your invoice. For more than 100 people, or if you have a question first, email <a href="mailto:mantakamahir@gmail.com?subject=Hanasu%20for%20Business">mantakamahir@gmail.com</a>.</p>
-      </section>
-      <section>
+<body class="pricing-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <a class="mark" href="../" aria-label="Hanasu home"><img src="../assets/hanasu.svg" width="26" height="26" alt="">Hanasu</a>
+    <nav aria-label="Main"><a class="wide" href="../#why">Why Hanasu</a><a class="wide" href="../#how">How it works</a><a href="../pricing/" aria-current="page">Pricing</a><a class="wide" href="../docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <a class="btn" href="../#download">Download</a>
+  </header>
+  <main id="main">
+    <section class="price-head wrap">
+      <h1>Start free.<br><span>Go Pro when you need more.</span></h1>
+      <p>One price for one person or a whole team. No sales call.</p>
+    </section>
+
+    <section class="wrap">
+      <div class="plan-grid light">
+        <article class="plan"><h3>Free</h3><p class="cost">$0</p><p>Everything you need to start dictating.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Dictations up to 3 minutes</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Mac, Windows, and Linux</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>On-device models that work offline</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>OpenAI transcription, or your own endpoint</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Snippets, dictionary, and history</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Help through <a href="https://github.com/MantakaMahir/hanasu/issues">GitHub Issues</a></span></li></ul><a class="btn ghost big" href="../#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Download for free</span></a><p class="guard">No account or card needed.</p></article>
+        <article class="plan biz" id="business"><h3>Pro</h3><p class="cost">$29 <small>/year</small></p><p>For you alone or your whole team.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Dictations up to 30 minutes</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Meetings: record, search, and summarize calls</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Ask Hanasu: questions answered by voice</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Priority email support</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>A license and invoice for your records</span></li></ul>
+          <form class="buy" id="buy">
+            <div class="seats">
+              <label for="buy-seats">People</label>
+              <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer person">−</button><input id="buy-seats" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required><button type="button" data-step="1" aria-label="One more person">+</button></div>
+            </div>
+            <button class="btn big" type="submit"><span>Get Pro for <span id="buy-total">$29</span> a year</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg></button>
+          </form>
+          <p id="buy-status" role="status"></p>
+          <p class="guard">Pay by card or PayPal. Refunds within 14 days.</p>
+        </article>
+      </div>
+      <p class="price-fine">Prices are in US dollars. Depending on your country, sales tax or VAT is either included or added, and checkout shows the full amount before you pay. Pro renews every year until you cancel. Paddle takes the payment and emails your invoice. For more than 100 people, or a question first, email <a href="mailto:mantakamahir@gmail.com?subject=Hanasu%20Pro">mantakamahir@gmail.com</a>.</p>
+    </section>
+
+    <section class="qa">
+      <div class="wrap qa-grid">
         <h2>Questions</h2>
-        <h3>Do I have to pay to use Hanasu at work?</h3>
-        <p>No. The free version can be used at work. The Business plan pays for support and helps fund development.</p>
-        <h3>Does the price include transcription?</h3>
-        <p>On-device models have no usage charge. If you connect another provider, that provider may charge you. Each speech model has its own license, shown in Setup; check that it allows commercial use.</p>
-        <h3>Can I get a refund?</h3>
-        <p>Yes, within 14 days of any payment. See the <a href="../refund/">refund policy</a>.</p>
-      </section>
-    </article>
+        <div>
+          <details><summary>Can I buy Pro just for myself?</summary><p>Yes. Leave People at 1. You get the same Pro features as a team, with an invoice in your name.</p></details>
+          <details><summary>Does the price include transcription?</summary><p>On-device models have no usage charge. If you connect another provider, that provider may charge you. Each speech model has its own license, shown in Setup; check that it allows commercial use.</p></details>
+          <details><summary>Can I get a refund?</summary><p>Yes, within 14 days of any payment. See the <a href="../refund/">refund policy</a>.</p></details>
+        </div>
+      </div>
+    </section>
   </main>
-  <footer class="site-footer"><div class="wrap footer-row"><span>Hanasu</span><nav aria-label="Footer"><a class="link" href="../pricing/#business">Hanasu for Business</a><a class="link" href="../pricing/">Pricing</a><a class="link" href="../terms/">Terms</a><a class="link" href="../privacy/">Privacy</a><a class="link" href="../refund/">Refunds</a><a class="link" href="../docs/">Docs</a><a class="link" href="https://github.com/MantakaMahir/hanasu">Source code</a><a class="link" href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a></nav></div></footer>
+  <footer class="foot">
+    <div class="wrap">
+      <p><span lang="ja">話す</span> Hanasu is Japanese for “to speak.”</p>
+      <nav aria-label="Footer"><a href="../pricing/">Pricing</a><a href="../docs/">Docs</a><a href="../compare/">Compare</a><a href="https://github.com/MantakaMahir/hanasu">Source code</a><a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a><a href="../terms/">Terms</a><a href="../privacy/">Privacy</a><a href="../refund/">Refunds</a></nav>
+    </div>
+  </footer>
 </body>
 </html>
