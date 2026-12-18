@@ -1,0 +1,11 @@
+# Hands out license keys for paid Paddle transactions. See worker.js.
+# Deploy: npx wrangler deploy --config scripts/license-worker/wrangler.toml
+name = "hanasu-license"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+SITE = "https://hanasu.gotiq.co"
+PRO_PRICE = "PRO_PRICE_ID"
+BUSINESS_PRICE = "pri_01m9yqgqs1qrg6cwz5rn4qp4ab"
