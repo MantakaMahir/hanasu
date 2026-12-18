@@ -152,6 +152,11 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.7.1" => &[
+            "Hanasu Pro: summary templates for sales calls, one-on-ones, interviews, stand-ups, lectures, or your own.",
+            "Hanasu Pro: save every meeting to a folder as Markdown, such as an Obsidian vault.",
+            "Everything that was free stays free. Get Hanasu Pro once for $29 at hanasu.gotiq.co.",
+        ],
         "0.7.0" => &[
             "A new look, with ChatGPT, Offline, and Custom setup in Settings.",
             "Meetings: folders, trash, record more of a meeting, upload a recording, and a record shortcut.",
