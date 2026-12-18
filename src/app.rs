@@ -621,7 +621,7 @@ struct App {
     meetings: meetings_ui::Meetings,
     sync: syncing::SyncState,
     desktop: Desktop,
-    /// Notes and the file transcription queue.
+    /// The file transcription queue.
     workspace: workspace::Workspace,
 }
 
