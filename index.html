@@ -7,11 +7,11 @@
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#F4F5FB">
   <title>Hanasu | Open-source Wispr Flow alternative</title>
-  <meta name="description" content="Free voice typing for Mac, Windows, and Ubuntu. Dictation worked in our ChatGPT Free test. Run a speech model on your own computer, sign in with ChatGPT, or use your own endpoint.">
+  <meta name="description" content="Free voice typing for Mac, Windows, and Ubuntu. Dictation worked with a free OpenAI account in our test. Run a speech model on your own computer, sign in with OpenAI, or use your own endpoint.">
   <link rel="canonical" href="https://hanasu.gotiq.co/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Hanasu | Open-source Wispr Flow alternative">
-  <meta property="og:description" content="Free, open-source voice typing for Mac, Windows, and Ubuntu. Run a speech model on your own computer, or use a compatible ChatGPT account or your own endpoint.">
+  <meta property="og:description" content="Free, open-source voice typing for Mac, Windows, and Ubuntu. Run a speech model on your own computer, or use your OpenAI account or your own endpoint.">
   <meta property="og:url" content="https://hanasu.gotiq.co/">
   <meta property="og:image" content="https://hanasu.gotiq.co/assets/home-windows.png">
   <meta property="og:image:alt" content="Hanasu's Windows dashboard, showing the microphone control and dictation shortcut">
@@ -22,66 +22,83 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Hanasu","url":"https://hanasu.gotiq.co/","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 13 or later (Apple silicon), Windows 10 and 11 (x64), Ubuntu 24.04 (x64 and ARM64)","downloadUrl":"https://hanasu.gotiq.co/#download","screenshot":"https://hanasu.gotiq.co/assets/home-windows.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free app download. Transcription provider charges and limits may apply."},"license":"https://github.com/MantakaMahir/hanasu/blob/main/LICENSE","isAccessibleForFree":true}
   </script>
-  <link rel="preload" href="assets/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="home.css">
   <script defer src="home.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <a class="news" href="pricing/#business"><strong>Hanasu for Business is here.</strong> <span>$29 per person, per year</span> <b aria-hidden="true">→</b></a>
+  <a class="news" href="pricing/"><strong>Hanasu Pro</strong> <span>Meetings, Ask Hanasu, and more for $29/year</span> <em>Get Pro <b aria-hidden="true">→</b></em></a>
   <header class="nav">
     <a class="mark" href="./" aria-label="Hanasu home"><img src="assets/hanasu.svg" width="26" height="26" alt="">Hanasu</a>
-    <nav aria-label="Main"><a class="wide" href="#why">Why Hanasu</a><a class="wide" href="#how">How it works</a><a href="pricing/#business">Business</a><a href="pricing/">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <nav aria-label="Main"><a class="wide" href="#why">Why Hanasu</a><a class="wide" href="#how">How it works</a><a href="pricing/">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
     <a class="btn" href="#download">Download</a>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <h1 id="hero-title">Say it.<br><em>It’s written.</em></h1>
-      <p>Hold a key, speak, and your words land in the app you’re using. Free and open source, for Mac, Windows, and Linux.</p>
-      <div class="row"><a class="btn big" href="#download">Download for free</a><a class="btn ghost big" href="pricing/#business">Get it for your team</a></div>
-      <div class="ribbon" id="ribbon">
-        <svg viewBox="0 0 1440 520" aria-hidden="true" focusable="false">
-          <path id="voice-path" d="M-40 262 C 110 330 330 330 332 160 C 334 40 178 40 178 165 C 178 330 430 400 720 400" fill="none"/>
-          <g id="voice-bars"></g>
-          <path class="tape" d="M720 400 C 960 400 1120 290 1500 318"/>
-          <path id="text-path" d="M720 407 C 960 407 1120 297 1500 325" fill="none"/>
-          <text id="tape-text"><textPath href="#text-path" startOffset="90">Can you move the design review to Thursday afternoon? I’ll send the new screenshots before lunch.</textPath></text>
-        </svg>
-        <button type="button" id="pill" aria-label="Pause animation" hidden></button>
-        <span class="pill-still" aria-hidden="true"></span>
+      <div class="hero-text">
+        <h1 id="hero-title">Say it.<br><span>It’s written.</span></h1>
+        <p class="sub">Hold a key and talk. Hanasu types your words into whatever app you’re using, with speech models that can run fully offline.</p>
+        <div class="row"><a class="btn big" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>Download for free</a></div>
+        <p class="meta">Mac, Windows, and Linux <span aria-hidden="true">·</span> No account needed <span aria-hidden="true">·</span> MIT License</p>
+      </div>
+      <div class="demo" id="demo">
+        <div class="demo-tabs" id="demo-tabs" role="group" aria-label="Show a feature"><button type="button" aria-pressed="true">Dictation</button><button type="button" aria-pressed="false">Snippets</button><button type="button" aria-pressed="false">Meetings</button></div>
+        <div class="win" aria-hidden="true">
+          <div class="win-bar"><span id="win-title">New message</span></div>
+          <div class="win-body" id="win-body"><p class="win-head">To: Olivia</p><p class="win-text">Can you move the design review to Thursday afternoon? I’ll send the new screenshots before lunch.</p></div>
+        </div>
+        <button type="button" id="pill" class="pill" aria-label="Pause animation"><span class="dot"></span><span class="pill-bars" id="pill-bars"></span></button>
       </div>
     </section>
 
     <section class="models" aria-labelledby="models-title">
-      <h2 id="models-title">78 open speech models, ready to download</h2>
-      <p><span>Whisper</span><span>Parakeet</span><span>Canary</span><span>Moonshine</span><span>Voxtral</span></p>
+      <div class="wrap models-grid">
+        <div class="models-copy">
+          <h2 id="models-title">Runs on <em>your</em> computer</h2>
+          <p class="lead">Pick a model, download it once, and Hanasu works offline. Your voice and your text stay on your PC.</p>
+          <dl>
+            <div><dt>78+</dt><dd>open-source speech models</dd></div>
+            <div><dt>4</dt><dd>on-device writing models that fix mistakes</dd></div>
+          </dl>
+        </div>
+        <div class="picker" aria-hidden="true">
+          <div class="picker-win">
+            <p class="picker-head">Speech models</p>
+            <ul><li><span><strong>Parakeet TDT 0.6B v3</strong><small>740 MB · 25 languages</small></span><span class="ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Ready</span></li><li><span><strong>Whisper Large v3 Turbo</strong><small>886 MB · 99 languages</small></span><span class="bar"><i></i></span></li><li><span><strong>Moonshine Base</strong><small>77 MB · English</small></span><span class="fetch">Download</span></li><li><span><strong>Voxtral Mini 3B</strong><small>5 GB · 8 languages</small></span><span class="fetch">Download</span></li></ul>
+            <p class="picker-head">Writing models</p>
+            <ul><li><span><strong>Qwen3 1.7B</strong><small>1.8 GB · fixes mistakes, makes lists</small></span><span class="ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Ready</span></li><li><span><strong>Qwen3 4B</strong><small>2.5 GB · most careful edits</small></span><span class="fetch">Download</span></li></ul>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="quiet" aria-labelledby="quiet-title">
       <div class="wrap">
-        <h2 id="quiet-title">Your voice can <em>stay home</em></h2>
-        <p class="lead">Download a speech model once, then dictate offline. No account, no audio sent anywhere, and no Hanasu transcription server.</p>
-        <img src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s speech model settings with the on-device provider selected and a list of speech models to download." loading="lazy" decoding="async">
+        <div>
+          <h2 id="quiet-title">Your voice can <em>stay home</em></h2>
+          <p class="lead">Download a speech model once, then dictate offline. No account, no audio sent anywhere, and no Hanasu transcription server.</p>
+        </div>
+        <div class="shot"><img src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s speech model settings with the on-device provider selected and a list of speech models to download." loading="lazy" decoding="async"></div>
       </div>
     </section>
 
     <section id="why" class="who why" aria-labelledby="why-title">
       <div class="wrap">
         <h2 id="why-title">Why Hanasu, <em>not the others</em></h2>
-        <p class="lead">Wispr Flow charges monthly for unlimited dictation and transcribes everything in its cloud. Handy works only with models on your device. Hanasu is free, as private as you want it, and the only one of these four we found that lists ChatGPT sign-in for dictation.</p>
+        <p class="lead">Wispr Flow charges monthly for unlimited dictation and transcribes everything in its cloud. Handy works only with models on your device. Hanasu is free, as private as you want it, and the only one of these four we found that lists OpenAI sign-in for dictation.</p>
           <table>
             <thead><tr><td></td><th scope="col">Hanasu</th><th scope="col">Wispr Flow</th><th scope="col">OpenWhispr</th><th scope="col">Handy</th></tr></thead>
             <tbody>
               <tr><th scope="row">Unlimited dictation</th><td data-label="Hanasu">Free</td><td data-label="Wispr Flow">$15 a month, or $12 billed yearly</td><td data-label="OpenWhispr">Free on your device. Its cloud is $8 a month after 2,000 words a week.</td><td data-label="Handy">Free</td></tr>
               <tr><th scope="row">Can audio stay on your computer?</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">No. It always transcribes in the cloud.</td><td data-label="OpenWhispr">Yes</td><td data-label="Handy">Yes, always</td></tr>
-              <tr><th scope="row">Dictate with your ChatGPT account, no API key</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Not listed</td><td data-label="Handy">Not listed</td></tr>
+              <tr><th scope="row">Dictate with your OpenAI account, no API key</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Not listed</td><td data-label="Handy">Not listed</td></tr>
               <tr><th scope="row">Use your own speech server</th><td data-label="Hanasu">Yes</td><td data-label="Wispr Flow">Not listed</td><td data-label="OpenWhispr">Yes, with your own API keys</td><td data-label="Handy">No, it runs models on your device</td></tr>
               <tr><th scope="row">Windows installer</th><td data-label="Hanasu">9 MB</td><td data-label="Wispr Flow">Not checked</td><td data-label="OpenWhispr">267 MB</td><td data-label="Handy">16 MB</td></tr>
               <tr><th scope="row">Source code</th><td data-label="Hanasu">Open, MIT License</td><td data-label="Wispr Flow">Closed</td><td data-label="OpenWhispr">Open, MIT License</td><td data-label="Handy">Open, MIT License</td></tr>
               <tr><th scope="row">Phone app</th><td data-label="Hanasu">No</td><td data-label="Wispr Flow">iPhone and Android</td><td data-label="OpenWhispr">Yes</td><td data-label="Handy">No</td></tr>
             </tbody>
           </table>
-        <p class="fine">Checked December 16, 2026, against each project’s own <a href="https://wisprflow.ai/pricing">pricing</a>, <a href="https://wisprflow.ai/data-controls">data</a>, <a href="https://openwhispr.com/pricing">plans</a>, and download pages. ChatGPT sign-in is unofficial, and your account’s limits apply. Need a phone app or a hosted service? Wispr Flow or OpenWhispr will suit you better. <a href="compare/">Compare in detail</a></p>
+        <p class="fine">Checked December 16, 2026, against each project’s own <a href="https://wisprflow.ai/pricing">pricing</a>, <a href="https://wisprflow.ai/data-controls">data</a>, <a href="https://openwhispr.com/pricing">plans</a>, and download pages. OpenAI sign-in is not an official OpenAI product, and your account’s limits apply. Need a phone app or a hosted service? Wispr Flow or OpenWhispr will suit you better. <a href="compare/">Compare in detail</a></p>
       </div>
     </section>
 
@@ -100,14 +117,16 @@
     <section class="tour" aria-labelledby="tour-title">
       <div class="wrap">
         <h2 id="tour-title">Teach it your words.<br><em>Find them later.</em></h2>
+        <div class="tour-track">
         <div class="tour-grid">
           <div id="tour-tabs">
             <div class="tab" data-shot="history" data-alt="Hanasu’s History page with a search field and dictations grouped by day."><h3>History you can search</h3><p>Search, star, and copy past dictations, or turn an audio or video file into text. Turn it off if you’d rather keep nothing.</p></div>
-            <div class="tab" data-shot="dictionary" data-alt="Hanasu’s Dictionary page with a field to add a word and three saved words."><h3>Names spelled right</h3><p>Add words that get misheard. Hanasu sends them as hints to ChatGPT, your endpoint, and on-device models that accept them.</p></div>
-            <div class="tab" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Cleaner sentences</h3><p>Tidy transcripts with a model on your computer, your ChatGPT sign-in, or your own endpoint. If cleanup fails, you keep the original.</p></div>
+            <div class="tab" data-shot="dictionary" data-alt="Hanasu’s Dictionary page with a field to add a word and three saved words."><h3>Names spelled right</h3><p>Add words that get misheard. Hanasu sends them as hints to OpenAI transcription, your endpoint, and on-device models that accept them.</p></div>
+            <div class="tab" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Cleaner sentences</h3><p>Tidy transcripts with a model on your computer, your OpenAI sign-in, or your own endpoint. If cleanup fails, you keep the original.</p></div>
             <div class="tab" data-shot="settings" data-alt="Hanasu’s Settings page with shortcut, language and microphone options."><h3>Set up your way</h3><p>Choose your shortcut, languages, and microphone. Every change saves by itself.</p></div>
           </div>
-          <div class="frame"><img id="tour-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="lazy" decoding="async"></div>
+          <div class="frame"><img id="tour-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="eager" decoding="async"></div>
+        </div>
         </div>
       </div>
     </section>
@@ -138,24 +157,24 @@
       <div class="wrap">
         <h2 id="who-title">You pick <em>who listens</em></h2>
           <table>
-            <thead><tr><td></td><th scope="col">On-device model</th><th scope="col">ChatGPT account</th><th scope="col">Your own endpoint</th></tr></thead>
+            <thead><tr><td></td><th scope="col">On-device model</th><th scope="col">OpenAI transcription</th><th scope="col">Your own endpoint</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Your audio goes to</th><td data-label="On-device model">Nowhere. It stays on your computer.</td><td data-label="ChatGPT account">ChatGPT’s transcription service</td><td data-label="Your own endpoint">The server you set</td></tr>
-              <tr><th scope="row">Works offline</th><td data-label="On-device model">Yes, after the download</td><td data-label="ChatGPT account">No</td><td data-label="Your own endpoint">Yes, if the server runs on your computer</td></tr>
-              <tr><th scope="row">You need</th><td data-label="On-device model">Disk space, and AVX2 on x64 computers</td><td data-label="ChatGPT account">A compatible ChatGPT account. ChatGPT Free worked in our test.</td><td data-label="Your own endpoint">An OpenAI-compatible URL, plus a key if it asks for one</td></tr>
-              <tr><th scope="row">Extra cost</th><td data-label="On-device model">None</td><td data-label="ChatGPT account">None from Hanasu. Your account’s limits apply.</td><td data-label="Your own endpoint">Whatever your provider charges</td></tr>
+              <tr><th scope="row">Your audio goes to</th><td data-label="On-device model">Nowhere. It stays on your computer.</td><td data-label="OpenAI transcription">OpenAI’s transcription model</td><td data-label="Your own endpoint">The server you set</td></tr>
+              <tr><th scope="row">Works offline</th><td data-label="On-device model">Yes, after the download</td><td data-label="OpenAI transcription">No</td><td data-label="Your own endpoint">Yes, if the server runs on your computer</td></tr>
+              <tr><th scope="row">You need</th><td data-label="On-device model">Disk space, and AVX2 on x64 computers</td><td data-label="OpenAI transcription">Sign in with your OpenAI account, no API key. A free OpenAI account worked in our test.</td><td data-label="Your own endpoint">An OpenAI-compatible URL, plus a key if it asks for one</td></tr>
+              <tr><th scope="row">Extra cost</th><td data-label="On-device model">None</td><td data-label="OpenAI transcription">None from Hanasu. Your account’s limits apply.</td><td data-label="Your own endpoint">Whatever your provider charges</td></tr>
             </tbody>
           </table>
-        <p class="fine">ChatGPT sign-in is an unofficial integration that uses an undocumented endpoint, so it may change. <a href="chatgpt-dictation/">See setup and limits</a></p>
+        <p class="fine">OpenAI sign-in is not an official OpenAI product, so how it works may change. <a href="chatgpt-dictation/">See setup and limits</a></p>
       </div>
     </section>
 
     <section id="plans" class="plans" aria-labelledby="plans-title">
       <div class="wrap">
-        <h2 id="plans-title">Free for everyone.<br><em>Backed for business.</em></h2>
+        <h2 id="plans-title">Start free.<br><em>Go Pro when you need more.</em></h2>
         <div class="plan-grid">
-          <article class="plan"><h3>Hanasu</h3><p class="cost">$0</p><p>The full app, for home and work. No subscription and no word limit.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Dictation on Mac, Windows, and Linux</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>On-device models that work offline</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Your own ChatGPT account or endpoint</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Public source code, MIT License</li></ul><a class="btn ghost big" href="#download">Download for free</a></article>
-          <article class="plan biz"><h3>Hanasu for Business</h3><p class="cost">$29 <small>per person, per year</small></p><p>The same app, with the paperwork and support a company needs.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A yearly commercial license for each person</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>An invoice for your records</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Priority email support</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Written help setting up on-device-only dictation</li></ul><a class="btn big" href="pricing/#business">Buy for your team</a><p class="guard">Pay by card or PayPal. Refunds within 14 days of any payment.</p></article>
+          <article class="plan"><h3>Free</h3><p class="cost">$0</p><p>Everything you need to start dictating.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Dictations up to 3 minutes</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Mac, Windows, and Linux</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>On-device models that work offline</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>OpenAI transcription, or your own endpoint</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Snippets, dictionary, and history</span></li></ul><a class="btn ghost big" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Download for free</span></a><p class="guard">No account or card needed.</p></article>
+          <article class="plan biz"><h3>Pro</h3><p class="cost">$29 <small>/year</small></p><p>For you alone or your whole team.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Dictations up to 30 minutes</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Meetings: record, search, and summarize calls</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Ask Hanasu: questions answered by voice</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>Priority email support</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg><span>A license and invoice for your records</span></li></ul><a class="btn big" href="pricing/#business"><span>Get Pro</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg></a><p class="guard">Pay by card or PayPal. Refunds within 14 days.</p></article>
         </div>
       </div>
     </section>
@@ -167,7 +186,7 @@
           <details><summary>Do I have to pay to use Hanasu at work?</summary><p>No. The free app can be used at work. Hanasu for Business is for companies that want a commercial license on record, an invoice, and someone to email. <a href="pricing/#business">See the Business plan</a></p></details>
           <details><summary>How is it different from Wispr Flow?</summary><p>Hanasu is free, open source, and runs on Linux. It can transcribe offline, and you choose the speech model. Wispr Flow suits you better if you need a phone app. Hanasu now has <a href="#next">meeting notes and sync</a> too. <a href="compare/wispr-flow/">Read the full comparison</a></p></details>
           <details><summary>Can I dictate into ChatGPT, Claude, or my code editor?</summary><p>Yes. Click into the prompt field and use the shortcut. For a standalone terminal, paste the transcript yourself and check it before you run anything.</p></details>
-          <details><summary>Which languages does it support?</summary><p>That depends on what does the transcription. Some on-device models are English only, and others cover many languages. Each model lists its languages before you download it. ChatGPT detects the language you speak.</p></details>
+          <details><summary>Which languages does it support?</summary><p>That depends on what does the transcription. Some on-device models are English only, and others cover many languages. Each model lists its languages before you download it. OpenAI transcription detects the language you speak.</p></details>
           <details><summary>Why might Windows show a warning?</summary><p>The Setup and portable downloads aren’t signed yet, so SmartScreen may ask you to confirm. The Microsoft Store version is signed. You can also check any download against its published SHA-256 checksum.</p></details>
           <details><summary>Does it work on a Mac or a phone?</summary><p>On a Mac, yes: any Mac with Apple silicon (M1 or newer) and macOS 13 or later. Intel Macs aren’t supported. <a href="mac/">See how to install it</a>. There is no phone app.</p></details>
         </div>
@@ -181,17 +200,14 @@
         <div class="dl-grid">
           <article class="dl-card">
             <h3>Windows</h3><p>Windows 10 or 11 · x64</p>
-            <p class="package-note">Install from the Microsoft Store for a signed package, or download Setup or the portable EXE directly.</p>
             <div class="btn-row"><a class="btn" href="https://apps.microsoft.com/detail/9MXHQFZ6VMS3">Get it from Microsoft Store</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.0/Hanasu-Windows-x64-Setup.exe">Download Setup EXE</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.0/Hanasu-Windows-x64.exe">Download portable EXE</a></div>
           </article>
           <article class="dl-card">
             <h3>Mac</h3><p>Apple silicon (M1 or newer) · macOS 13 or later</p>
-            <p class="package-note">Open the DMG and drag Hanasu to Applications. macOS blocks it the first time, so <a href="mac/#install">follow these steps</a> to open it.</p>
-            <div class="btn-row"><a class="btn" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.0/Hanasu-macOS-arm64.dmg">Download for Mac</a></div>
+            <div class="btn-row"><a class="btn" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.0/Hanasu-macOS-arm64.dmg">Download for Mac</a><a class="btn ghost" href="mac/#install">How to open it the first time</a></div>
           </article>
           <article class="dl-card">
             <h3>Ubuntu</h3><p>Ubuntu 24.04 · x64 and ARM64</p>
-            <p class="package-note">Install the DEB with <code>apt</code>, then open Hanasu from your applications menu.</p>
             <div class="btn-row"><a class="btn" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.0/Hanasu-Linux-x64.deb">Download x64 DEB</a><a class="btn ghost" href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.0/Hanasu-Linux-arm64.deb">Download ARM64 DEB</a></div>
           </article>
         </div>
@@ -207,7 +223,7 @@
   <footer class="foot">
     <div class="wrap">
       <p><span lang="ja">話す</span> Hanasu is Japanese for “to speak.”</p>
-      <nav aria-label="Footer"><a href="pricing/#business">Hanasu for Business</a><a href="pricing/">Pricing</a><a href="docs/">Docs</a><a href="compare/">Compare</a><a href="https://github.com/MantakaMahir/hanasu">Source code</a><a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a><a href="terms/">Terms</a><a href="privacy/">Privacy</a><a href="refund/">Refunds</a></nav>
+      <nav aria-label="Footer"><a href="pricing/">Pricing</a><a href="docs/">Docs</a><a href="compare/">Compare</a><a href="https://github.com/MantakaMahir/hanasu">Source code</a><a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a><a href="terms/">Terms</a><a href="privacy/">Privacy</a><a href="refund/">Refunds</a></nav>
     </div>
   </footer>
 </body>
