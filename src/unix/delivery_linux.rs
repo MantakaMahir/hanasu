@@ -388,7 +388,9 @@ mod portal {
             }
             Ok(())
         })();
-        // Closing removes the desktop's "being controlled" indicator until the next paste.
+        // Closing removes the desktop's "being controlled" indicator until the next paste. Wait
+        // first: closing before the desktop handles the key releases can leave Ctrl held down.
+        std::thread::sleep(Duration::from_millis(250));
         let _ = conn
             .with_proxy(DESKTOP, &session, CALL)
             .method_call::<(), _, _, _>("org.freedesktop.portal.Session", "Close", ());
