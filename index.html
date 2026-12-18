@@ -22,47 +22,64 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Hanasu","url":"https://hanasu.gotiq.co/","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 13 or later (Apple silicon), Windows 10 and 11 (x64), Ubuntu 24.04 (x64 and ARM64)","downloadUrl":"https://hanasu.gotiq.co/#download","screenshot":"https://hanasu.gotiq.co/assets/home-windows.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free app download."},"license":"https://github.com/MantakaMahir/hanasu/blob/main/LICENSE","isAccessibleForFree":true}
   </script>
-  <link rel="preload" href="assets/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="plans.css">
   <script defer src="home.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <a class="news" href="#meetings"><strong>New in 0.7: meeting notes without a bot.</strong> <span>Real names from your calls, folders, and Ask</span> <b aria-hidden="true">→</b></a>
+  <a class="news" href="pricing/#pro"><strong>Hanasu Pro</strong> <span>Summary templates, save to a folder, and more for $29 once</span> <em>Get Pro <b aria-hidden="true">→</b></em></a>
   <header class="nav">
     <a class="mark" href="./" aria-label="Hanasu home"><img src="assets/hanasu.svg" width="26" height="26" alt="">Hanasu</a>
-    <nav aria-label="Main"><a class="wide" href="#features">Features</a><a class="wide" href="#meetings">Meetings</a><a class="wide" href="#why">Why Hanasu</a><a href="#plans">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
+    <nav aria-label="Main"><a class="wide" href="#features">Features</a><a class="wide" href="#how">How it works</a><a class="wide" href="#why">Why Hanasu</a><a href="pricing/">Pricing</a><a class="wide" href="docs/">Docs</a><a class="wide" href="https://github.com/MantakaMahir/hanasu">GitHub</a></nav>
     <a class="btn" href="#download">Download</a>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <h1 id="hero-title">Say it.<br><em>It’s written.</em></h1>
-      <p>Hold a key, speak, and your words land in the app you’re using. Free and open source, for Mac, Windows, and Linux.</p>
-      <div class="row"><a class="btn big" href="#download">Download for free</a><a class="btn ghost big" href="#features">See what it does</a></div>
-      <div class="ribbon" id="ribbon">
-        <svg viewBox="0 0 1440 520" aria-hidden="true" focusable="false">
-          <path id="voice-path" d="M-40 262 C 110 330 330 330 332 160 C 334 40 178 40 178 165 C 178 330 430 400 720 400" fill="none"/>
-          <g id="voice-bars"></g>
-          <path class="tape" d="M720 400 C 960 400 1120 290 1500 318"/>
-          <path id="text-path" d="M720 407 C 960 407 1120 297 1500 325" fill="none"/>
-          <text id="tape-text"><textPath href="#text-path" startOffset="90">Can you move the design review to Thursday afternoon? I’ll send the new screenshots before lunch.</textPath></text>
-        </svg>
-        <button type="button" id="pill" aria-label="Pause animation" hidden></button>
-        <span class="pill-still" aria-hidden="true"></span>
+      <div class="hero-text">
+        <h1 id="hero-title">Say it.<br><span>It’s written.</span></h1>
+        <p class="sub">Hold a key and talk. Hanasu types your words into whatever app you’re using, with speech models that can run fully offline.</p>
+        <div class="row"><a class="btn big" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>Download for free</a></div>
+        <p class="meta">Mac, Windows, and Linux <span aria-hidden="true">·</span> No account needed <span aria-hidden="true">·</span> MIT License</p>
+      </div>
+      <div class="demo" id="demo">
+        <div class="demo-tabs" id="demo-tabs" role="group" aria-label="Show a feature"><button type="button" aria-pressed="true">Dictation</button><button type="button" aria-pressed="false">Snippets</button><button type="button" aria-pressed="false">Meetings</button></div>
+        <div class="win" aria-hidden="true">
+          <div class="win-bar"><span id="win-title">New message</span></div>
+          <div class="win-body" id="win-body"><p class="win-head">To: Olivia</p><p class="win-text">Can you move the design review to Thursday afternoon? I’ll send the new screenshots before lunch.</p></div>
+        </div>
+        <button type="button" id="pill" class="pill" aria-label="Pause animation"><span class="dot"></span><span class="pill-bars" id="pill-bars"></span></button>
       </div>
     </section>
 
     <section class="models" aria-labelledby="models-title">
-      <h2 id="models-title">78 open speech models, ready to download</h2>
-      <p><span>Whisper</span><span>Parakeet</span><span>Canary</span><span>Moonshine</span><span>Voxtral</span></p>
+      <div class="wrap models-grid">
+        <div class="models-copy">
+          <h2 id="models-title">Runs on <em>your</em> computer</h2>
+          <p class="lead">Pick a model, download it once, and Hanasu works offline. Your voice and your text stay on your PC.</p>
+          <dl>
+            <div><dt>78+</dt><dd>open-source speech models</dd></div>
+            <div><dt>4</dt><dd>on-device writing models that fix mistakes</dd></div>
+          </dl>
+        </div>
+        <div class="picker" aria-hidden="true">
+          <div class="picker-win">
+            <p class="picker-head">Speech models</p>
+            <ul><li><span><strong>Parakeet TDT 0.6B v3</strong><small>740 MB · 25 languages</small></span><span class="ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Ready</span></li><li><span><strong>Whisper Large v3 Turbo</strong><small>886 MB · 99 languages</small></span><span class="bar"><i></i></span></li><li><span><strong>Moonshine Base</strong><small>77 MB · English</small></span><span class="fetch">Download</span></li><li><span><strong>Voxtral Mini 3B</strong><small>5 GB · 8 languages</small></span><span class="fetch">Download</span></li></ul>
+            <p class="picker-head">Writing models</p>
+            <ul><li><span><strong>Qwen3 1.7B</strong><small>1.8 GB · fixes mistakes, makes lists</small></span><span class="ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Ready</span></li><li><span><strong>Qwen3 4B</strong><small>2.5 GB · most careful edits</small></span><span class="fetch">Download</span></li></ul>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="quiet" aria-labelledby="quiet-title">
       <div class="wrap">
-        <h2 id="quiet-title">Your voice can <em>stay home</em></h2>
-        <p class="lead">Download a speech model once, then dictate offline. No account, no audio sent anywhere, and no Hanasu transcription server.</p>
-        <img src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s speech model settings with the on-device provider selected and a list of speech models to download." loading="lazy" decoding="async">
+        <div>
+          <h2 id="quiet-title">Your voice can <em>stay home</em></h2>
+          <p class="lead">Download a speech model once, then dictate offline. No account, no audio sent anywhere, and no Hanasu transcription server.</p>
+        </div>
+        <div class="shot"><img src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s speech model settings with the on-device provider selected and a list of speech models to download." loading="lazy" decoding="async"></div>
       </div>
     </section>
 
@@ -90,11 +107,11 @@
       <div class="wrap">
         <h2 id="how-title">Three moves, <em>then you’re done</em></h2>
         <div class="deck">
-          <article class="step s1"><div><h3>Hold the shortcut</h3><p>Leave your cursor where you want the text. Choose your own keys, or tap once to start and again to stop.</p></div><div class="art" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F9</kbd></div></article>
+          <article class="step s1"><div><h3>Hold the shortcut</h3><p>Leave your cursor where you want the text. Choose your own keys, or tap once to start and again to stop.</p></div><div class="art" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Win</kbd></div></article>
           <article class="step s2"><div><h3>Say what you mean</h3><p>A small pill shows your voice live, so you always know it’s listening. Cancel any time.</p></div><div class="art" aria-hidden="true"><span class="bigpill"><i>✕</i><span class="bars"></span><i class="ok">✓</i></span></div></article>
           <article class="step s3"><div><h3>Let go</h3><p>The text is pasted into your app. If you’ve switched windows, it waits on your clipboard instead.</p></div><div class="art" aria-hidden="true"><div class="note"><small>New message</small><p>Can you move the design review to Thursday afternoon?<b></b></p></div></div></article>
         </div>
-        <p class="fine">On a Mac, the shortcut is Ctrl+Shift+Space. Shortcuts and pasting work on Mac, Windows, and Linux X11. On Wayland, record from Home and paste from the clipboard.</p>
+        <p class="fine">Ctrl+Win on Windows, Ctrl+Shift+Space on a Mac, and Ctrl+Shift+F9 on Linux.</p>
       </div>
     </section>
 
@@ -108,24 +125,12 @@
           <div class="frame"><img src="assets/app-home.webp" width="2400" height="1560" alt="Hanasu’s Home page with the microphone button, a language picker, and recent dictations." loading="lazy" decoding="async"></div>
         </article>
         <article class="spot flip" id="meetings">
-          <div class="spot-copy"><p class="kicker">Meetings</p><h3>Meeting notes, without a bot in the call</h3><p>Record Zoom, Teams, Meet, or a conversation in the room. Nobody joins your call. Hanasu writes the transcript as you talk and a summary when you stop.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Summaries by topic, with decisions and next steps</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Real names from Zoom, Teams, and Meet on Windows, and up to four voices told apart on any system</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>The call’s echo is taken out of your microphone, and lines a model makes up in silence are dropped</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Notices when a call starts, offers to record, and stops after it ends</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Folders, search, a 30-day trash, uploads, and export to Markdown, text, or SRT</li></ul></div>
+          <div class="spot-copy"><p class="kicker">Meetings</p><h3>Meeting notes, without a bot in the call</h3><p>Record Zoom, Teams, Meet, or a conversation in the room. Nobody joins your call. Hanasu writes the transcript as you talk and a summary when you stop.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Summaries by topic, with decisions and next steps</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Real names from Zoom, Teams, and Meet on Windows, and up to four voices told apart on any system</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>The call’s echo is taken out of your microphone, and lines a model makes up in silence are dropped</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Notices when a call starts, offers to record, and stops after it ends</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Folders, search, a 30-day trash, uploads, and export to Markdown, text, or SRT</li></ul><p class="pro-tag">Hanasu Pro adds summary templates and saves every meeting to a folder.</p></div>
           <div class="frame"><img src="assets/app-meetings.webp" width="2400" height="1560" alt="A meeting in Hanasu with Summary, My notes, Transcript, and Ask tabs, showing a summary by topic with decisions and next steps." loading="lazy" decoding="async"></div>
         </article>
         <article class="spot" id="ask">
           <div class="spot-copy"><p class="kicker">Ask</p><h3>Ask your meetings anything</h3><p>Ask about one meeting, a folder, a day, a week, or all of them. Each answer links to the moment it came from, so you can play it back.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>“What did we decide about pricing?”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>“What did I promise to send, and to whom?”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Chats stay on your computer, and Claude Desktop can read your meetings if you allow it</li></ul></div>
           <div class="frame"><img src="assets/app-ask.webp" width="2400" height="1560" alt="Hanasu’s Ask tab inside a meeting, with an answer that links to the moments it came from." loading="lazy" decoding="async"></div>
-        </article>
-        <article class="spot flip" id="styles">
-          <div class="spot-copy"><p class="kicker">Writing</p><h3>Clean text, in your voice</h3><p>Natural style drops “um”, repeats, and false starts, and applies spoken fixes such as “no, I meant Friday.” Verbatim keeps every word.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Edit by voice: select text in any app and say “make this shorter”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Your own styles, such as bullet points or a formal email</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Run cleanup on your computer with a Qwen3 model, or use ChatGPT or your own endpoint</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>If cleanup fails, you keep the original words</li></ul><p class="pro-tag">Hanasu Pro adds a different style for each app.</p></div>
-          <div class="frame"><img src="assets/app-styles.webp" width="2400" height="1560" alt="Hanasu’s Styles page with Natural, Verbatim, and a custom style." loading="lazy" decoding="async"></div>
-        </article>
-        <article class="spot" id="words">
-          <div class="spot-copy"><p class="kicker">Your words</p><h3>Names and jargon, spelled right</h3><p>Add the names, acronyms, and product words you use. Hanasu passes them to the speech model, and learns from the fixes you make.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>A dictionary with starred words</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Replacement rules, such as “hana sue” to “Hanasu”</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Snippets: say “my address” to paste the whole thing, with formatting</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Share them with your team, or sync your computers through a folder you choose</li></ul></div>
-          <div class="frame"><img src="assets/app-dictionary.webp" width="2400" height="1560" alt="Hanasu’s Dictionary page with saved words shown as chips." loading="lazy" decoding="async"></div>
-        </article>
-        <article class="spot flip" id="private">
-          <div class="spot-copy"><p class="kicker">Privacy</p><h3>Your voice can stay on your computer</h3><p>Download one of 78 open speech models, including Whisper, Parakeet, and Voxtral, and dictate with no internet connection. Or sign in with ChatGPT, or use your own server.</p><ul class="ticks"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>No Hanasu account and no Hanasu servers</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Recordings, history, and meetings are stored on your computer</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L19 7"/></svg>Open source under the MIT License, so anyone can check it</li></ul></div>
-          <div class="frame"><img src="assets/app-models.webp" width="2400" height="1560" alt="Hanasu’s speech model settings with the Offline tab selected and models to download." loading="lazy" decoding="async"></div>
         </article>
         <h3 class="also">And the rest</h3>
         <ul class="next-list">
@@ -136,6 +141,23 @@
           <li><h4>Light and dark</h4><p>A calm dashboard that follows your system theme.</p></li>
           <li><h4>Mac, Windows, and Linux</h4><p>One app for Apple silicon Macs, Windows 10 and 11, and Ubuntu, including Wayland on GNOME.</p></li>
         </ul>
+      </div>
+    </section>
+
+    <section class="tour" aria-labelledby="tour-title">
+      <div class="wrap">
+        <h2 id="tour-title">Teach it your words.<br><em>Find them later.</em></h2>
+        <div class="tour-track">
+        <div class="tour-grid">
+          <div id="tour-tabs">
+            <div class="tab" data-shot="history" data-alt="Hanasu’s History page with a search field and dictations grouped by day."><h3>History you can search</h3><p>Search, star, and copy past dictations, or turn an audio or video file into text. Turn it off if you’d rather keep nothing.</p></div>
+            <div class="tab" data-shot="dictionary" data-alt="Hanasu’s Dictionary page with a field to add a word and three saved words."><h3>Names spelled right</h3><p>Add words that get misheard. Hanasu passes them to the speech model and learns from your fixes.</p></div>
+            <div class="tab" data-shot="styles" data-alt="Hanasu’s Styles page with cleanup shortcut and endpoint settings."><h3>Cleaner sentences</h3><p>Natural style drops “um” and false starts. Run it on your computer, with ChatGPT, or your own endpoint. Hanasu Pro adds a style for each app.</p></div>
+            <div class="tab" data-shot="settings" data-alt="Hanasu’s Settings page with shortcut, language and microphone options."><h3>Set up your way</h3><p>Choose your shortcut, languages, and microphone. Every change saves by itself.</p></div>
+          </div>
+          <div class="frame"><img id="tour-shot" src="assets/app-history.webp" width="2400" height="1560" alt="Hanasu’s History page with a search field and dictations grouped by day." loading="eager" decoding="async"></div>
+        </div>
+        </div>
       </div>
     </section>
 
@@ -209,7 +231,7 @@
   <footer class="foot">
     <div class="wrap">
       <p><span lang="ja">話す</span> Hanasu is Japanese for “to speak.”</p>
-      <nav aria-label="Footer"><a href="pricing/#business">Hanasu for Business</a><a href="pricing/">Pricing</a><a href="docs/">Docs</a><a href="compare/">Compare</a><a href="https://github.com/MantakaMahir/hanasu">Source code</a><a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a><a href="terms/">Terms</a><a href="privacy/">Privacy</a><a href="refund/">Refunds</a></nav>
+      <nav aria-label="Footer"><a href="pricing/">Pricing</a><a href="docs/">Docs</a><a href="compare/">Compare</a><a href="https://github.com/MantakaMahir/hanasu">Source code</a><a href="https://github.com/MantakaMahir/hanasu/blob/main/LICENSE">MIT License</a><a href="terms/">Terms</a><a href="privacy/">Privacy</a><a href="refund/">Refunds</a></nav>
     </div>
   </footer>
 </body>
