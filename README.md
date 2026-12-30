@@ -99,7 +99,7 @@ This is how Hanasu works out of the box.
 
 1. Open Hanasu, choose the language you speak, and select **Download**. The first model is small, about 40 MB for most languages. Nothing is downloaded until you ask.
 2. Dictate. It works without an internet connection from then on.
-3. To try another model, open **Settings → Transcription**. Each row shows its size, languages, and license. For English and nine other widely spoken languages, the larger **Recommended** model makes fewer mistakes than the small one.
+3. To try another model, open **Settings → Transcription**. Each row shows its size, languages, and license. For English and nine other widely spoken languages, the larger model marked **More accurate** makes fewer mistakes than the small **Recommended** one.
 
 If you speak more than one language, choose them under **Preferred languages** in Settings, and Hanasu recommends a model that knows them all.
 

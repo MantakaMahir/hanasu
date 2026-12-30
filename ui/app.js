@@ -806,7 +806,7 @@ function modelRow(model, chosen, group = "local-model") {
   title.append(el("strong", "", model.name));
   const languages = !model.languages.length ? "Many languages" : model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
   if (group === "text-model" ? model.recommended : model.id === recommendedModel()) title.append(el("span", "model-badge", "Recommended"));
-  else if (group !== "text-model" && model.id === starterModel()?.id) title.append(el("span", "model-badge", "Fast start"));
+  else if (group !== "text-model" && model.id === accurateModel()?.id) title.append(el("span", "model-badge", "More accurate"));
   const meta = `${formatSize(model.size)} · ${languages}`;
   // Downloaded: one line. To download: name over what it's good at, size by the button.
   text.append(title);
@@ -855,23 +855,25 @@ function spokenLanguages() {
 
 const covers = (model) => !model.languages.length || spokenLanguages().every((code) => model.languages.includes(code));
 
-// The small model a new user can start with in seconds.
-function starterModel() {
-  return state.local_models.find((model) => model.engine === "tinyasr" && covers(model)) || findModel(recommendedModel());
-}
-
 // Languages where a bigger model makes clearly fewer mistakes than tinyasr, by tinyasr's own benchmark.
 const biggerIsBetter = new Set(["de", "en", "es", "fr", "it", "ja", "nl", "pt", "ru", "uk"]);
 
-// One model to recommend, for the languages the user speaks (or the system's, when set to automatic).
+// The best bigger model for the languages the user speaks.
 // The catalog marks most models recommended, so that flag only narrows the field.
-function recommendedModel() {
-  const languages = spokenLanguages();
-  const small = state.local_models.find((model) => model.engine === "tinyasr" && covers(model));
-  if (small && !languages.every((code) => biggerIsBetter.has(code))) return small.id;
+function biggerModel() {
   const models = state.local_models.filter((model) => model.recommended);
-  if (languages.every((code) => code === "en") && models.some((model) => model.id === "parakeet-unified-en-0.6b")) return "parakeet-unified-en-0.6b";
-  return (models.find((model) => covers(model) && model.size < 1e9) || models.find(covers) || state.local_models.find((model) => model.id === "whisper-large-v3-turbo"))?.id;
+  const english = spokenLanguages().every((code) => code === "en") && models.find((model) => model.id === "parakeet-unified-en-0.6b");
+  return english || models.find((model) => covers(model) && model.size < 1e9) || models.find(covers) || findModel("whisper-large-v3-turbo");
+}
+
+// One model to recommend, for the languages the user speaks (or the system's, when set to automatic):
+// the small one that is ready in seconds, or a bigger one when no small model knows them all.
+function recommendedModel() {
+  return (state.local_models.find((model) => model.engine === "tinyasr" && covers(model)) || biggerModel())?.id;
+}
+
+function accurateModel() {
+  return spokenLanguages().every((code) => biggerIsBetter.has(code)) ? biggerModel() : undefined;
 }
 
 function languageName(code) {
@@ -897,8 +899,8 @@ function renderLocalModels() {
     return;
   }
   const pick = recommendedModel();
-  const starter = starterModel()?.id;
-  const recommended = state.local_models.filter((model) => model.id === pick || model.id === starter || model.installed);
+  const accurate = accurateModel()?.id;
+  const recommended = state.local_models.filter((model) => model.id === pick || model.id === accurate || model.installed);
   recommended.sort((a, b) => Number(b.id === pick) - Number(a.id === pick) || Number(b.installed) - Number(a.installed));
   // Models for the user's languages first, then smaller (faster) before bigger.
   const others = state.local_models.filter((model) => !recommended.includes(model))
@@ -959,7 +961,7 @@ function setupStep() {
     status: "downloading", title: "Downloading your speech model…", description: "You can dictate as soon as it’s done.",
     action: "cancel_model_download", button: "Cancel", icon: "close", progress: `${Math.floor(download.received * 100 / downloading.size)}%`,
   };
-  const model = (!setupLanguage && selectedLocalModel()) || starterModel();
+  const model = (!setupLanguage && selectedLocalModel()) || findModel(recommendedModel());
   return {
     status: "download", title: "Download a speech model", description: "It turns your voice into text on this computer. Your audio stays here, and you don’t need an account.",
     action: "download_model", model: model.id, button: `Download (${formatSize(model.size)})`, icon: "download",
