@@ -100,7 +100,7 @@
 
       <section id="styles" aria-labelledby="styles-title">
         <h2 id="styles-title">Styles and cleanup prompts</h2>
-        <p>Transcription works on its own. To edit it afterward, open <strong>Styles</strong>. Choose a model on this computer to keep text offline, or, if you signed in with ChatGPT, pick a prompt and it works without more setup. To use another service, enter a chat completions base URL (for example, <code>https://api.openai.com/v1</code>), a chat model, and a key if required. With an OpenAI-compatible transcription endpoint, you can also reuse its connection.</p>
+        <p>Transcription works on its own. To edit it afterward, open <strong>Styles</strong>. Choose a model on this computer to keep text offline, or choose <strong>ChatGPT sign-in (unofficial)</strong>, which needs no API key and sends your text to OpenAI. To use another service, enter a chat completions base URL (for example, <code>https://api.openai.com/v1</code>), a chat model, and a key if required. With an OpenAI-compatible transcription endpoint, you can also reuse its connection.</p>
         <p>Choose <strong>Improve Transcriptions</strong> to fix spelling, punctuation, numbers, and fillers while keeping the original language and meaning. Customize a copy or create a new prompt; use <code>${output}</code> to indicate the transcript. Turn on <strong>Apply to regular dictation</strong>, or assign a separate shortcut that always uses the selected prompt. Select <strong>Verbatim</strong> to skip the cleanup pass. If cleanup fails, the original transcript is kept.</p>
       </section>
 
@@ -126,14 +126,14 @@
       </section>
       <section id="settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Advanced settings</h2>
-        <ul><li><strong>App:</strong> launch at login, start hidden, control the tray icon, or put the floating pill at the top or bottom of your screen.</li><li><strong>Output:</strong> choose auto-paste or clipboard-only, configure the paste shortcut, or append a space to new dictations.</li><li><strong>Transcription:</strong> open Dictionary for vocabulary or Styles for cleanup.</li><li><strong>History:</strong> manage transcript limits, saved audio, and recording retention.</li></ul>
+        <ul><li><strong>App:</strong> launch at login (on for new installs, except the portable and Microsoft Store versions), start hidden, control the tray icon, or put the floating pill at the top or bottom of your screen.</li><li><strong>Output:</strong> choose auto-paste or clipboard-only, configure the paste shortcut, or append a space to new dictations.</li><li><strong>Transcription:</strong> open Dictionary for vocabulary or Styles for cleanup.</li><li><strong>History:</strong> manage transcript limits, saved audio, and recording retention.</li></ul>
         <p>In v0.5.0 and later, every change saves automatically. To change the dictation shortcut, click its field, hold the modifiers, and press the last key (for example, <kbd>Ctrl</kbd> + <kbd>Space</kbd>). On Windows, shortcuts can include the <kbd>Win</kbd> key. Use <strong>About</strong> for the installed version, appearance, release notes, and data and log folders.</p>
       </section>
 
       <section id="update" aria-labelledby="update-title">
         <h2 id="update-title">Updates and removal</h2>
         <p>Hanasu checks for updates when it starts and every six hours. When a new version is out, a popup offers to install it and restart, and you can skip that version. Open <strong>About → App updates</strong> to check manually. Ubuntu asks for system authorization. On a Mac, the popup downloads the new DMG in your browser, and you replace the app yourself. Versions before v0.8.1 show a short note instead of the popup, and you install from About. If you are on v0.4.3 or earlier, use the install instructions above once. Your saved settings, keys, and history carry forward. On the first launch after an upgrade, Hanasu shows <strong>What’s new</strong>. Turn that dialog off in About.</p>
-        <p>To uninstall, use Windows <strong>Installed apps</strong>, delete the portable EXE, move Hanasu from Applications to the Trash on a Mac, or run <code>sudo apt remove hanasu-dictation</code> on Ubuntu. The app data stays in place for reinstalling. Turn off <strong>Launch at login</strong> first if you enabled it.</p>
+        <p>To uninstall, use Windows <strong>Installed apps</strong>, delete the portable EXE, move Hanasu from Applications to the Trash on a Mac, or run <code>sudo apt remove hanasu-dictation</code> on Ubuntu. The app data stays in place for reinstalling. On a Mac or Ubuntu, or with the portable EXE, turn off <strong>Launch at login</strong> first.</p>
       </section>
 
       <section id="troubleshooting" aria-labelledby="troubleshooting-title">
