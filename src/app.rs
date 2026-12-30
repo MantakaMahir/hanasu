@@ -1408,10 +1408,7 @@ impl App {
             Command::CancelChatgptSignIn => self.cancel_chatgpt_sign_in(),
             Command::DownloadModel { id, language } => {
                 self.download_model(&id)?;
-                // Related languages are easy to mix up by ear, so don't rely on that.
-                if let Some(language) = language
-                    && self.settings.dictation.languages.is_empty()
-                {
+                if let Some(language) = language {
                     let mut settings = self.settings.clone();
                     settings.dictation.languages = vec![language];
                     settings.dictation.validate()?;

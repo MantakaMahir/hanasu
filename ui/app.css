@@ -205,7 +205,10 @@ h3 { font-size: .9375rem; line-height: 1.35; font-weight: 600; }
 .setup-copy h2 { font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; letter-spacing: -.01em; }
 .sign-in-code, .setup-copy .sign-in-code { width: fit-content; margin-top: .5rem; padding: .5rem 1rem; background: var(--field); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--foreground); font: 600 1.25rem/1.5 ui-monospace, "Cascadia Mono", monospace; letter-spacing: .08em; user-select: all; }
 .setup-copy p { margin-top: .25rem; color: var(--secondary); text-wrap: pretty; }
-.setup-actions { display: flex; align-items: center; gap: 1rem; }
+.setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+.speech-language { display: inline-flex; align-items: center; gap: .75rem; color: var(--secondary); white-space: nowrap; }
+.speech-language[hidden] { display: none; }
+.speech-language select { width: 11rem; color: var(--foreground); }
 #dictation-preview { margin-top: 1rem; }
 #dictation-preview .entry-text { margin-top: .5rem; padding: 0; border: 0; background: none; color: var(--foreground); font-size: .9375rem; }
 .text-button { padding: .25rem 0; background: none; color: var(--accent-text); border: 0; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; font-size: .875rem; }

@@ -845,9 +845,12 @@ function systemLanguage() {
   return { nb: "no", nn: "no", tl: "fil", iw: "he", in: "id" }[code] || code;
 }
 
+// Picked while setting up. It is saved with the download.
+let setupLanguage = null;
+
 function spokenLanguages() {
   const chosen = state.settings.dictation.languages;
-  return chosen.length ? chosen : [systemLanguage()];
+  return setupLanguage ? [setupLanguage] : chosen.length ? chosen : [systemLanguage()];
 }
 
 const covers = (model) => !model.languages.length || spokenLanguages().every((code) => model.languages.includes(code));
@@ -872,7 +875,7 @@ function recommendedModel() {
 }
 
 function languageName(code) {
-  return state.languages.find(([value]) => value === code)?.[1] || code.toUpperCase();
+  return state.languages.find(([value]) => value === code)?.[1] || new Intl.DisplayNames(["en"], { type: "language" }).of(code);
 }
 
 let autoPickedModel = null;
@@ -956,7 +959,7 @@ function setupStep() {
     status: "downloading", title: "Downloading your speech model…", description: "You can dictate as soon as it’s done.",
     action: "cancel_model_download", button: "Cancel", icon: "close", progress: `${Math.floor(download.received * 100 / downloading.size)}%`,
   };
-  const model = selectedLocalModel() || starterModel();
+  const model = (!setupLanguage && selectedLocalModel()) || starterModel();
   return {
     status: "download", title: "Download a speech model", description: "It turns your voice into text on this computer. Your audio stays here, and you don’t need an account.",
     action: "download_model", model: model.id, button: `Download (${formatSize(model.size)})`, icon: "download",
@@ -965,11 +968,23 @@ function setupStep() {
 
 function downloadModel(id) {
   const model = findModel(id);
-  const language = systemLanguage();
+  const language = setupLanguage || systemLanguage();
   // English is told apart reliably. Hindi and Urdu, or Kazakh and Kyrgyz, are not.
-  const choose = model?.engine === "tinyasr" && model.languages.length > 1 && model.languages.includes(language)
-    && language !== "en" && !state.settings.dictation.languages.length;
-  send("download_model", choose ? { id, language } : { id });
+  const save = setupLanguage || (model?.engine === "tinyasr" && language !== "en" && !state.settings.dictation.languages.length);
+  const known = state.languages.some(([code]) => code === language) && (!model?.languages.length || model.languages.includes(language));
+  send("download_model", save && known ? { id, language } : { id });
+}
+
+// The models know a few languages each, so ask which one before the first download.
+function renderSpeechLanguage(step) {
+  const [language] = spokenLanguages();
+  document.querySelectorAll("[data-speech-language]").forEach((label) => {
+    label.hidden = step?.status !== "download" || state.settings.dictation.languages.length > 1;
+    const select = label.querySelector("select");
+    if (!select.options.length) select.append(...state.languages.map(([code, name]) => new Option(name, code)));
+    if (![...select.options].some((option) => option.value === language)) select.prepend(new Option(languageName(language), language));
+    select.value = language;
+  });
 }
 
 function renderSetup() {
@@ -978,7 +993,9 @@ function renderSetup() {
     node.hidden = !state.chatgpt_code;
   });
   $("chatgpt-code-help").hidden = !state.chatgpt_code;
+  if (state.settings.dictation.languages.includes(setupLanguage)) setupLanguage = null;
   const step = setupStep();
+  renderSpeechLanguage(step);
   const setup = Boolean(step);
   const panel = $("provider-setup");
   const primary = $("setup-action");
@@ -1897,6 +1914,12 @@ $("entry-dialog").addEventListener("close", () => {
   saveEntry();
   currentEntry = null;
 });
+
+document.querySelectorAll("[data-speech-language] select").forEach((select) => select.addEventListener("change", () => {
+  setupLanguage = select.value;
+  renderSetup();
+  renderWelcome();
+}));
 
 // Onboarding on a fresh install: welcome, speech model (or sign-in), plan, shortcut.
 let welcomeStep = 0;
