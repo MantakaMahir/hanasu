@@ -152,6 +152,11 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.8.0" => &[
+            "New installs transcribe on your own computer, with no account. If you use ChatGPT, nothing changes for you.",
+            "38 small TinyASR models, with 50 more languages to choose from. Download one in Settings → Transcription.",
+            "ChatGPT sign-in is now marked unofficial: OpenAI doesn't support it, and it may stop working.",
+        ],
         "0.7.2" => &[
             "New installs on Windows dictate by holding Ctrl+Win. To switch, open Settings → Recording → Dictation shortcut and press Ctrl+Win.",
             "New installs save recordings with your history, so you can play them back.",
