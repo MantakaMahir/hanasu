@@ -97,11 +97,11 @@ Hanasu offers three separate providers, as tabs in **Settings → Transcription*
 
 This is how Hanasu works out of the box.
 
-1. Open Hanasu and select **Download**. Hanasu offers a small model for your computer’s language, about 40 MB for most languages. Nothing is downloaded until you ask.
+1. Open Hanasu, choose the language you speak, and select **Download**. The first model is small, about 40 MB for most languages. Nothing is downloaded until you ask.
 2. Dictate. It works without an internet connection from then on.
 3. To try another model, open **Settings → Transcription**. Each row shows its size, languages, and license. For English and nine other widely spoken languages, the larger **Recommended** model makes fewer mistakes than the small one.
 
-If you speak a language other than your computer’s, or more than one, choose them under **Preferred languages** in Settings.
+If you speak more than one language, choose them under **Preferred languages** in Settings, and Hanasu recommends a model that knows them all.
 
 The list has 116 open-source speech models. 38 small ones come from [TinyASR](https://github.com/dkaraush/tinyasr) and cover 73 languages between them. The other 78 come from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral, and run through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
 
