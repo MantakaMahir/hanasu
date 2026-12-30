@@ -155,6 +155,12 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.8.1" => &[
+            "TinyASR is now one model for 73 languages. Speak, and Hanasu hears which language it is and downloads it the first time you use it.",
+            "TinyASR is the recommended model, and it splits long dictations into paragraphs.",
+            "When a new version is out, Hanasu asks if you want to update. You can skip a version.",
+            "Setup now compares transcribing on this computer with ChatGPT, so you can choose.",
+        ],
         "0.8.0" => &[
             "New installs transcribe on your own computer, with no account. If you use ChatGPT, nothing changes for you.",
             "38 small TinyASR models, with 50 more languages to choose from. Download one in Settings → Transcription.",
