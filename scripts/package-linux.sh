@@ -48,6 +48,7 @@ Depends: $deps, libayatana-appindicator3-1, ca-certificates, curl, xdg-utils, pu
 Recommends: gnome-keyring, glib-networking, pkexec
 Description: Hanasu desktop dictation
  Record with a hold-to-talk shortcut on X11 or from the dashboard on Wayland.
- Transcribe with a ChatGPT account or with an OpenAI-compatible endpoint.
+ Turns speech into text on your own computer, or with an OpenAI-compatible
+ endpoint you choose.
 EOF
 dpkg-deb --root-owner-group --build "$stage" "$target_dir/packages/Hanasu-Linux-$file_arch.deb"
