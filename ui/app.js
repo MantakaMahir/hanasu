@@ -892,7 +892,7 @@ function renderLocalModels() {
       queueMicrotask(saveProvider);
     }
   }
-  if (!changed("models", state.local_models, state.model_download?.id)) {
+  if (!changed("models", state.local_models, state.model_download?.id, spokenLanguages())) {
     document.querySelectorAll('input[name="local-model"]').forEach((radio) => { radio.checked = radio.value === chosen; });
     return;
   }
