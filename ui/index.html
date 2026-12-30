@@ -36,6 +36,7 @@
         <button class="nav-link" data-view="dictionary"><span data-icon="book"></span><span>Dictionary</span></button>
         <button class="nav-link" data-view="styles"><span data-icon="type"></span><span>Styles</span></button>
         <button class="nav-link" data-view="settings"><span data-icon="settings"></span><span>Settings</span></button>
+        <button class="nav-link" data-view="pro"><span data-icon="star"></span><span>Hanasu Pro</span></button>
       </nav>
       <footer class="sidebar-footer">
         <button type="button" class="profile-button" id="profile-button" data-go="settings" aria-label="Profile" title="Profile">
@@ -441,7 +442,6 @@
             </div>
             </div>
           </form>
-          <form id="license-form"></form>
           <form id="settings-form">
             <h2 class="group-heading" id="recording-title">Recording</h2>
             <div class="panel settings-group" aria-labelledby="recording-title">
@@ -481,11 +481,6 @@
             <div class="panel settings-group" id="team-panel" aria-labelledby="team-title">
               <div class="setting-row path-row"><div><label for="team-folder">Team folder</label><p class="helper">Share words and snippets through a folder your team can open.</p></div><div class="field-row"><input id="team-folder" readonly placeholder="No team folder" spellcheck="false"><button type="button" class="button outline" data-action="team_choose_folder"><span data-icon="folder"></span>Choose folder</button><button type="button" class="button quiet" id="team-leave" data-action="team_leave" hidden>Leave team</button></div><p id="team-status" class="helper" role="status" hidden></p></div>
             </div>
-            <h2 class="group-heading" id="pro-title">Hanasu Pro</h2>
-            <div id="license-panel" class="panel settings-group" role="group" aria-labelledby="pro-title">
-              <div class="setting-row"><div><strong id="license-plan"></strong><p id="license-detail" class="helper"></p></div><button type="button" class="button outline" id="license-pro" data-action="open_pro">About Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" id="license-remove" data-action="remove_license" hidden>Remove license</button></div>
-              <div class="setting-row path-row" id="license-entry"><div><label for="license-key">License key</label><p class="helper">Works offline.</p></div><div class="field-row"><input id="license-key" form="license-form" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="HANASU-…" required><button type="submit" form="license-form" class="button outline">Activate</button></div></div>
-            </div>
             <details class="disclosure" id="advanced-settings">
               <summary><h2>Advanced</h2></summary>
               <h2 class="group-heading" id="advanced-app-title">Window and tray</h2>
@@ -505,6 +500,34 @@
             </details>
             <div class="form-actions settings-save"><p id="settings-status" class="helper" role="status">Settings save automatically.</p><span class="settings-links"><button type="button" class="button quiet" data-go="about">About</button><button type="button" class="button quiet" data-action="quit">Quit Hanasu</button></span></div>
           </form>
+        </section>
+
+        <section id="pro" class="view" aria-labelledby="pro-title" hidden>
+          <header class="page-title"><h1 id="pro-title">Hanasu Pro</h1><p>Get a few extras, and help pay for the work on Hanasu. Everything else stays free.</p></header>
+          <div class="panel settings-group" id="license-panel" role="group" aria-label="Your license" hidden>
+            <div class="setting-row"><div><strong id="license-plan"></strong><p id="license-detail" class="helper"></p></div><button type="button" class="button quiet" data-action="remove_license">Remove license</button></div>
+          </div>
+          <div class="panel pro-offer" id="pro-offer">
+            <div><p class="pro-price"><strong>$29</strong> once</p><p class="helper">One person, up to three computers. 14-day refunds.</p></div>
+            <button type="button" class="button primary" data-action="open_pro">Get Hanasu Pro <span data-icon="external"></span></button>
+          </div>
+          <h2 class="group-heading" id="pro-extras-title">What Pro adds</h2>
+          <div class="panel settings-group" role="group" aria-labelledby="pro-extras-title">
+            <button type="button" class="setting-row link-row" data-go="styles"><span class="row-text"><strong>A style for each app</strong><span class="helper">Casual in chat, formal in email.</span></span><span data-icon="chevron"></span></button>
+            <button type="button" class="setting-row link-row" data-go="meetings"><span class="row-text"><strong>Meeting summary templates</strong><span class="helper">Sales calls, interviews, stand-ups, and your own.</span></span><span data-icon="chevron"></span></button>
+            <button type="button" class="setting-row link-row" data-go="meetings"><span class="row-text"><strong>Save meetings to a folder</strong><span class="helper">Every meeting, in a folder such as an Obsidian vault.</span></span><span data-icon="chevron"></span></button>
+            <div class="setting-row"><div><strong>Priority email support</strong><p class="helper">And new Pro extras as they are added.</p></div></div>
+          </div>
+          <form id="license-form">
+            <h2 class="group-heading" id="license-key-title">License key</h2>
+            <div class="panel settings-group" role="group" aria-labelledby="license-key-title">
+              <div class="setting-row path-row"><div><label for="license-key">Already bought Pro?</label><p class="helper">Paste your key. It works offline.</p></div><div class="field-row"><input id="license-key" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="HANASU-…" required><button type="submit" class="button outline">Activate</button></div></div>
+            </div>
+          </form>
+          <h2 class="group-heading" id="business-title">For teams</h2>
+          <div class="panel settings-group" role="group" aria-labelledby="business-title">
+            <button type="button" class="setting-row link-row" data-action="open_pro"><span class="row-text"><strong>Hanasu for Business</strong><span class="helper">$39 per person, per year. Pro for everyone, with invoices.</span></span><span data-icon="external"></span></button>
+          </div>
         </section>
 
         <section id="about" class="view" aria-labelledby="about-title" hidden>
