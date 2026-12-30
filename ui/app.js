@@ -653,13 +653,14 @@ function renderLicense() {
   const license = state.license;
   const names = { pro: "Hanasu Pro", business: "Hanasu for Business" };
   const day = license?.expires && new Date(license.expires * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
-  $("license-plan").textContent = license ? names[license.plan] : "Not activated";
-  $("license-detail").textContent = !license ? "Everything else in Hanasu stays free."
-    : !license.active ? `This license expired on ${day}.`
+  const active = Boolean(license?.active);
+  $("license-panel").hidden = !license;
+  $("license-plan").textContent = license ? names[license.plan] : "";
+  $("license-detail").textContent = !license ? ""
+    : !active ? `This license expired on ${day}.`
       : day ? `Active until ${day}. Order ${license.order}.` : `Active. Order ${license.order}.`;
-  $("license-pro").hidden = Boolean(license?.active);
-  $("license-remove").hidden = !license;
-  $("license-entry").hidden = Boolean(license?.active);
+  $("pro-offer").hidden = active;
+  $("license-form").hidden = active;
 }
 
 function showPrompt(prompt, editing = false) {
@@ -1538,7 +1539,7 @@ function handleAction(button) {
     case "delete_app_style": send(action, { app, site: button.dataset.site ?? null }); break;
     case "close_answer": $("assistant-answer").hidden = true; break;
     case "enter_license":
-      showView("settings", false);
+      showView("pro", false);
       $("license-key").focus();
       break;
     case "dismiss_update": $("update-dialog").close(); break;
@@ -1909,8 +1910,6 @@ $("app-style-form").addEventListener("submit", (event) => {
   if (app === "site:") sendAppStyle("", $("app-style-style").value, $("app-style-site").value);
   else if (app) sendAppStyle(app, $("app-style-style").value);
 });
-// The key sits among the settings but is not one of them.
-for (const type of ["input", "change"]) $("license-panel").addEventListener(type, (event) => event.stopPropagation());
 $("app-style-site").addEventListener("input", renderOpenApps);
 for (const id of ["assist-form", "assist-options-form"]) {
   $(id).addEventListener("input", () => { assistDirty = true; });
@@ -2051,7 +2050,7 @@ document.querySelectorAll("[data-welcome-provider]").forEach((card) => card.addE
   send("save_provider", { update: provider === "local" ? { provider, model: selectedLocalModel()?.id || recommendedModel() } : { provider }, key: "" });
   renderWelcome();
 }));
-// Leaving for Settings or a license key ends onboarding there.
+// Leaving for another page or a license key ends onboarding there.
 $("welcome-dialog").addEventListener("click", (event) => {
   if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
 });

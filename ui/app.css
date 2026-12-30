@@ -672,7 +672,9 @@ dialog h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .model-more > summary:hover::after { border-color: var(--foreground); }
 :is(#local-fields, #text-model-fields) .model-more > .model-list { margin-top: .5rem; max-height: 24rem; overflow-y: auto; }
 
-.settings-links { display: flex; gap: .25rem; }
+.pro-offer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 1rem; }
+.pro-price { margin: 0; color: var(--secondary); }
+.pro-price strong { font-size: 1.75rem; font-weight: 600; letter-spacing: -.02em; color: var(--foreground); }
 /* The model in use is a highlighted row with a check, not a radio. */
 :is(#local-fields, #text-model-fields) .model-row { padding: .75rem; border-top: 0; border-radius: var(--radius-sm); }
 :is(#local-fields, #text-model-fields) .model-row:has(input:checked) { background: var(--surface-raised); }
