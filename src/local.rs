@@ -469,20 +469,48 @@ mod tests {
     #[test]
     #[ignore = "downloads about 80 MB"]
     fn downloads_transcribes_and_deletes_real_models() {
-        check_real_models(&["moonshine-tiny", "whisper-tiny"]);
+        check_real_models(
+            &["moonshine-tiny", "whisper-tiny"],
+            &[(0, "what your country can do for you")],
+        );
     }
 
     #[test]
     #[ignore = "downloads about 40 MB"]
     fn downloads_transcribes_and_deletes_a_tinyasr_model() {
-        check_real_models(&["tinyasr-en-ru-uk"]);
+        // tinyasr alone doesn't notice the last word when the recording starts right on it.
+        check_real_models(
+            &["tinyasr-en-ru-uk"],
+            &[
+                (0, "what your country can do for you"),
+                (161_333, "country"),
+            ],
+        );
     }
 
-    fn check_real_models(ids: &[&str]) {
+    /// `expected`: a sample of the clip to start from, and words that must be heard.
+    fn check_real_models(ids: &[&str], expected: &[(usize, &str)]) {
         // A model can't be deleted while another test is transcribing.
         static TURN: Mutex<()> = Mutex::new(());
         let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let wav = include_bytes!("../tests/fixtures/jfk.wav");
+        let speech = decode(include_bytes!("../tests/fixtures/jfk.wav")).unwrap();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let wav_from = |start: usize| {
+            let mut wav = Cursor::new(Vec::new());
+            let mut writer = hound::WavWriter::new(&mut wav, spec).unwrap();
+            for sample in &speech[start..] {
+                writer
+                    .write_sample((sample * f32::from(i16::MAX)) as i16)
+                    .unwrap();
+            }
+            writer.finalize().unwrap();
+            wav.into_inner()
+        };
         let vocabulary = ["Americans".to_owned()];
         for id in ids {
             let model = find(id).unwrap();
@@ -495,14 +523,14 @@ mod tests {
             assert!(installed(model));
             assert!(already_installed || received == model.download_size());
 
-            let text = transcribe(model, wav, &vocabulary, &["en".to_owned()])
-                .unwrap()
-                .unwrap()
-                .to_lowercase();
-            assert!(
-                text.contains("what your country can do for you"),
-                "{id}: {text}"
-            );
+            for (start, words) in expected {
+                let wav = wav_from(*start);
+                let text = transcribe(model, &wav, &vocabulary, &["en".to_owned()])
+                    .unwrap()
+                    .unwrap_or_default()
+                    .to_lowercase();
+                assert!(text.contains(words), "{id} from {start}: {text}");
+            }
 
             if !already_installed {
                 delete(model).unwrap();
