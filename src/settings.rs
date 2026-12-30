@@ -316,10 +316,10 @@ impl AdvancedOptions {
 pub enum Provider {
     Custom,
     // Earlier releases reached ChatGPT through Codex and saved this name.
-    #[default]
     #[serde(rename = "chatgpt", alias = "codex")]
     ChatGpt,
-    /// An open-source model running on this computer.
+    /// An open-source model running on this computer. New installs start here.
+    #[default]
     Local,
 }
 
@@ -502,6 +502,20 @@ struct StoredSettings {
 }
 
 impl StoredSettings {
+    /// A new install, or one whose only trace is a key from the first releases.
+    #[cfg(any(windows, test))]
+    fn first_run(has_legacy_key: impl FnOnce() -> bool) -> Result<Settings, &'static str> {
+        let mut settings = Self {
+            provider: None,
+            settings: Settings::default(),
+        }
+        .into_settings(has_legacy_key)?;
+        if settings.custom_endpoint.is_none() {
+            settings.provider = Provider::default();
+        }
+        Ok(settings)
+    }
+
     fn into_settings(
         self,
         has_legacy_key: impl FnOnce() -> bool,
@@ -533,6 +547,7 @@ impl StoredSettings {
         let _ = has_legacy_key;
         settings.provider = self
             .provider
+            // Settings saved before there was a choice belong to someone using ChatGPT.
             .unwrap_or(if settings.custom_endpoint.is_some() {
                 Provider::Custom
             } else {
@@ -794,12 +809,9 @@ impl Settings {
                 &mut bytes,
             )
         };
+        let has_legacy_key = || matches!(read_key(LEGACY_ENDPOINT), Ok(Some(_)));
         if size_status == ERROR_FILE_NOT_FOUND {
-            return StoredSettings {
-                provider: None,
-                settings: Self::default(),
-            }
-            .into_settings(|| matches!(read_key(LEGACY_ENDPOINT), Ok(Some(_))));
+            return StoredSettings::first_run(has_legacy_key);
         }
         if size_status != ERROR_SUCCESS || bytes == 0 || bytes > MAX_SETTINGS_BYTES {
             return Err(error);
@@ -825,13 +837,10 @@ impl Settings {
                 let text = String::from_utf16_lossy(&data[..len]);
                 serde_json::from_str::<StoredSettings>(&text).map_err(|_| error)?
             }
-            ERROR_FILE_NOT_FOUND => StoredSettings {
-                provider: None,
-                settings: Self::default(),
-            },
+            ERROR_FILE_NOT_FOUND => return StoredSettings::first_run(has_legacy_key),
             _ => return Err(error),
         };
-        stored.into_settings(|| matches!(read_key(LEGACY_ENDPOINT), Ok(Some(_))))
+        stored.into_settings(has_legacy_key)
     }
 
     #[cfg(windows)]
@@ -1230,16 +1239,20 @@ mod tests {
     }
 
     #[test]
-    fn first_run_uses_chatgpt_without_changing_a_saved_provider() {
+    fn first_run_is_on_device_without_changing_a_saved_provider() {
         let load = |json, legacy_key| {
             serde_json::from_str::<StoredSettings>(json)
                 .unwrap()
                 .into_settings(|| legacy_key)
                 .unwrap()
         };
-        let fresh = load("{}", false);
-        assert!(fresh.provider == Provider::ChatGpt);
+        let fresh = StoredSettings::first_run(|| false).unwrap();
+        assert!(fresh.provider == Provider::Local);
         assert!(fresh.custom_endpoint.is_none());
+        assert!(StoredSettings::first_run(|| true).unwrap().provider == Provider::Custom);
+        // Someone already using Hanasu with ChatGPT keeps it.
+        assert!(load("{}", false).provider == Provider::ChatGpt);
+        assert!(load(r#"{"provider":"chatgpt"}"#, false).provider == Provider::ChatGpt);
         let legacy = load(r#"{"shortcut":"Ctrl+Alt+F10","save_history":false}"#, true);
         assert!(legacy.provider == Provider::Custom);
         assert_eq!(legacy.shortcut, "Ctrl+Alt+F10");
@@ -1263,7 +1276,8 @@ mod tests {
     #[test]
     fn polish_is_opt_in_and_needs_a_way_to_clean_up() {
         let mut settings = Settings::default();
-        assert!(settings.provider == Provider::ChatGpt);
+        assert!(!settings.can_clean_up());
+        settings.provider = Provider::ChatGpt;
         assert!(settings.can_clean_up());
         assert!(settings.active_style() == Style::Verbatim);
         settings.style = Some(Style::Polish);
