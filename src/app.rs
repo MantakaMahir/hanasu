@@ -1406,7 +1406,19 @@ impl App {
             Command::SignInChatgpt => self.sign_in_chatgpt()?,
             Command::LogoutChatgpt => self.logout_chatgpt()?,
             Command::CancelChatgptSignIn => self.cancel_chatgpt_sign_in(),
-            Command::DownloadModel { id } => self.download_model(&id)?,
+            Command::DownloadModel { id, language } => {
+                self.download_model(&id)?;
+                // Related languages are easy to mix up by ear, so don't rely on that.
+                if let Some(language) = language
+                    && self.settings.dictation.languages.is_empty()
+                {
+                    let mut settings = self.settings.clone();
+                    settings.dictation.languages = vec![language];
+                    settings.dictation.validate()?;
+                    self.update_settings(settings)?;
+                    self.refresh_dashboard();
+                }
+            }
             Command::CancelModelDownload => {
                 if let Some((_, _, cancelled)) = &self.model_download {
                     cancelled.store(true, Ordering::Relaxed);
@@ -2677,6 +2689,16 @@ impl App {
                         if textmodel::find(id).is_some() && self.settings.text_model.is_none() {
                             let _ = self.update_settings(Settings {
                                 text_model: Some(id.into()),
+                                ..self.settings.clone()
+                            });
+                        }
+                        // The first speech model is ready to dictate with right away.
+                        if local::find(id).is_some()
+                            && self.settings.provider == Provider::Local
+                            && !self.local_model().is_some_and(local::installed)
+                        {
+                            let _ = self.update_settings(Settings {
+                                local_model: Some(id.into()),
                                 ..self.settings.clone()
                             });
                         }
