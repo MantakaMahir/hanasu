@@ -60,6 +60,8 @@ const LICENSE_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICE
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 const PRO_URL: &str = "https://hanasu.gotiq.co/pricing/#pro";
 const TAP_TIME: Duration = Duration::from_millis(250);
+/// How long to wait before looking for a new version again.
+const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// A second press this soon after a quick tap makes a double tap, which locks recording on.
 const DOUBLE_TAP: Duration = Duration::from_millis(400);
 /// The id that a chosen mouse button reports in place of a keyboard shortcut.
@@ -271,6 +273,8 @@ enum Event {
         result: Result<(), &'static str>,
     },
     UpdateChecked(Result<Option<Update>, &'static str>, bool),
+    /// Time to look for an update again, for people who keep Hanasu running for days.
+    UpdateDue,
     UpdateDownloaded(Result<Download, &'static str>),
     #[cfg(target_os = "linux")]
     UpdateInstalled(Result<(), &'static str>),
@@ -636,6 +640,8 @@ struct App {
     update_checking: bool,
     update_installing: bool,
     update_message: &'static str,
+    /// Ask about the available update in a popup.
+    update_offer: bool,
     #[cfg(target_os = "linux")]
     restart_after_update: bool,
     paste_dictation: bool,
@@ -752,6 +758,7 @@ impl App {
             update_checking: false,
             update_installing: false,
             update_message: "",
+            update_offer: false,
             #[cfg(target_os = "linux")]
             restart_after_update: false,
             paste_dictation: false,
@@ -982,6 +989,7 @@ impl App {
                         "checking": self.update_checking,
                         "installing": self.update_installing,
                         "message": self.update_message,
+                        "offer": self.update_offer,
                         "can_install": self.chatgpt_sign_in.is_none()
                             && !matches!(self.chatgpt_connection, ChatGptConnection::SigningOut),
                     },
@@ -1363,6 +1371,9 @@ impl App {
             .available_update
             .clone()
             .ok_or("Check for updates first.")?;
+        if cfg!(target_os = "macos") {
+            return self.dashboard.open_link(&update.url());
+        }
         let waker = self.waker.clone();
         std::thread::Builder::new()
             .name("update-download".into())
@@ -1372,6 +1383,27 @@ impl App {
         self.update_message = "Downloading and verifying the update…";
         self.refresh_dashboard();
         Ok(())
+    }
+
+    /// Opens the window for the popup, once for each release. In the middle of a dictation
+    /// or a meeting it waits for the next check.
+    fn offer_update(&mut self) {
+        let tag = self.available_update.as_ref().map(|update| &update.tag);
+        if tag == self.settings.offered_update.as_ref()
+            || !self.can_install_update()
+            || self.meetings.is_recording()
+        {
+            return;
+        }
+        let settings = Settings {
+            offered_update: tag.cloned(),
+            ..self.settings.clone()
+        };
+        // If this can't be remembered, don't open the window at every start.
+        if settings.save().is_ok() {
+            self.settings = settings;
+            self.dashboard.show();
+        }
     }
 
     fn update_failed(&mut self, error: &'static str) {
@@ -1412,6 +1444,17 @@ impl App {
                 self.refresh_dashboard();
                 self.refresh_workspace();
                 self.refresh_microphones();
+                if first_ready && self.update_package.is_some() {
+                    let waker = self.waker.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("update-timer".into())
+                        .spawn(move || {
+                            loop {
+                                std::thread::sleep(UPDATE_INTERVAL);
+                                waker.post(Event::UpdateDue);
+                            }
+                        });
+                }
                 if first_ready && self.settings.check_updates_automatically {
                     self.check_update(false)?;
                 }
@@ -1559,6 +1602,19 @@ impl App {
             Command::DismissWelcome => self.welcome = false,
             Command::CheckForUpdates => self.check_update(true)?,
             Command::InstallUpdate => self.install_update()?,
+            Command::SkipUpdate => {
+                let settings = Settings {
+                    skipped_update: self
+                        .available_update
+                        .as_ref()
+                        .map(|update| update.tag.clone()),
+                    ..self.settings.clone()
+                };
+                settings.save()?;
+                self.settings = settings;
+                self.update_offer = false;
+                self.refresh_dashboard();
+            }
             Command::SetAutomaticUpdateChecks { enabled } => {
                 let settings = Settings {
                     check_updates_automatically: enabled,
@@ -2625,16 +2681,13 @@ impl App {
                         } else {
                             "You're up to date."
                         };
-                        if let Some(update) = &self.available_update {
-                            self.notice(
-                                &format!(
-                                    "Hanasu {} is available. Install it from About.",
-                                    update.tag
-                                ),
-                                false,
-                            );
-                        }
+                        self.update_offer = self.available_update.as_ref().is_some_and(|update| {
+                            manual || self.settings.skipped_update.as_ref() != Some(&update.tag)
+                        });
                         self.refresh_dashboard();
+                        if self.update_offer && !manual {
+                            self.offer_update();
+                        }
                     }
                     Err(error) => {
                         self.update_message = error;
@@ -2643,6 +2696,13 @@ impl App {
                             self.notice(error, true);
                         }
                     }
+                }
+            }
+            Event::UpdateDue => {
+                if self.settings.check_updates_automatically
+                    && let Err(error) = self.check_update(false)
+                {
+                    self.log(error);
                 }
             }
             Event::UpdateDownloaded(result) => match result {

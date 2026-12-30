@@ -88,6 +88,7 @@ let cleanupShortcutDirty = false;
 let editingPrompt = false;
 let promptId = null;
 let updateShown = false;
+let offeredUpdate = null;
 let playback = null;
 let historyRows = [];
 let historyQuery = "";
@@ -1236,8 +1237,8 @@ function renderAbout() {
   $("app-update-row").hidden = !updates?.supported;
   if (updates?.supported) {
     $("automatic-update-checks").checked = state.settings.check_updates_automatically;
-    $("app-update-status").textContent = updates.message || (updates.available ? `${updates.available} is available. Hanasu will restart after installing.` : "Get new versions without leaving Hanasu.");
-    updateButton.textContent = updates.available ? "Install update" : "Check for updates";
+    $("app-update-status").textContent = updates.message || (updates.available ? `${updates.available} is available. ${updateSteps()}` : "Get new versions without leaving Hanasu.");
+    updateButton.textContent = !updates.available ? "Check for updates" : isMac ? "Download update" : "Install update";
     updateButton.dataset.action = updates.available ? "install_update" : "check_for_updates";
     updateButton.disabled = updateActionDisabled();
   }
@@ -1253,6 +1254,31 @@ function renderAbout() {
     $("update-items").hidden = !state.release_notes.length;
     $("update-dialog").showModal();
   }
+  renderOffer();
+}
+
+function updateSteps() {
+  if (isMac) return "Your browser downloads it. Then quit Hanasu and drag the new one into Applications.";
+  return `Hanasu downloads and installs it, then restarts.${state.platform === "Linux" ? " Ubuntu asks for your password." : ""}`;
+}
+
+// The popup for a new version. It waits for other dialogs, and closing it means not now.
+function renderOffer() {
+  const dialog = $("offer-dialog");
+  const { offer, available, installing, message } = state.updates || {};
+  if (!dialog.open) {
+    if (!offer || offeredUpdate === available || document.hidden || state.welcome || document.querySelector("dialog[open]")) return;
+    offeredUpdate = available;
+    dialog.showModal();
+  } else if (!offer) {
+    dialog.close();
+    return;
+  }
+  $("offer-title").textContent = `Hanasu ${available.replace(/^v/, "")} is out`;
+  $("offer-description").textContent = message || `You have ${state.version}. ${updateSteps()} Your settings and history are kept.`;
+  $("offer-install").textContent = installing ? "Updating…" : message ? "Try again" : isMac ? "Download" : "Update now";
+  $("offer-install").disabled = updateActionDisabled();
+  $("offer-skip").hidden = installing;
 }
 
 function renderState(next) {
@@ -1336,7 +1362,7 @@ function updatePhase({ state: nextPhase, text, can_stop = true }) {
     renderStyles();
     renderUnfinished();
     syncSettingsControls();
-    if (state.updates?.supported) $("app-update-action").disabled = updateActionDisabled();
+    if (state.updates?.supported) $("app-update-action").disabled = $("offer-install").disabled = updateActionDisabled();
   }
   updateRecordButton();
   const message = $("record-message");
@@ -1516,6 +1542,8 @@ function handleAction(button) {
       $("license-key").focus();
       break;
     case "dismiss_update": $("update-dialog").close(); break;
+    case "close_offer": $("offer-dialog").close(); break;
+    case "skip_update": send("skip_update"); break;
     case "preview_sound": send(action, { output_device: $("output-device").value || null, volume: Number($("feedback-volume").value) }); break;
     case "refresh_microphones": send("refresh_microphones"); break;
     case "check_chatgpt":

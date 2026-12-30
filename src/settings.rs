@@ -449,6 +449,10 @@ pub struct Settings {
     pub theme: Theme,
     pub show_whats_new: bool,
     pub check_updates_automatically: bool,
+    /// The release the user doesn't want to be asked about again.
+    pub skipped_update: Option<String>,
+    /// The release the window was last opened for.
+    pub offered_update: Option<String>,
     pub last_seen_version: Option<String>,
     pub sync: crate::sync::SyncOptions,
     #[cfg(not(windows))]
@@ -487,6 +491,8 @@ impl Default for Settings {
             theme: Theme::default(),
             show_whats_new: true,
             check_updates_automatically: true,
+            skipped_update: None,
+            offered_update: None,
             last_seen_version: None,
             sync: crate::sync::SyncOptions::default(),
             #[cfg(not(windows))]

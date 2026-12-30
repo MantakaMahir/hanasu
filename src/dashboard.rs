@@ -90,6 +90,7 @@ pub enum Command {
     DismissWelcome,
     CheckForUpdates,
     InstallUpdate,
+    SkipUpdate,
     SetAutomaticUpdateChecks {
         enabled: bool,
     },

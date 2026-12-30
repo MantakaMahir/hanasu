@@ -512,7 +512,7 @@
           <div class="panel settings-group" role="group" aria-label="Application">
             <div class="setting-row"><strong>Version</strong><span id="app-version" class="version-label" aria-live="polite"></span></div>
             <label class="switch-row setting-row"><span><strong>Show what’s new</strong></span><input id="show-whats-new" type="checkbox" role="switch" disabled></label>
-            <label class="switch-row setting-row" id="automatic-update-row" hidden><span><strong>Check for updates automatically</strong><small>Check GitHub when Hanasu starts.</small></span><input id="automatic-update-checks" type="checkbox" role="switch"></label>
+            <label class="switch-row setting-row" id="automatic-update-row" hidden><span><strong>Check for updates automatically</strong><small>Hanasu asks before it installs anything.</small></span><input id="automatic-update-checks" type="checkbox" role="switch"></label>
             <div class="setting-row" id="app-update-row" hidden><div><strong>App updates</strong><p id="app-update-status" class="helper" role="status"></p></div><button type="button" id="app-update-action" class="button outline" data-action="check_for_updates">Check for updates</button></div>
           </div>
           <h2 class="group-heading">Project</h2>
@@ -620,6 +620,11 @@
         <button type="button" class="button quiet" id="welcome-skip">Skip</button>
       </div>
     </footer>
+  </dialog>
+  <dialog id="offer-dialog" aria-labelledby="offer-title" aria-describedby="offer-description">
+    <div class="dialog-top"><h2 id="offer-title">Update Hanasu</h2><button type="button" class="icon-button" data-action="close_offer" aria-label="Not now"><span data-icon="close"></span></button></div>
+    <p id="offer-description" role="status"></p>
+    <footer class="dialog-actions"><button type="button" class="button quiet" id="offer-skip" data-action="skip_update">Skip this version</button><button type="button" class="button quiet" data-action="open_releases">What’s new <span data-icon="external"></span></button><button type="button" class="button primary" id="offer-install" data-action="install_update" autofocus>Update now</button></footer>
   </dialog>
   <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-description">
     <div class="dialog-top"><h2 id="update-title">What’s new</h2><button type="button" class="icon-button" data-action="dismiss_update" aria-label="Close release notes"><span data-icon="close"></span></button></div>

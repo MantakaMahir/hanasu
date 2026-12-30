@@ -25,16 +25,15 @@ pub enum Package {
     Portable,
     #[cfg(target_os = "linux")]
     Deb,
-    // Mac builds are still replaced by hand; see `current`.
+    /// Downloaded in the browser and put in Applications by hand.
     #[cfg(target_os = "macos")]
-    #[cfg_attr(not(test), expect(dead_code))]
     Dmg,
 }
 
 impl Package {
     #[cfg(target_os = "macos")]
     pub fn current() -> Option<Self> {
-        None
+        Some(Self::Dmg)
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -250,6 +249,10 @@ pub struct Download {
 }
 
 impl Update {
+    pub fn url(&self) -> String {
+        format!("{DOWNLOADS}/{}/{}", self.tag, self.package.asset())
+    }
+
     pub fn download(&self) -> Result<Download, &'static str> {
         let directory = tempfile::Builder::new()
             .prefix("hanasu-update-")
@@ -257,9 +260,8 @@ impl Update {
             .map_err(|_| "Couldn't create a temporary update folder.")?;
         let mut file = std::fs::File::create(directory.path().join(self.package.asset()))
             .map_err(|_| "Couldn't save the update.")?;
-        let url = format!("{DOWNLOADS}/{}/{}", self.tag, self.package.asset());
         let response = client()?
-            .get(url)
+            .get(self.url())
             .send()
             .and_then(|response| response.error_for_status())
             .map_err(|_| NETWORK_ERROR)?;
