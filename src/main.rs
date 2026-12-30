@@ -49,6 +49,8 @@ mod sync;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod textmodel;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod tiny;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transcription;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transfer;

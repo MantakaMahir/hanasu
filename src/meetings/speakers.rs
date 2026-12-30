@@ -27,6 +27,7 @@ pub fn model() -> &'static CatalogModel {
         filename: "diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf".into(),
         size: 139_310_336,
         sha256: "a5dacdc650790266c7a362e54e6bf51952015487edaa606c4e11632bc32442a9".into(),
+        engine: local::Engine::default(),
     })
 }
 

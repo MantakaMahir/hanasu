@@ -4,6 +4,7 @@ Hanasu third-party Rust dependency licenses
 Apache License 2.0
 
 Included in:
+- tinyasr 0.1.0
 - hound 3.5.1
 
 

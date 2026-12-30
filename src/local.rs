@@ -1,8 +1,10 @@
-//! On-device transcription with open-source models from Handy's catalog.
+//! On-device transcription with open-source models: Handy's catalog, and the much
+//! smaller tinyasr models in `tiny.rs`.
 //!
 //! Models are downloaded on request into the shared Hugging Face cache, the same
 //! place Handy keeps them, so a model either app downloaded is found by both.
 
+use crate::tiny;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -11,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::Duration;
-use transcribe_cpp::{Feature, Model, RunOptions, Session};
+use transcribe_cpp::{CancelToken, Feature, Model, RunOptions, Session};
 
 /// The rate-limit key and destination label for on-device transcription.
 pub const DESTINATION: &str = "on-device";
@@ -23,6 +25,15 @@ const NETWORK_ERROR: &str =
 const VERIFY_ERROR: &str = "The downloaded model didn't match its published checksum. Try again.";
 const CANCELLED: &str = "Model download cancelled.";
 const CATALOG: &str = include_str!("../assets/models.json");
+
+/// The library that runs a model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Engine {
+    #[default]
+    Transcribe,
+    Tinyasr,
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct CatalogModel {
@@ -38,6 +49,23 @@ pub struct CatalogModel {
     pub filename: String,
     pub size: u64,
     pub sha256: String,
+    #[serde(default)]
+    pub engine: Engine,
+}
+
+impl CatalogModel {
+    /// Files the model needs that other models use too.
+    fn shared(&self) -> &'static [CatalogModel] {
+        match self.engine {
+            Engine::Transcribe => &[],
+            Engine::Tinyasr => tiny::shared(),
+        }
+    }
+
+    /// The whole download, in bytes.
+    pub fn download_size(&self) -> u64 {
+        self.size + self.shared().iter().map(|file| file.size).sum::<u64>()
+    }
 }
 
 #[derive(Deserialize)]
@@ -86,25 +114,44 @@ pub fn model_path(model: &CatalogModel) -> Option<PathBuf> {
 }
 
 pub fn installed(model: &CatalogModel) -> bool {
+    has_file(model) && model.shared().iter().all(has_file)
+}
+
+fn has_file(model: &CatalogModel) -> bool {
     model_path(model)
         .and_then(|path| fs::metadata(path).ok())
         .is_some_and(|metadata| metadata.is_file() && metadata.len() == model.size)
 }
 
-/// Downloads `model` into the shared cache, verifying its size and SHA-256.
-/// `progress` receives the bytes written so far.
+/// Downloads `model` and what it needs into the shared cache, verifying sizes and
+/// SHA-256. `progress` receives the bytes ready so far, up to `download_size`.
 pub fn download(
     model: &CatalogModel,
     cancelled: &AtomicBool,
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), &'static str> {
-    if installed(model) {
+    let mut ready = 0;
+    for file in model.shared().iter().chain([model]) {
+        download_file(file, cancelled, &mut |received| progress(ready + received))?;
+        ready += file.size;
+        progress(ready);
+    }
+    Ok(())
+}
+
+fn download_file(
+    model: &CatalogModel,
+    cancelled: &AtomicBool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), &'static str> {
+    if has_file(model) {
         return Ok(());
     }
     let path = model_path(model).ok_or(FOLDER_ERROR)?;
     let folder = path.parent().ok_or(FOLDER_ERROR)?;
     fs::create_dir_all(folder).map_err(|_| FOLDER_ERROR)?;
-    let partial = folder.join(format!("{}.hanasu-part", model.filename));
+    let name = path.file_name().ok_or(FOLDER_ERROR)?.to_string_lossy();
+    let partial = folder.join(format!("{name}.hanasu-part"));
     let result = fetch(model, &partial, cancelled, progress).and_then(|()| {
         let _ = fs::remove_file(&path);
         fs::rename(&partial, &path).map_err(|_| FOLDER_ERROR)
@@ -187,7 +234,17 @@ pub fn delete(model: &CatalogModel) -> Result<(), &'static str> {
             *cache = None;
         }
     }
-    delete_file(model)
+    delete_file(model)?;
+    // Another model may still need the shared files.
+    let needed = catalog()
+        .iter()
+        .any(|other| other.engine == model.engine && has_file(other));
+    if !needed {
+        for file in model.shared() {
+            delete_file(file)?;
+        }
+    }
+    Ok(())
 }
 
 /// Removes a downloaded model's file without touching a loaded copy.
@@ -215,10 +272,37 @@ pub fn delete_file(model: &CatalogModel) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The last used model stays loaded between dictations.
-static LOADED: Mutex<Option<(String, Session)>> = Mutex::new(None);
+enum Loaded {
+    Transcribe(Session),
+    Tiny(Box<tiny::Recognizer>),
+}
 
-fn loaded() -> std::sync::MutexGuard<'static, Option<(String, Session)>> {
+impl Loaded {
+    fn open(model: &CatalogModel) -> Result<Self, &'static str> {
+        if !installed(model) {
+            return Err(DOWNLOAD_MODEL);
+        }
+        let path = |model| model_path(model).ok_or(DOWNLOAD_MODEL);
+        match model.engine {
+            Engine::Transcribe => Model::load(&path(model)?)
+                .and_then(|loaded| loaded.session())
+                .map(Self::Transcribe)
+                .map_err(|_| {
+                    "Couldn't load the on-device model. Delete it in Setup and download it again."
+                }),
+            Engine::Tinyasr => {
+                let [vad, detector] = tiny::shared();
+                tiny::Recognizer::load(&path(model)?, &path(vad)?, &path(detector)?)
+                    .map(|recognizer| Self::Tiny(Box::new(recognizer)))
+            }
+        }
+    }
+}
+
+/// The last used model stays loaded between dictations.
+static LOADED: Mutex<Option<(String, Loaded)>> = Mutex::new(None);
+
+fn loaded() -> std::sync::MutexGuard<'static, Option<(String, Loaded)>> {
     LOADED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -230,21 +314,38 @@ pub fn preload(model: &CatalogModel) {
     let _ = load(&mut loaded(), model);
 }
 
-fn load(cache: &mut Option<(String, Session)>, model: &CatalogModel) -> Result<(), &'static str> {
-    if cache.as_ref().is_some_and(|(id, _)| id == &model.id) {
-        return Ok(());
+fn load<'a>(
+    cache: &'a mut Option<(String, Loaded)>,
+    model: &CatalogModel,
+) -> Result<&'a mut Loaded, &'static str> {
+    if cache.as_ref().is_none_or(|(id, _)| id != &model.id) {
+        // Free the old model first, so two never share the memory.
+        *cache = None;
+        *cache = Some((model.id.clone(), Loaded::open(model)?));
     }
-    *cache = None;
-    let path = model_path(model)
-        .filter(|_| installed(model))
-        .ok_or(DOWNLOAD_MODEL)?;
-    let session = Model::load(&path)
-        .and_then(|loaded| loaded.session())
-        .map_err(
-            |_| "Couldn't load the on-device model. Delete it in Setup and download it again.",
-        )?;
-    *cache = Some((model.id.clone(), session));
-    Ok(())
+    cache
+        .as_mut()
+        .map(|(_, loaded)| loaded)
+        .ok_or(DOWNLOAD_MODEL)
+}
+
+fn run_options(
+    session: &Session,
+    model: &CatalogModel,
+    vocabulary: &[String],
+    languages: &[String],
+) -> RunOptions {
+    let mut options = RunOptions::default();
+    if session.model().supports(Feature::Vocabulary) {
+        options.vocabulary = vocabulary.to_vec();
+    }
+    if let [language] = languages
+        && model.languages.len() > 1
+        && model.languages.iter().any(|code| code == language)
+    {
+        options.language = Some(language.clone());
+    }
+    options
 }
 
 pub fn transcribe(
@@ -255,24 +356,19 @@ pub fn transcribe(
 ) -> Result<Option<String>, &'static str> {
     let pcm = decode(wav)?;
     let mut cache = loaded();
-    load(&mut cache, model)?;
-    let Some((_, session)) = cache.as_mut() else {
-        return Err(DOWNLOAD_MODEL);
+    let text = match load(&mut cache, model)? {
+        Loaded::Transcribe(session) => {
+            let options = run_options(session, model, vocabulary, languages);
+            session
+                .run(&pcm, &options)
+                .map_err(|_| "The on-device model couldn't transcribe this recording.")?
+                .text
+        }
+        Loaded::Tiny(recognizer) => recognizer
+            .transcribe(&pcm, vocabulary, languages, &|| false)?
+            .unwrap_or_default(),
     };
-    let mut options = RunOptions::default();
-    if session.model().supports(Feature::Vocabulary) {
-        options.vocabulary = vocabulary.to_vec();
-    }
-    if let [language] = languages
-        && model.languages.len() > 1
-        && model.languages.iter().any(|code| code == language)
-    {
-        options.language = Some(language.clone());
-    }
-    let transcript = session
-        .run(&pcm, &options)
-        .map_err(|_| "The on-device model couldn't transcribe this recording.")?;
-    let text = transcript.text.trim();
+    let text = text.trim();
     Ok((!text.is_empty()).then(|| text.to_owned()))
 }
 
@@ -283,34 +379,31 @@ pub fn preview(
     wav: &[u8],
     vocabulary: &[String],
     languages: &[String],
-    cancel: &transcribe_cpp::CancelToken,
+    cancel: &CancelToken,
 ) -> Option<String> {
     let pcm = decode(wav).ok()?;
     let mut cache = loaded();
     if cancel.is_cancelled() {
         return None;
     }
-    load(&mut cache, model).ok()?;
-    let (_, session) = cache.as_mut()?;
-    // A preview that can't be stopped could hold up the final transcript.
-    if !session.model().supports(Feature::Cancellation) {
-        return None;
-    }
-    let mut options = RunOptions::default();
-    if session.model().supports(Feature::Vocabulary) {
-        options.vocabulary = vocabulary.to_vec();
-    }
-    if let [language] = languages
-        && model.languages.len() > 1
-        && model.languages.iter().any(|code| code == language)
-    {
-        options.language = Some(language.clone());
-    }
-    session.set_cancel_token(cancel);
-    let transcript = session.run(&pcm, &options);
-    session.clear_cancel_token();
-    let text = transcript.ok()?.text.trim().to_owned();
-    (!text.is_empty() && !cancel.is_cancelled()).then_some(text)
+    let text = match load(&mut cache, model).ok()? {
+        Loaded::Transcribe(session) => {
+            // A preview that can't be stopped could hold up the final transcript.
+            if !session.model().supports(Feature::Cancellation) {
+                return None;
+            }
+            let options = run_options(session, model, vocabulary, languages);
+            session.set_cancel_token(cancel);
+            let transcript = session.run(&pcm, &options);
+            session.clear_cancel_token();
+            transcript.ok()?.text
+        }
+        Loaded::Tiny(recognizer) => recognizer
+            .transcribe(&pcm, vocabulary, languages, &|| cancel.is_cancelled())
+            .ok()??,
+    };
+    let text = text.trim();
+    (!text.is_empty() && !cancel.is_cancelled()).then(|| text.to_owned())
 }
 
 /// Hanasu's WAV clips are 16 kHz mono; the engine wants f32 samples in [-1, 1].
@@ -350,7 +443,13 @@ mod tests {
             assert_eq!(model.sha256.len(), 64);
             assert_eq!(model.revision.len(), 40);
             assert!(model.size > 0);
-            assert!(model.filename.ends_with(".gguf") && !model.filename.contains(['/', '\\']));
+            let extension = match model.engine {
+                Engine::Transcribe => ".gguf",
+                Engine::Tinyasr => ".tzf.gz",
+            };
+            assert!(model.filename.ends_with(extension));
+            assert!(!model.filename.contains("..") && !model.filename.contains('\\'));
+            assert!(!model.filename.starts_with('/'));
             assert!(!model.repository.contains("..") && model.repository.matches('/').count() == 1);
         }
     }
