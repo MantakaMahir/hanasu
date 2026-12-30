@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F4F5FB">
   <title>Open-source voice typing for Mac | Hanasu</title>
-  <meta name="description" content="Install Hanasu on a Mac with Apple silicon, then dictate into your apps with ChatGPT or a model that runs offline.">
+  <meta name="description" content="Install Hanasu on a Mac with Apple silicon, then dictate into your apps with a speech model that runs offline.">
   <link rel="canonical" href="https://hanasu.gotiq.co/mac/">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Open-source voice typing for Mac | Hanasu">
-  <meta property="og:description" content="Install Hanasu on a Mac with Apple silicon, then dictate into your apps with ChatGPT or a model that runs offline.">
+  <meta property="og:description" content="Install Hanasu on a Mac with Apple silicon, then dictate into your apps with a speech model that runs offline.">
   <meta property="og:url" content="https://hanasu.gotiq.co/mac/">
   <meta property="og:image" content="https://hanasu.gotiq.co/assets/home-windows.png">
   <meta property="og:image:alt" content="Hanasu dictation dashboard on Windows">
@@ -30,14 +30,14 @@
         <p>Related guides</p><nav aria-label="Guides"><a href="../windows/">Windows dictation</a><a href="../mac/">Mac dictation</a><a href="../linux/">Linux dictation</a><a href="../chatgpt-dictation/">ChatGPT sign-in</a><a href="../transcription-endpoints/">Custom endpoints</a><a href="../developer-dictation/">Developer workflows</a><a href="../compare/">Compare apps</a></nav></aside>
     <article class="docs-content">
       <h1>Open-source voice typing for Mac</h1>
-      <p class="docs-lead">Install Hanasu on a Mac with Apple silicon, then dictate into your apps with ChatGPT or a model that runs offline.</p>
+      <p class="docs-lead">Install Hanasu on a Mac with Apple silicon, then dictate into your apps with a speech model that runs offline.</p>
       <section>
         <h2 id="install">Install it</h2>
         <p>You need a Mac with Apple silicon (M1 or newer) and macOS 13 or later. Intel Macs aren’t supported.</p>
         <ol><li>Download <a href="https://github.com/MantakaMahir/hanasu/releases/download/v0.7.2/Hanasu-macOS-arm64.dmg">Hanasu for Mac</a>, open it, and drag Hanasu to Applications.</li><li>Open Hanasu. macOS blocks it because the app isn’t verified by Apple yet. Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and select <strong>Open Anyway</strong>.</li><li>When macOS asks, allow <strong>Accessibility</strong> so Hanasu can paste for you. Then quit and reopen Hanasu.</li><li>Allow the microphone the first time you dictate.</li></ol>
         <h2>Start dictating</h2>
-        <p><a href="../docs/#connect">Sign in with ChatGPT or download an on-device model</a> in Setup. Then click into a text field, hold <kbd>Ctrl+Shift+Space</kbd>, speak, and let go. You can change the shortcut in Settings, or use <strong>Try dictation</strong> on Home.</p>
-        <p>Your ChatGPT sign-in and API keys are stored in your Mac’s Keychain.</p>
+        <p>Choose your language and <a href="../docs/#connect">download a small speech model</a>. Then click into a text field, hold <kbd>Ctrl+Shift+Space</kbd>, speak, and let go. You can change the shortcut in Settings, or use <strong>Try dictation</strong> on Home.</p>
+        <p>API keys and sign-ins are stored in your Mac’s Keychain.</p>
         <h2>What’s different on a Mac</h2>
         <ul><li>Terminals get the text on the clipboard instead of a paste.</li><li>The recording pill shows your voice but has no buttons.</li><li>Meetings can record the other people on a call on macOS 14.6 or later. Older versions record your microphone only.</li><li>The app doesn’t update itself yet. Download the new DMG and replace the app.</li></ul>
         <p>The Mac version is new. If something doesn’t work, check <a href="../docs/#troubleshooting">troubleshooting</a> or <a href="https://github.com/MantakaMahir/hanasu/issues">report it on GitHub</a> with your Mac model and macOS version.</p>

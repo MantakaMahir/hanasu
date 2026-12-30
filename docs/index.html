@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F4F5FB">
   <title>Hanasu Docs | Installation, setup, and troubleshooting</title>
-  <meta name="description" content="Install Hanasu on Windows or Ubuntu, connect ChatGPT, an on-device model, or an OpenAI-compatible endpoint, configure shortcuts, and troubleshoot dictation.">
+  <meta name="description" content="Install Hanasu on Windows or Ubuntu, download an on-device model or connect an OpenAI-compatible endpoint, configure shortcuts, and troubleshoot dictation.">
   <link rel="canonical" href="https://hanasu.gotiq.co/docs/">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Hanasu Docs">
@@ -36,7 +36,7 @@
     <article class="docs-content">
       <h1>Hanasu Docs</h1>
       <p class="docs-lead">Install the app, connect a transcription provider, and run your first dictation.</p>
-      <p>Read the <a href="../windows/">Windows</a>, <a href="../mac/">Mac</a>, or <a href="../linux/">Linux</a> guide, configure <a href="../chatgpt-dictation/">ChatGPT sign-in</a> or a <a href="../transcription-endpoints/">custom endpoint</a>, use <a href="../developer-dictation/">dictation for developer prompts</a>, or <a href="../compare/">compare dictation apps</a>.</p>
+      <p>Read the <a href="../windows/">Windows</a>, <a href="../mac/">Mac</a>, or <a href="../linux/">Linux</a> guide, configure a <a href="../transcription-endpoints/">custom endpoint</a> or <a href="../chatgpt-dictation/">ChatGPT sign-in (unofficial)</a>, use <a href="../developer-dictation/">dictation for developer prompts</a>, or <a href="../compare/">compare dictation apps</a>.</p>
 
       <section id="install" aria-labelledby="install-title">
         <h2 id="install-title">Install and open Hanasu</h2>
@@ -79,16 +79,16 @@
       </section>
 
       <section id="connect" aria-labelledby="connect-title">
-        <h2 id="connect-title">Connect a transcription provider</h2>
-        <h3>ChatGPT account</h3>
-        <ol><li>Open Hanasu and choose <strong>Sign in with ChatGPT</strong>. There is nothing else to install.</li><li>Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step.</li><li>When Hanasu says <strong>Ready to dictate</strong>, press <strong>Try dictation</strong> on Home, speak, and stop recording to see your transcript.</li></ol>
-        <p>Sign in with a compatible ChatGPT account and workspace. Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Account and workspace limits can vary. This integration relies on a ChatGPT endpoint that OpenAI does not document as a public API. A successful sign-in check and a successful first dictation verify different things. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex. It does not start an agent session.</p>
-        <h3>On-device model</h3>
-        <ol><li>Open <strong>Setup</strong> and choose <strong>On-device model (private, offline)</strong>.</li><li>Select <strong>Download</strong> beside a model. Each row shows its size, languages, and license.</li><li>Select the downloaded model, then try dictation from Home. It works without an internet connection.</li></ol>
-        <p>This option needs v0.5.0 or later. Models run on your CPU, so larger ones are slower. On x64, the processor needs AVX2. If you use Styles, transcript text goes to the cleanup model you chose, which can also run on this computer.</p>
+        <h2 id="connect-title">Choose how Hanasu transcribes</h2>
+        <h3>On-device model (the default)</h3>
+        <ol><li>Open Hanasu, choose the language you speak, and select <strong>Download</strong>. The first model is small, about 40 MB for most languages.</li><li>Select <strong>Try dictation</strong> on Home, speak, and stop recording to see your transcript. It works without an internet connection.</li><li>To try another model, open <strong>Settings → Transcription</strong>. Each row shows its size, languages, and license.</li></ol>
+        <p>For English and nine other widely spoken languages, the larger <strong>Recommended</strong> model makes fewer mistakes than the small one. If you speak more than one language, choose them under <strong>Preferred languages</strong> in Settings. Models run on your processor, so larger ones are slower. On x64, the processor needs AVX2. If you use Styles, transcript text goes to the cleanup model you chose, which can also run on this computer.</p>
         <h3>OpenAI-compatible endpoint</h3>
-        <ol><li>Open <strong>Setup</strong> and select <strong>OpenAI-compatible endpoint</strong>.</li><li>Enter the full transcription URL, such as <code>https://api.openai.com/v1/audio/transcriptions</code>. For a local server, HTTP is allowed on localhost and loopback addresses.</li><li>Enter a model supported by your provider and an API key if required. Changes save automatically. Then try dictation from Home.</li></ol>
+        <ol><li>Open <strong>Settings → Transcription</strong> and choose <strong>Custom</strong>.</li><li>Enter the full transcription URL, such as <code>https://api.openai.com/v1/audio/transcriptions</code>. For a local server, HTTP is allowed on localhost and loopback addresses.</li><li>Enter a model supported by your provider and an API key if required. Changes save automatically. Then try dictation from Home.</li></ol>
         <p>The endpoint receives a WAV as multipart form data and must return a JSON object with a <code>text</code> field. Any charges come from that provider. This option does not require a ChatGPT account.</p>
+        <h3>ChatGPT account (unofficial)</h3>
+        <ol><li>In <strong>Settings → Transcription</strong>, choose <strong>ChatGPT (unofficial)</strong> and select <strong>Sign in with ChatGPT</strong>. There is nothing else to install.</li><li>Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step.</li><li>When Hanasu says <strong>Ready to dictate</strong>, press <strong>Try dictation</strong> on Home, speak, and stop recording to see your transcript.</li></ol>
+        <p>ChatGPT sign-in is optional and unofficial. It isn’t made, approved, or supported by OpenAI, and it can stop working at any time. Sign in with a compatible ChatGPT account and workspace. Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Account and workspace limits can vary. This integration relies on a ChatGPT endpoint that OpenAI does not document as a public API. A successful sign-in check and a successful first dictation verify different things. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex. It does not start an agent session.</p>
       </section>
 
       <section id="dictate" aria-labelledby="dictate-title">
@@ -114,7 +114,7 @@
       <section id="meetings" aria-labelledby="meetings-title">
         <h2 id="meetings-title">Meetings</h2>
         <p>Open <strong>Meetings</strong> and choose <strong>Start recording</strong>. Turn on <strong>Record the computer’s sound</strong> to include the other people on a call. On a Mac, this needs macOS 14.6 or later. Ask everyone before you record. Choose <strong>Stop recording</strong> when you finish, then <strong>Summarize</strong>, ask a question, or export the transcript.</p>
-        <p>The transcript uses the provider you chose in Setup. Summaries and answers use the cleanup model from Styles.</p>
+        <p>The transcript uses the provider you chose in Settings. Summaries and answers use the cleanup model from Styles.</p>
       </section>
       <section id="edit" aria-labelledby="edit-title">
         <h2 id="edit-title">Edit by voice</h2>
@@ -157,8 +157,8 @@
       <section id="privacy" aria-labelledby="privacy-title">
         <h2 id="privacy-title">Hanasu privacy policy</h2>
         <h3>Audio and text sent to your providers</h3>
-        <p>When you dictate or transcribe a file, Hanasu sends audio directly to the transcription provider you chose. With an on-device model, audio stays on your computer. The request can also include dictionary hints and language preferences. If you enable text cleanup, Hanasu sends transcript text and cleanup instructions to the configured cleanup provider. Hanasu does not operate a server that receives your audio or transcripts.</p>
-        <p>For the ChatGPT connection, Hanasu saves your sign-in in Windows Credential Manager, your Mac’s Keychain, or the Linux desktop keyring. Signing out in Setup removes it. OpenAI handles data it receives under its <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. If you use a custom endpoint for transcription or cleanup, check that provider’s policy for how it uses and retains your data.</p>
+        <p>By default, a model on your computer does the transcription and your audio stays there. If you choose another provider, Hanasu sends audio directly to it when you dictate or transcribe a file. The request can also include dictionary hints and language preferences. If you enable text cleanup, Hanasu sends transcript text and cleanup instructions to the configured cleanup provider. Hanasu does not operate a server that receives your audio or transcripts.</p>
+        <p>For the ChatGPT connection, Hanasu saves your sign-in in Windows Credential Manager, your Mac’s Keychain, or the Linux desktop keyring. Signing out in Settings removes it. OpenAI handles data it receives under its <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. If you use a custom endpoint for transcription or cleanup, check that provider’s policy for how it uses and retains your data.</p>
         <h3>Data stored on your device</h3>
         <p>Settings, dictionary entries, snippets, styles, and saved transcript history are stored locally. Notes, stats, and meetings are stored there too. While you dictate, the audio is saved on your computer and deleted once the text is delivered; if a dictation fails, it stays until you transcribe or delete it. Other recording copies are saved only if you enable that option. You can delete dictations in History and change history and recording retention in Settings.</p>
         <p>On Windows, the local library is under <code>%LOCALAPPDATA%\DesktopDictation</code> and settings are in the user registry. On a Mac, everything is in <code>~/Library/Application Support/Hanasu</code>. On Ubuntu, Hanasu uses <code>~/.local/share/Flow</code> and <code>~/.config/Flow</code> unless you’ve customized the XDG locations. Custom API keys are scoped to the configured URL and stored in Windows Credential Manager, your Mac’s Keychain, or the Linux Secret Service keyring.</p>
