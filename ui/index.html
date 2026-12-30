@@ -414,7 +414,7 @@
           <form id="provider-form" method="post" autocomplete="off" aria-labelledby="provider-title">
             <div class="section-heading"><h2 id="provider-title">Transcription</h2><span class="tag" id="provider-status" role="status" data-ready="false">Loading…</span></div>
             <div class="panel settings-group">
-            <div class="provider-tabs" role="radiogroup" aria-label="Provider"><button type="button" role="radio" data-provider="chatgpt">ChatGPT</button><button type="button" role="radio" data-provider="local">Offline</button><button type="button" role="radio" data-provider="custom">Custom</button></div><select id="provider" hidden disabled><option value="chatgpt">ChatGPT account</option><option value="local">On-device model (private, offline)</option><option value="custom">OpenAI-compatible endpoint</option></select>
+            <div class="provider-tabs" role="radiogroup" aria-label="Provider"><button type="button" role="radio" data-provider="local">Offline</button><button type="button" role="radio" data-provider="chatgpt">ChatGPT (unofficial)</button><button type="button" role="radio" data-provider="custom">Custom</button></div><select id="provider" hidden disabled><option value="local">On-device model (private, offline)</option><option value="chatgpt">ChatGPT account (unofficial)</option><option value="custom">OpenAI-compatible endpoint</option></select>
             <div class="provider-body">
             <div id="custom-fields" class="provider-fields">
               <label class="field-label" for="endpoint-url">Transcription URL</label>
@@ -426,7 +426,7 @@
               <p class="helper detail" id="key-hint"></p>
             </div>
             <div id="chatgpt-fields" class="provider-fields" hidden>
-              <p class="helper detail" id="chatgpt-hint">No API key needed.</p><div class="chatgpt-account" id="logout-chatgpt-row" hidden><p class="helper row-text">Connected. No API key needed.</p><button type="button" class="button quiet" id="logout-chatgpt" data-action="logout_chatgpt">Sign out</button></div>
+              <p class="helper detail">Optional and unofficial. Hanasu isn’t affiliated with OpenAI, and this sign-in could stop working at any time.</p><p class="helper detail" id="chatgpt-hint">No API key needed.</p><div class="chatgpt-account" id="logout-chatgpt-row" hidden><p class="helper row-text">Connected. No API key needed.</p><button type="button" class="button quiet" id="logout-chatgpt" data-action="logout_chatgpt">Sign out</button></div>
               <div id="chatgpt-code-help" role="status" hidden><p class="helper detail">Enter this code on the OpenAI page. It works for 15 minutes.</p><p class="sign-in-code" data-sign-in-code></p></div>
             </div>
             <div id="local-fields" class="provider-fields" hidden>
