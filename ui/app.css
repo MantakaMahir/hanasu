@@ -437,7 +437,7 @@ select:focus-visible, input:not([type="checkbox"], [type="range"], [type="radio"
 .file-queue-actions { display: flex; justify-content: flex-end; margin-top: .5rem; }
 
 /* Overlays */
-.toast { position: fixed; z-index: 2; bottom: 1.5rem; left: 50%; max-width: min(28rem, calc(100% - 2rem)); padding: .5rem 1rem; color: var(--foreground); background: var(--surface-raised); border: 1px solid var(--border); border-radius: 99rem; box-shadow: 0 8px 24px rgb(0 0 0 / .3); font-size: .875rem; transform: translateX(-50%); animation: toast-in .18s var(--ease-out); }
+.toast { position: fixed; z-index: 2; inset: auto auto 1.5rem 50%; margin: 0; max-width: min(28rem, calc(100% - 2rem)); padding: .5rem 1rem; color: var(--foreground); background: var(--surface-raised); border: 1px solid var(--border); border-radius: 99rem; box-shadow: 0 8px 24px rgb(0 0 0 / .3); font-size: .875rem; transform: translateX(-50%); animation: toast-in .18s var(--ease-out); }
 .toast[data-failed="true"] { color: var(--danger); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, .5rem); } }
 dialog { width: min(34rem, calc(100% - 2rem)); color: var(--foreground); background: var(--surface); padding: 1.25rem; border: 1px solid var(--border-strong); border-radius: var(--radius); }

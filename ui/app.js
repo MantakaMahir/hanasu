@@ -239,6 +239,11 @@ function showToast(text, failed = false) {
   toast.textContent = text;
   toast.dataset.failed = String(failed);
   toast.hidden = false;
+  // Shown again as a popover, it sits above a dialog that opened after it.
+  if (toast.showPopover) {
+    if (toast.matches(":popover-open")) toast.hidePopover();
+    toast.showPopover();
+  }
   toastTimer = setTimeout(() => { toast.hidden = true; }, failed ? 6200 : 3000);
 }
 
