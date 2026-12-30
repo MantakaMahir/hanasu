@@ -75,7 +75,7 @@ Paste the whole block for your system. If you are upgrading from an older releas
 
 ### Update from inside Hanasu
 
-Starting with v0.4.4, Hanasu checks for updates when it starts. Open **About → App updates** to check manually, turn automatic checks off, or install an available update and restart. Ubuntu asks for system authorization. If you are on v0.4.3 or earlier, install the current release using the instructions above. Your settings and history carry forward. The Mac app doesn’t update itself yet: download the new DMG and replace the app.
+Hanasu checks for updates when it starts and every six hours. When a new version is out, a popup offers to install it and restart, and you can skip that version. Open **About → App updates** to check manually or turn automatic checks off. Ubuntu asks for system authorization. Versions before v0.8.1 show a short note instead of the popup, and you install from About. If you are on v0.4.3 or earlier, install the current release using the instructions above. Your settings and history carry forward. On a Mac, the popup downloads the new DMG in your browser, and you replace the app yourself.
 
 ### Mac, X11, and Wayland support
 
@@ -97,17 +97,17 @@ Hanasu offers three separate providers, as tabs in **Settings → Transcription*
 
 This is how Hanasu works out of the box.
 
-1. Open Hanasu, choose the language you speak, and select **Download**. The first model is small, about 40 MB for most languages. Nothing is downloaded until you ask.
-2. Dictate. It works without an internet connection from then on.
-3. To try another model, open **Settings → Transcription**. Each row shows its size, languages, and license. For English and nine other widely spoken languages, the larger model marked **More accurate** makes fewer mistakes than the small **Recommended** one.
+1. Open Hanasu, choose **On this computer**, and select **Download**. The first download is about 40 MB.
+2. Dictate. [TinyASR](https://github.com/dkaraush/tinyasr) hears which of 73 languages you speak. Each language downloads the first time you use it, about 35 MB, and works without an internet connection from then on.
+3. To try another model, open **Settings → Transcription**. Each row shows its size, languages, and license. For English and nine other widely spoken languages, the larger model marked **More accurate** makes fewer mistakes than TinyASR.
 
-If you speak more than one language, choose them under **Preferred languages** in Settings, and Hanasu recommends a model that knows them all.
+Hanasu tells languages apart best when it knows which ones to expect, so choose yours under **Preferred languages** in Settings. That matters most for short phrases, and for Kurdish, Kyrgyz, Burmese, Odia, and Punjabi, which it often takes for another language.
 
-The list has 116 open-source speech models. 38 small ones come from [TinyASR](https://github.com/dkaraush/tinyasr) and cover 73 languages between them. The other 78 come from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral, and run through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
+The list has 79 open-source speech models: TinyASR, and 78 from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral, and run through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
 
 Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`). Hanasu can use a catalog model that Handy already downloaded, and deleting it in Hanasu removes it for Handy too.
 
-![Hanasu on Ubuntu: Settings shows the offline speech model in use, a recommended one to download, and 114 more.](docs/screenshots/settings-linux.png)
+![Hanasu on Ubuntu: Settings shows the offline speech model in use, a more accurate one to download, and 77 more.](docs/screenshots/settings-linux.png)
 
 ### OpenAI-compatible endpoint
 
