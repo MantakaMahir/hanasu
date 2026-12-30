@@ -1,4 +1,4 @@
-use super::{APP_NAME, App, Event, TICK_MS, Tray, bind_events, prepare_data_dir};
+use super::{APP_NAME, AT_LOGIN, App, Event, TICK_MS, Tray, bind_events, prepare_data_dir};
 use crate::dashboard::{Command, Dashboard};
 use crate::delivery::{Delivery, Grab, PendingDelivery, Target};
 use crate::settings::wide;
@@ -59,7 +59,7 @@ pub(super) fn set_autostart(enabled: bool) -> Result<(), &'static str> {
         let value: Vec<_> = [u16::from(b'"')]
             .into_iter()
             .chain(exe.as_os_str().encode_wide())
-            .chain([u16::from(b'"'), 0])
+            .chain(wide(&format!("\" {AT_LOGIN}")))
             .collect();
         unsafe {
             RegSetKeyValueW(

@@ -56,6 +56,8 @@ const RELEASES_URL: &str = concat!(
     "/releases/tag/v",
     env!("CARGO_PKG_VERSION")
 );
+/// The argument Hanasu gets when the system starts it at login.
+const AT_LOGIN: &str = "--at-login";
 const LICENSE_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICENSE");
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 const PRO_URL: &str = "https://hanasu.gotiq.co/pricing/#pro";
@@ -161,6 +163,8 @@ fn release_notes() -> &'static [&'static str] {
             "When a new version is out, Hanasu asks if you want to update. You can skip a version.",
             "Setup now compares transcribing on this computer with ChatGPT, so you can choose.",
             "Hanasu Pro and About have their own pages in the sidebar.",
+            "New installs start with your computer, quietly in the background. Change it under Launch at login in Settings.",
+            "Clean up text with your ChatGPT sign-in while transcribing on this computer. Choose it in Styles, under Cleanup model.",
         ],
         "0.8.0" => &[
             "New installs transcribe on your own computer, with no account. If you use ChatGPT, nothing changes for you.",
@@ -684,7 +688,7 @@ impl App {
         let library_error = library.as_ref().err().copied();
         let saved = Settings::load();
         let settings_error = saved.as_ref().err().copied();
-        let settings = saved.unwrap_or_default();
+        let mut settings = saved.unwrap_or_default();
         let registered = settings
             .hotkey()
             .ok()
@@ -705,6 +709,9 @@ impl App {
             .then(|| update_from(&settings, existing_install))
             .flatten();
         let welcome = settings_error.is_none() && !existing_install;
+        if welcome && Package::current().is_some_and(Package::is_installed) {
+            settings.advanced.launch_at_login = true;
+        }
         let cleanup_hotkey = settings
             .cleanup_hotkey()
             .ok()
@@ -801,13 +808,15 @@ impl App {
         app.prune_saved_history();
         // Earlier releases kept a Codex helper here. Signing in no longer needs it.
         let _ = std::fs::remove_dir_all(app.data_dir.join("codex"));
-        if app.settings.provider == Provider::ChatGpt
+        if app.settings.uses_chatgpt()
             && let Err(error) = app.check_chatgpt()
         {
             app.chatgpt_connection = ChatGptConnection::Failed(error);
         }
         app.refresh_ready_status();
-        if !app.settings.start_hidden
+        // Starting with the computer shouldn't put a window in the way.
+        let at_login = !app.welcome && std::env::args().nth(1).as_deref() == Some(AT_LOGIN);
+        if !(app.settings.start_hidden || at_login)
             || app.registered[0].is_none()
             || !app.tray_visible()
             || app.update_from.is_some()
@@ -1091,8 +1100,8 @@ impl App {
     }
 
     fn check_chatgpt(&mut self) -> Result<(), &'static str> {
-        if self.settings.provider != Provider::ChatGpt {
-            return Err("Save ChatGPT as your transcription provider first.");
+        if !self.settings.uses_chatgpt() {
+            return Err("Choose ChatGPT for transcription or cleanup first.");
         }
         if self.chatgpt_sign_in.is_some()
             || matches!(
@@ -1118,8 +1127,8 @@ impl App {
         if self.update_installing {
             return Err("Wait for the Hanasu update to finish before signing out.");
         }
-        if self.settings.provider != Provider::ChatGpt {
-            return Err("Choose ChatGPT in Setup before signing out.");
+        if !self.settings.uses_chatgpt() {
+            return Err("Choose ChatGPT for transcription or cleanup before signing out.");
         }
         if !matches!(self.phase, Phase::Idle) {
             return Err("Wait for the current dictation before signing out of ChatGPT.");
@@ -1140,8 +1149,8 @@ impl App {
         if self.update_installing {
             return Err("Wait for the Hanasu update to finish before signing in.");
         }
-        if self.settings.provider != Provider::ChatGpt {
-            return Err("Choose ChatGPT in Setup first.");
+        if !self.settings.uses_chatgpt() {
+            return Err("Choose ChatGPT for transcription or cleanup before signing in.");
         }
         if !matches!(self.phase, Phase::Idle) || self.chatgpt_sign_in.is_some() {
             return Err("Wait for Hanasu to finish before signing in.");
@@ -1226,7 +1235,7 @@ impl App {
         drop(self.chatgpt_sign_in.take());
         self.chatgpt_connection = ChatGptConnection::Unchecked;
         self.chatgpt_account = None;
-        if self.settings.provider == Provider::ChatGpt {
+        if self.settings.uses_chatgpt() {
             if let Err(error) = self.check_chatgpt() {
                 self.set_chatgpt_connection(ChatGptConnection::Failed(error));
             }
@@ -1465,7 +1474,7 @@ impl App {
                 if first_ready && self.settings.check_updates_automatically {
                     self.check_update(false)?;
                 }
-                if self.settings.provider == Provider::ChatGpt
+                if self.settings.uses_chatgpt()
                     && matches!(self.chatgpt_connection, ChatGptConnection::Unchecked)
                 {
                     self.check_chatgpt()?;
@@ -1747,6 +1756,11 @@ impl App {
                     cleanup_engine: engine,
                     ..self.settings.clone()
                 })?;
+                if !self.settings.uses_chatgpt() {
+                    self.cancel_chatgpt_sign_in();
+                } else if matches!(self.chatgpt_connection, ChatGptConnection::Unchecked) {
+                    self.check_chatgpt()?;
+                }
                 self.refresh_dashboard();
             }
             Command::SelectTextModel { id } => {
@@ -3203,6 +3217,7 @@ impl App {
                 CleanupEngine::OnDevice => {
                     "Download an on-device text model and choose a prompt in Styles first."
                 }
+                CleanupEngine::ChatGpt => "Choose a style or a prompt in Styles first.",
             });
         }
         // Starred words go first, in case a provider reads only the start.

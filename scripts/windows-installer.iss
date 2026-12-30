@@ -36,6 +36,10 @@ Source: "..\target\windows-installer\MicrosoftEdgeWebview2Setup.exe"; Flags: don
 [Icons]
 Name: "{userprograms}\Hanasu"; Filename: "{app}\Hanasu.exe"; WorkingDir: "{app}"
 
+[Registry]
+; Hanasu adds this itself for Launch at login. Setup only removes it on uninstall.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Hanasu"; Flags: dontcreatekey uninsdeletevalue
+
 [Run]
 Filename: "{app}\Hanasu.exe"; Description: "Launch Hanasu"; Flags: postinstall nowait skipifsilent
 

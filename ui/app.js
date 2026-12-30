@@ -99,6 +99,7 @@ let searchTimer;
 let confirmAction;
 let providerQueued = false;
 let cleanupQueued = false;
+let cleanupEndpointChosen = false;
 let openApps = [];
 let promptQueued = false;
 let sentProviderKey = "";
@@ -492,10 +493,8 @@ function renderStyles() {
     ? "This shortcut is unavailable. Choose another shortcut."
     : "Press a key combination here. Press Delete to clear the shortcut.");
   showSetting("cleanup-shortcut", !state.shortcut_limit);
-  const builtIn = settings.provider === "chatgpt" && !endpoint;
-  // ChatGPT already does this, so nobody signed in needs to see model settings.
-  $("cleanup-details").hidden = builtIn;
-  if (changed("cleanup-details", builtIn)) $("cleanup-details").open = !builtIn;
+  // Someone who transcribes with ChatGPT already has cleanup, so the choice starts closed.
+  if (changed("cleanup-details", settings.provider)) $("cleanup-details").open = settings.provider !== "chatgpt" || Boolean(endpoint);
   $("style-explanation").textContent = state.can_clean_up
     ? "The model receives only the transcript text."
     : "Any OpenAI-compatible chat model works.";
@@ -928,17 +927,43 @@ function findModel(id) {
   return state.local_models.find((model) => model.id === id) || state.text_models.find((model) => model.id === id);
 }
 
+function cleanupEngine() {
+  const { cleanup_engine: engine, provider, cleanup_endpoint: endpoint } = state.settings;
+  if (engine === "chatgpt" || (engine === "on_device" && state.text_models.length > 0)) return engine;
+  // Without an endpoint, transcribing with ChatGPT also cleans up with it.
+  return provider === "chatgpt" && !endpoint && !cleanupEndpointChosen ? "chatgpt" : "endpoint";
+}
+
+function renderCleanupChatgpt(shown) {
+  $("cleanup-chatgpt").hidden = !shown;
+  if (!shown) return;
+  const { status, message } = state.chatgpt;
+  const step = chatgptSetup[status];
+  const signedIn = status === "signed_in";
+  $("cleanup-chatgpt-status").textContent = state.chatgpt_code ? "Enter this code on the OpenAI page. It works for 15 minutes."
+    : signedIn ? `Connected${state.chatgpt_account?.email ? ` as ${state.chatgpt_account.email}` : ""}.`
+      : step.description || message;
+  const button = $("cleanup-chatgpt-action");
+  // Signing out also stops transcription there, so that stays in Settings.
+  button.hidden = signedIn ? state.settings.provider === "chatgpt" : !step.action;
+  button.dataset.action = signedIn ? "logout_chatgpt" : step.action || "";
+  button.textContent = signedIn ? "Sign out" : step.button || "";
+  button.disabled = phase !== "idle";
+}
+
 function renderTextModels() {
   const available = state.text_models.length > 0;
-  const onDevice = available && state.settings.cleanup_engine === "on_device";
+  const engine = cleanupEngine();
+  const onDevice = engine === "on_device";
   $("cleanup-engine").options[0].disabled = !available;
-  if (document.activeElement !== $("cleanup-engine")) $("cleanup-engine").value = onDevice ? "on_device" : "endpoint";
+  if (document.activeElement !== $("cleanup-engine")) $("cleanup-engine").value = engine;
   $("cleanup-engine").disabled = phase !== "idle";
   $("text-model-fields").hidden = !onDevice;
-  $("cleanup-form").hidden = onDevice;
+  $("cleanup-form").hidden = engine !== "endpoint";
+  renderCleanupChatgpt(engine === "chatgpt");
   const model = state.text_models.find((item) => item.id === state.settings.text_model);
   $("cleanup-engine-hint").textContent = !available
-    ? "This processor can’t run cleanup models. Use an endpoint instead."
+    ? "This processor can’t run cleanup models. Use ChatGPT or an online model instead."
     : !onDevice ? "If cleanup fails, the original text is kept."
     : !model ? "Download a model, then select it. Private and offline."
       : !model.installed ? `Download ${model.name} again to use it, or choose another model.`
@@ -1528,7 +1553,7 @@ function handleAction(button) {
       askConfirmation("Remove the saved cleanup API key?", "Hanasu will stop using this key for the cleanup endpoint.", "Remove key", () => send(action));
       break;
     case "logout_chatgpt":
-      askConfirmation("Sign out of ChatGPT?", "Hanasu will forget this ChatGPT sign-in. Sign in again to use ChatGPT dictation.", "Sign out", () => send(action));
+      askConfirmation("Sign out of ChatGPT?", "Hanasu will forget this ChatGPT sign-in. Sign in again to use ChatGPT.", "Sign out", () => send(action));
       break;
     case "disconnect_cleanup":
       askConfirmation("Disconnect the cleanup endpoint?", "Your prompts will stay saved. Dictation will use the original transcript.", "Disconnect", () => submitCleanup(true));
@@ -1898,7 +1923,10 @@ $("style-options").addEventListener("change", (event) => {
   const [style, id] = event.target.value.split(":");
   send("select_prompt", { style, custom_id: id ? Number(id) : null });
 });
-$("cleanup-engine").addEventListener("change", () => send("save_cleanup_engine", { engine: $("cleanup-engine").value }));
+$("cleanup-engine").addEventListener("change", () => {
+  cleanupEndpointChosen = $("cleanup-engine").value === "endpoint";
+  send("save_cleanup_engine", { engine: $("cleanup-engine").value });
+});
 $("cleanup-strength").addEventListener("change", () => send("save_cleanup_strength", { strength: $("cleanup-strength").value }));
 $("text-models").addEventListener("change", (event) => {
   if (event.target.name === "text-model") send("select_text_model", { id: event.target.value });
@@ -2031,6 +2059,7 @@ function renderWelcome() {
   const system = state.system_shortcut;
   const key = system || state.settings.shortcut;
   $("welcome-shortcut").parentElement.hidden = !key || (Boolean(state.shortcut_limit) && !system);
+  $("welcome-login").hidden = !state.settings.advanced.launch_at_login;
   $("welcome-change-shortcut").hidden = Boolean(state.shortcut_limit) && system === null;
   $("welcome-shortcut").textContent = shownShortcut(key || "").replaceAll("+", " + ");
   $("welcome-shortcut-text").textContent = state.shortcut_limit && !system

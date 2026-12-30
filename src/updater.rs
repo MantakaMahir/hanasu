@@ -66,6 +66,15 @@ impl Package {
         }
     }
 
+    /// A copy that stays where it is, so it can start with the computer.
+    pub fn is_installed(self) -> bool {
+        #[cfg(windows)]
+        let portable = self == Self::Portable;
+        #[cfg(not(windows))]
+        let portable = false;
+        !portable
+    }
+
     fn asset(self) -> &'static str {
         match self {
             #[cfg(windows)]

@@ -365,7 +365,12 @@
           <div class="panel form-panel" aria-labelledby="cleanup-title">
             <p id="cleanup-engine-hint">If cleanup fails, the original is kept.</p>
             <label class="field-label" for="cleanup-engine">Run cleanup with</label>
-            <select id="cleanup-engine"><option value="on_device">This computer</option><option value="endpoint">ChatGPT or an online model</option></select>
+            <select id="cleanup-engine"><option value="on_device">This computer</option><option value="chatgpt">ChatGPT sign-in (unofficial)</option><option value="endpoint">An online model with an API key</option></select>
+            <div id="cleanup-chatgpt" hidden>
+              <p class="helper detail">No API key needed. Your text goes to OpenAI, and this sign-in could stop working at any time.</p>
+              <div class="chatgpt-account"><p class="helper row-text" id="cleanup-chatgpt-status" role="status"></p><button type="button" class="button outline" id="cleanup-chatgpt-action"></button></div>
+              <p class="sign-in-code" data-sign-in-code hidden></p>
+            </div>
             <div id="text-model-fields" hidden>
               <p class="helper detail">Bigger models are more careful but slower.</p>
               <div id="text-models" class="list model-list" role="radiogroup" aria-label="On-device text models"></div>
@@ -468,7 +473,7 @@
             <h2 class="group-heading" id="general-title">General</h2>
             <div class="panel settings-group" aria-labelledby="general-title">
               <div class="setting-row"><label for="app-theme">Theme</label><select id="app-theme" disabled><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
-              <label class="switch-row setting-row"><span><strong>Launch at login</strong></span><input id="launch-at-login" type="checkbox" role="switch"></label>
+              <label class="switch-row setting-row"><span><strong>Launch at login</strong><small>Starts quietly in the background.</small></span><input id="launch-at-login" type="checkbox" role="switch"></label>
             </div>
             <h2 class="group-heading" id="sync-title">Sync</h2>
             <div class="panel settings-group" id="sync-panel" aria-labelledby="sync-title">
@@ -640,6 +645,7 @@
       <p id="welcome-shortcut-text"></p>
       <p class="welcome-key"><kbd id="welcome-shortcut"></kbd></p>
       <div id="welcome-change-shortcut"><button type="button" class="button quiet welcome-link" data-go="settings" data-scroll="shortcut">Change shortcut</button></div>
+      <p class="helper" id="welcome-login" hidden>Hanasu starts quietly when you log in. You can turn that off in Settings.</p>
     </div>
     <footer class="welcome-footer">
       <button type="button" class="button primary welcome-next" id="welcome-next"></button>
