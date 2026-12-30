@@ -160,6 +160,7 @@ fn release_notes() -> &'static [&'static str] {
             "TinyASR is the recommended model, and it splits long dictations into paragraphs.",
             "When a new version is out, Hanasu asks if you want to update. You can skip a version.",
             "Setup now compares transcribing on this computer with ChatGPT, so you can choose.",
+            "Hanasu Pro and About have their own pages in the sidebar.",
         ],
         "0.8.0" => &[
             "New installs transcribe on your own computer, with no account. If you use ChatGPT, nothing changes for you.",
