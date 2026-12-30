@@ -27,7 +27,7 @@ Inter (bundled, variable, `ui/fonts/inter.woff2`) carries headings, controls, an
 
 The shell keeps a fixed navigation rail and a scrollable work area. Below 710 CSS pixels the rail collapses to icon buttons without removing destinations.
 
-Home leads with the dictation panel: the shortcut as keycaps, the ChatGPT status, and the trial button. Its signature is the waveform mark on the right, which turns lavender-blue and the panel border lights up while recording. Below sit three usage numbers in one panel divided by hairlines, then recent dictations. Setup, Settings, and About use the same grouped rows. Motion is limited to 150 to 250 ms state transitions.
+Home leads with the dictation panel: the shortcut as keycaps, the transcription status, and the trial button. Its signature is the waveform mark on the right, which turns lavender-blue and the panel border lights up while recording. Below sit three usage numbers in one panel divided by hairlines, then recent dictations. Setup, Settings, and About use the same grouped rows. Motion is limited to 150 to 250 ms state transitions.
 
 ## Outside the dashboard
 
