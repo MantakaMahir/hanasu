@@ -30,7 +30,7 @@
           const who = body.plan === "business"
             ? `Hanasu for Business, ${body.seats} ${body.seats === 1 ? "person" : "people"}`
             : "Hanasu Pro";
-          say(`Here is your key for ${who}. In Hanasu, open Settings → Hanasu Pro and paste it. Keep your Paddle receipt: its transaction ID brings this key back.`);
+          say(`Here is your key for ${who}. In Hanasu, open Hanasu Pro in the sidebar and paste it. Before v0.8.1, it’s under Settings. Keep your Paddle receipt: its transaction ID brings this key back.`);
           return;
         }
         // A payment can take a few seconds to finish.
