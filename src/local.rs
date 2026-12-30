@@ -465,13 +465,23 @@ mod tests {
         )));
     }
 
-    /// Downloads real models, so CI runs it on its own with `-- --ignored`.
+    /// Downloads real models, so CI runs these on their own with `-- --ignored`.
     #[test]
     #[ignore = "downloads about 80 MB"]
     fn downloads_transcribes_and_deletes_real_models() {
+        check_real_models(&["moonshine-tiny", "whisper-tiny"]);
+    }
+
+    #[test]
+    #[ignore = "downloads about 40 MB"]
+    fn downloads_transcribes_and_deletes_a_tinyasr_model() {
+        check_real_models(&["tinyasr-en-ru-uk"]);
+    }
+
+    fn check_real_models(ids: &[&str]) {
         let wav = include_bytes!("../tests/fixtures/jfk.wav");
         let vocabulary = ["Americans".to_owned()];
-        for id in ["moonshine-tiny", "whisper-tiny"] {
+        for id in ids {
             let model = find(id).unwrap();
             let already_installed = installed(model);
             let mut received = 0;
@@ -480,7 +490,7 @@ mod tests {
             })
             .unwrap();
             assert!(installed(model));
-            assert!(already_installed || received == model.size);
+            assert!(already_installed || received == model.download_size());
 
             let text = transcribe(model, wav, &vocabulary, &["en".to_owned()])
                 .unwrap()
