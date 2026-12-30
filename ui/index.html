@@ -592,6 +592,10 @@
     <div class="welcome-step" data-step="1" hidden>
       <p class="welcome-eyebrow" id="welcome-setup-eyebrow"></p>
       <h2 id="welcome-sign-title"></h2>
+      <div class="welcome-plans welcome-providers" id="welcome-providers" role="radiogroup" aria-label="How to transcribe">
+        <button type="button" class="welcome-plan" role="radio" data-welcome-provider="local"><span class="welcome-plan-name">Recommended</span><strong>On this computer</strong><span class="welcome-point good">Private: your voice never leaves it</span><span class="welcome-point good">Works offline, with no account</span><span class="welcome-point bad">Can make more mistakes</span></button>
+        <button type="button" class="welcome-plan" role="radio" data-welcome-provider="chatgpt"><span class="welcome-plan-name">Unofficial</span><strong>ChatGPT</strong><span class="welcome-point good">Usually more accurate</span><span class="welcome-point good">Nothing to download, and text cleanup works right away</span><span class="welcome-point bad">Needs internet, and OpenAI gets your audio</span><span class="welcome-point bad">OpenAI doesn’t support it, so it may stop working</span></button>
+      </div>
       <p id="welcome-connect-text"></p>
       <p class="helper" data-sign-in-code hidden></p>
       <label class="speech-language" data-speech-language hidden>I speak <select autocomplete="off"></select></label>

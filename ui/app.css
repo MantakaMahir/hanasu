@@ -639,6 +639,21 @@ dialog h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .welcome-plan[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--foreground); }
 .welcome-plan-name { font-size: .8125rem; color: var(--secondary); }
 .welcome-plan strong { font-size: 1.0625rem; font-weight: 500; }
+.welcome:has(.welcome-step:not([hidden]) .welcome-providers:not([hidden])) { width: min(40rem, calc(100% - 2rem)); }
+.welcome-providers { grid-template-columns: 1fr 1fr; }
+.welcome-providers[hidden] { display: none; }
+.welcome-providers .welcome-plan { align-content: start; gap: .375rem; text-align: start; }
+.welcome-providers .welcome-plan strong { margin-bottom: .25rem; }
+.welcome-point { display: flex; gap: .5rem; font-size: .875rem; line-height: 1.25rem; color: var(--secondary); }
+.welcome-point::before { flex: none; width: .75rem; text-align: center; font-weight: 500; }
+.welcome-point.good::before { content: "+" / "Good:"; color: var(--accent-text); }
+.welcome-point.bad::before { content: "–" / "Bad:"; }
+.welcome-providers .welcome-plan:disabled { opacity: .6; cursor: default; }
+@media (max-height: 640px) {
+  .welcome:has(.welcome-step:not([hidden]) .welcome-providers:not([hidden])) { padding-block: 2.25rem 1rem; }
+  .welcome:has(.welcome-step:not([hidden]) .welcome-providers:not([hidden])) .welcome-footer { gap: .25rem; margin-top: 1rem; }
+  .welcome-step:has(.welcome-providers:not([hidden])) { gap: .5rem; min-height: 0; }
+}
 .welcome-key { margin-top: .5rem; }
 .welcome-key kbd { font-size: 1.125rem; padding: .5rem 1rem; }
 .welcome-footer { display: grid; gap: .75rem; margin-top: 1.5rem; }

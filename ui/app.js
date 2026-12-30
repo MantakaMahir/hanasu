@@ -1993,16 +1993,22 @@ function renderWelcome() {
   const local = state.settings.provider === "local";
   const step = setupStep();
   const name = chatgpt && (state.chatgpt_account?.name || state.chatgpt_account?.email);
-  $("welcome-setup-eyebrow").textContent = local ? "First, one download" : "First, sign in";
-  $("welcome-sign-title").textContent = status.ready ? local ? "You’re ready." : "You’re in." : local ? "Your voice stays\non this computer." : "Sign in to\nstart dictating.";
+  $("welcome-setup-eyebrow").textContent = "You can switch any time in Settings.";
+  $("welcome-sign-title").textContent = status.ready ? local ? "You’re ready." : "You’re in." : "Choose how your speech becomes text.";
+  $("welcome-providers").hidden = Boolean(status.ready);
+  document.querySelectorAll("[data-welcome-provider]").forEach((card) => {
+    card.setAttribute("aria-checked", String(card.dataset.welcomeProvider === state.settings.provider));
+    card.disabled = providerPending || ["checking", "signing_out"].includes(state.chatgpt.status);
+  });
   const connect = $("welcome-connect-text");
   if (status.ready && name) connect.replaceChildren("Signed in as ", el("strong", "", name), ".");
   else if (local) connect.textContent = status.ready ? "Hanasu turns speech into text on this computer."
     : step.progress ? `Downloading… ${step.progress}. You can carry on while it finishes.`
-      : "A speech model turns it into text right here. No account needed.";
+      : "";
   else connect.textContent = status.ready ? "Your transcription service is ready."
-    : chatgpt ? "Use your ChatGPT account. No API key needed." : "Finish setting up your transcription service in Settings.";
-  document.querySelectorAll('.welcome-plan').forEach((plan) => plan.setAttribute("aria-checked", String(plan.dataset.plan === welcomePlan)));
+    : chatgpt ? step?.status === "sign_in_required" ? "" : status.error || step?.description || "" : "Finish setting up your transcription service in Settings.";
+  connect.hidden = !connect.textContent;
+  document.querySelectorAll("[data-plan]").forEach((plan) => plan.setAttribute("aria-checked", String(plan.dataset.plan === welcomePlan)));
   let label = "Continue";
   welcomeNext = advance;
   if (welcomeStep === 0) label = "Get started";
@@ -2037,7 +2043,14 @@ function renderWelcome() {
 $("welcome-next").addEventListener("click", () => welcomeNext());
 $("welcome-back").addEventListener("click", () => { welcomeStep = Math.max(0, welcomeStep - 1); renderWelcome(); });
 $("welcome-skip").addEventListener("click", () => $("welcome-dialog").close());
-document.querySelectorAll(".welcome-plan").forEach((plan) => plan.addEventListener("click", () => { welcomePlan = plan.dataset.plan; renderWelcome(); }));
+document.querySelectorAll("[data-plan]").forEach((plan) => plan.addEventListener("click", () => { welcomePlan = plan.dataset.plan; renderWelcome(); }));
+document.querySelectorAll("[data-welcome-provider]").forEach((card) => card.addEventListener("click", () => {
+  const provider = card.dataset.welcomeProvider;
+  if (providerPending || provider === state.settings.provider) return;
+  providerPending = true;
+  send("save_provider", { update: provider === "local" ? { provider, model: selectedLocalModel()?.id || recommendedModel() } : { provider }, key: "" });
+  renderWelcome();
+}));
 // Leaving for Settings or a license key ends onboarding there.
 $("welcome-dialog").addEventListener("click", (event) => {
   if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
