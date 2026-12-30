@@ -801,6 +801,7 @@ function modelRow(model, chosen, group = "local-model") {
   title.append(el("strong", "", model.name));
   const languages = !model.languages.length ? "Many languages" : model.languages.length === 1 ? languageName(model.languages[0]) : `${model.languages.length} languages`;
   if (group === "text-model" ? model.recommended : model.id === recommendedModel()) title.append(el("span", "model-badge", "Recommended"));
+  else if (group !== "text-model" && model.id === starterModel()?.id) title.append(el("span", "model-badge", "Fast start"));
   const meta = `${formatSize(model.size)} · ${languages}`;
   // Downloaded: one line. To download: name over what it's good at, size by the button.
   text.append(title);
@@ -834,13 +835,33 @@ function modelRow(model, chosen, group = "local-model") {
   return row;
 }
 
+function systemLanguage() {
+  const code = navigator.language.split("-")[0].toLowerCase();
+  return { nb: "no", nn: "no", tl: "fil", iw: "he", in: "id" }[code] || code;
+}
+
+function spokenLanguages() {
+  const chosen = state.settings.dictation.languages;
+  return chosen.length ? chosen : [systemLanguage()];
+}
+
+const covers = (model) => !model.languages.length || spokenLanguages().every((code) => model.languages.includes(code));
+
+// The small model a new user can start with in seconds.
+function starterModel() {
+  return state.local_models.find((model) => model.engine === "tinyasr" && covers(model)) || findModel(recommendedModel());
+}
+
+// Languages where a bigger model makes clearly fewer mistakes than tinyasr, by tinyasr's own benchmark.
+const biggerIsBetter = new Set(["de", "en", "es", "fr", "it", "ja", "nl", "pt", "ru", "uk"]);
+
 // One model to recommend, for the languages the user speaks (or the system's, when set to automatic).
 // The catalog marks most models recommended, so that flag only narrows the field.
 function recommendedModel() {
-  const chosen = state.settings.dictation.languages;
-  const languages = chosen.length ? chosen : [navigator.language.slice(0, 2).toLowerCase()];
+  const languages = spokenLanguages();
+  const small = state.local_models.find((model) => model.engine === "tinyasr" && covers(model));
+  if (small && !languages.every((code) => biggerIsBetter.has(code))) return small.id;
   const models = state.local_models.filter((model) => model.recommended);
-  const covers = (model) => !model.languages.length || languages.every((code) => model.languages.includes(code));
   if (languages.every((code) => code === "en") && models.some((model) => model.id === "parakeet-unified-en-0.6b")) return "parakeet-unified-en-0.6b";
   return (models.find((model) => covers(model) && model.size < 1e9) || models.find(covers) || state.local_models.find((model) => model.id === "whisper-large-v3-turbo"))?.id;
 }
@@ -868,13 +889,12 @@ function renderLocalModels() {
     return;
   }
   const pick = recommendedModel();
-  const recommended = state.local_models.filter((model) => model.id === pick || model.installed);
+  const starter = starterModel()?.id;
+  const recommended = state.local_models.filter((model) => model.id === pick || model.id === starter || model.installed);
   recommended.sort((a, b) => Number(b.id === pick) - Number(a.id === pick) || Number(b.installed) - Number(a.installed));
   // Models for the user's languages first, then smaller (faster) before bigger.
-  const chosenLanguages = state.settings.dictation.languages.length ? state.settings.dictation.languages : [navigator.language.slice(0, 2).toLowerCase()];
-  const fits = (model) => !model.languages.length || chosenLanguages.every((code) => model.languages.includes(code));
-  const others = state.local_models.filter((model) => model.id !== pick && !model.installed)
-    .sort((a, b) => Number(fits(b)) - Number(fits(a)) || Number(b.recommended) - Number(a.recommended) || a.size - b.size);
+  const others = state.local_models.filter((model) => !recommended.includes(model))
+    .sort((a, b) => Number(covers(b)) - Number(covers(a)) || Number(b.recommended) - Number(a.recommended) || a.size - b.size);
   $("local-models").replaceChildren(...recommended.map((model) => modelRow(model, chosen)));
   $("local-models-more").replaceChildren(...others.map((model) => modelRow(model, chosen)));
   $("local-more-label").textContent = `More models (${others.length})`;
@@ -921,21 +941,46 @@ function providerStatus() {
   return { label: "URL saved", ready: true };
 }
 
-function renderChatgptSetup() {
+// What is left to do before dictating, for Home and the welcome screens. Null when nothing is.
+function setupStep() {
+  if (providerStatus().ready || state.settings.provider === "custom") return null;
+  if (state.settings.provider === "chatgpt") return { ...chatgptSetup[state.chatgpt.status], status: state.chatgpt.status };
+  const download = state.model_download;
+  const downloading = download && state.local_models.find((model) => model.id === download.id);
+  if (downloading) return {
+    status: "downloading", title: "Downloading your speech model…", description: "You can dictate as soon as it’s done.",
+    action: "cancel_model_download", button: "Cancel", icon: "close", progress: `${Math.floor(download.received * 100 / downloading.size)}%`,
+  };
+  const model = selectedLocalModel() || starterModel();
+  return {
+    status: "download", title: "Download a speech model", description: "It turns your voice into text on this computer. Your audio stays here, and you don’t need an account.",
+    action: "download_model", model: model.id, button: `Download (${formatSize(model.size)})`, icon: "download",
+  };
+}
+
+function downloadModel(id) {
+  const model = findModel(id);
+  const language = systemLanguage();
+  // English is told apart reliably. Hindi and Urdu, or Kazakh and Kyrgyz, are not.
+  const choose = model?.engine === "tinyasr" && model.languages.length > 1 && model.languages.includes(language)
+    && language !== "en" && !state.settings.dictation.languages.length;
+  send("download_model", choose ? { id, language } : { id });
+}
+
+function renderSetup() {
   document.querySelectorAll("[data-sign-in-code]").forEach((node) => {
     node.textContent = state.chatgpt_code || "";
     node.hidden = !state.chatgpt_code;
   });
   $("chatgpt-code-help").hidden = !state.chatgpt_code;
-  const status = state.chatgpt.status;
-  const chatgpt = state.settings.provider === "chatgpt";
-  const setup = chatgpt && status !== "signed_in";
-  const panel = $("chatgpt-setup");
+  const step = setupStep();
+  const setup = Boolean(step);
+  const panel = $("provider-setup");
   const primary = $("setup-action");
   const actionWasFocused = document.activeElement === primary;
   panel.hidden = !setup;
   $("dictation-hero").hidden = setup;
-  $("first-dictation-hint").hidden = !chatgpt || setup || state.history.length > 0 || !$("dictation-preview").hidden;
+  $("first-dictation-hint").hidden = state.settings.provider === "custom" || setup || state.history.length > 0 || !$("dictation-preview").hidden;
   document.querySelector(".metrics").hidden = state.metrics.words === 0;
   $("recent-dictations").hidden = setup && state.history.length === 0;
     if (!setup) {
@@ -944,23 +989,26 @@ function renderChatgptSetup() {
     return;
   }
 
-  const step = chatgptSetup[status];
-  const title = step.title;
+  const { status, title } = step;
   const description = state.chatgpt_code
     ? "Enter this code on the OpenAI page that opened in your browser. It works for 15 minutes. If the page says codes are turned off, turn on device code sign-in in ChatGPT under Settings → Security."
     : step.description || state.chatgpt.message;
   if ($("setup-title").textContent !== title) $("setup-title").textContent = title;
   if ($("setup-description").textContent !== description) $("setup-description").textContent = description;
+  $("setup-progress").hidden = !step.progress;
+  $("setup-progress").textContent = step.progress || "";
+  primary.dataset.model = step.model || "";
   primary.hidden = !step.action;
   const action = step.action || "";
   if (panel.dataset.state !== status || primary.dataset.action !== action) {
     primary.dataset.action = action;
-    $("setup-action-text").textContent = step.button || "";
     drawIcon($("setup-action-icon"), step.icon || "refresh");
   }
+  $("setup-action-text").textContent = step.button || "";
   panel.dataset.state = status;
-  primary.classList.toggle("primary", status !== "signing_in");
-  primary.classList.toggle("quiet", status === "signing_in");
+  const waiting = status === "signing_in" || status === "downloading";
+  primary.classList.toggle("primary", !waiting);
+  primary.classList.toggle("quiet", waiting);
   if (currentView === "home" && actionWasFocused && primary.hidden) {
     focusAfterChatgptSetup = true;
     $("content").focus({ preventScroll: true });
@@ -1220,7 +1268,7 @@ function renderState(next) {
     showProviderMessage(error, Boolean(error));
   }
   updateRecordButton();
-  renderChatgptSetup();
+  renderSetup();
   window.renderWords?.();
   saveQueued();
 }
@@ -1330,7 +1378,7 @@ function handleAction(button) {
       else send("toggle_recording");
       break;
     case "read_entry": send("read_entry", { id: Number(id) }); break;
-    case "download_model": send("download_model", { id: button.dataset.model }); break;
+    case "download_model": downloadModel(button.dataset.model); break;
     case "cancel_model_download": send("cancel_model_download"); break;
     case "delete_model": {
       const model = findModel(button.dataset.model);
@@ -1657,11 +1705,6 @@ document.addEventListener("click", (event) => {
   if (view && view !== currentView) focusAfterChatgptSetup = false;
   if (view && (currentView !== view || button.dataset.go)) showView(view);
   if (button.dataset.scroll) $(button.dataset.scroll).scrollIntoView({ block: "center" });
-  if (button.id === "setup-alternative") {
-    $("provider").value = "custom";
-    $("provider").dispatchEvent(new Event("input", { bubbles: true }));
-    $("endpoint-url").focus({ preventScroll: true });
-  }
   if (button.dataset.action) handleAction(button);
 });
 
@@ -1850,7 +1893,7 @@ $("entry-dialog").addEventListener("close", () => {
   currentEntry = null;
 });
 
-// Onboarding on a fresh install: welcome, sign in, plan, shortcut. Sign-in comes before the plans.
+// Onboarding on a fresh install: welcome, speech model (or sign-in), plan, shortcut.
 let welcomeStep = 0;
 let welcomeShown = false;
 let welcomeWasReady = null;
@@ -1867,28 +1910,37 @@ function renderWelcome() {
   }
   if (!$("welcome-dialog").open) return;
   const status = providerStatus();
-  // Signing in on the sign-in step moves on to the plans.
+  // Finishing the setup step moves on to the plans.
   if (welcomeStep === 1 && status.ready && welcomeWasReady === false) welcomeStep = 2;
   welcomeWasReady = Boolean(status.ready);
   const last = welcomeSteps.length - 1;
   welcomeSteps.forEach((step, index) => { step.hidden = index !== welcomeStep; });
   document.querySelectorAll(".welcome-dots i").forEach((dot, index) => dot.toggleAttribute("data-on", index === welcomeStep));
   $("welcome-back").hidden = welcomeStep === 0;
-  // Sign-in can't be skipped.
+  // Setup can't be skipped.
   $("welcome-skip").hidden = !status.ready || welcomeStep === last;
   const advance = () => { welcomeStep += 1; renderWelcome(); };
   const chatgpt = state.settings.provider === "chatgpt";
-  const name = state.chatgpt_account?.name || state.chatgpt_account?.email;
-  $("welcome-sign-title").textContent = status.ready ? "You’re in." : "Sign in to\nstart dictating.";
+  const local = state.settings.provider === "local";
+  const step = setupStep();
+  const name = chatgpt && (state.chatgpt_account?.name || state.chatgpt_account?.email);
+  $("welcome-setup-eyebrow").textContent = local ? "First, one download" : "First, sign in";
+  $("welcome-sign-title").textContent = status.ready ? local ? "You’re ready." : "You’re in." : local ? "Your voice stays\non this computer." : "Sign in to\nstart dictating.";
   const connect = $("welcome-connect-text");
   if (status.ready && name) connect.replaceChildren("Signed in as ", el("strong", "", name), ".");
+  else if (local) connect.textContent = status.ready ? "Hanasu turns speech into text on this computer."
+    : step.progress ? `Downloading… ${step.progress}. You can carry on while it finishes.`
+      : "A speech model turns it into text right here. No account needed.";
   else connect.textContent = status.ready ? "Your transcription service is ready."
     : chatgpt ? "Use your ChatGPT account. No API key needed." : "Finish setting up your transcription service in Settings.";
   document.querySelectorAll('.welcome-plan').forEach((plan) => plan.setAttribute("aria-checked", String(plan.dataset.plan === welcomePlan)));
   let label = "Continue";
   welcomeNext = advance;
   if (welcomeStep === 0) label = "Get started";
-  else if (welcomeStep === 1 && !status.ready) {
+  else if (welcomeStep === 1 && step?.status === "download") {
+    label = step.button;
+    welcomeNext = () => downloadModel(step.model);
+  } else if (welcomeStep === 1 && !status.ready && step?.status !== "downloading") {
     label = chatgpt && status.action ? status.button : "Open Settings";
     welcomeNext = () => {
       if (chatgpt && status.action) send(status.action);
@@ -1922,7 +1974,7 @@ $("welcome-dialog").addEventListener("click", (event) => {
   if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
 });
 $("welcome-dialog").addEventListener("close", () => send("dismiss_welcome"));
-// Esc can't skip sign-in.
+// Esc can't skip setup.
 $("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
 
 window.hanasuReceive = ({ type, data }) => {
@@ -1947,6 +1999,10 @@ window.hanasuReceive = ({ type, data }) => {
       if (state?.model_download) state.model_download.received = data.received;
       const progress = $(`model-progress-${data.id}`);
       if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;
+      if (state) {
+        renderSetup();
+        renderWelcome();
+      }
       break;
     }
     case "entry":

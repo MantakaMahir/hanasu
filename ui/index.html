@@ -58,14 +58,15 @@
               <span title="Estimated against typing at 40 words per minute"><strong id="saved">0 min</strong> faster than typing</span>
             </section>
           </header>
-          <section id="chatgpt-setup" class="setup-panel" aria-labelledby="setup-title" hidden>
+          <section id="provider-setup" class="setup-panel" aria-labelledby="setup-title" hidden>
             <span class="setup-symbol" data-icon="mic"></span>
             <div class="setup-copy" role="status" aria-atomic="true">
-              <h2 id="setup-title">Checking your ChatGPT sign-in…</h2>
-              <p id="setup-description">Hanasu is checking for a saved ChatGPT sign-in.</p>
+              <h2 id="setup-title"></h2>
+              <p id="setup-description"></p>
               <p class="sign-in-code" data-sign-in-code hidden></p>
             </div>
             <div class="setup-actions">
+              <span class="helper model-progress" id="setup-progress" hidden></span>
               <button type="button" class="button primary" id="setup-action" hidden><span id="setup-action-icon" data-icon="arrow"></span><span id="setup-action-text"></span></button>
               <button type="button" class="hero-link" id="setup-alternative" data-go="settings">Other ways to set up</button>
             </div>
@@ -588,7 +589,7 @@
       <p>Speak in any app. Your words land where you’re typing, cleaned up.</p>
     </div>
     <div class="welcome-step" data-step="1" hidden>
-      <p class="welcome-eyebrow">First, sign in</p>
+      <p class="welcome-eyebrow" id="welcome-setup-eyebrow"></p>
       <h2 id="welcome-sign-title"></h2>
       <p id="welcome-connect-text"></p>
       <p class="helper" data-sign-in-code hidden></p>
