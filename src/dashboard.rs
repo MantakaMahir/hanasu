@@ -60,9 +60,12 @@ pub enum Command {
     CancelChatgptSignIn,
     DownloadModel {
         id: String,
-        /// The language to dictate in from now on.
+        /// The language to dictate in from now on. Empty to detect it.
         #[serde(default)]
         language: Option<String>,
+        /// The computer's language, to expect until another one is heard.
+        #[serde(default)]
+        expected: Option<String>,
     },
     CancelModelDownload,
     DeleteModel {

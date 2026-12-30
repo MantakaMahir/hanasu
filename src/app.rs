@@ -15,6 +15,7 @@ use crate::settings::{
 };
 use crate::status::StatusWindow;
 use crate::textmodel;
+use crate::tiny;
 use crate::transcription::{PostProcess, Source, TextBackend, TranscriptionClient};
 use crate::updater::{self, Download, Package, Update};
 use crate::{transfer, words};
@@ -229,6 +230,13 @@ struct Transcript {
 
 type Feedback = Result<Option<Transcript>, &'static str>;
 
+struct ModelDownload {
+    id: &'static str,
+    received: u64,
+    size: u64,
+    cancelled: Arc<AtomicBool>,
+}
+
 enum Event {
     HotkeyPressed {
         id: u32,
@@ -279,6 +287,8 @@ enum Event {
     },
     /// The cleanup backend's answer for edit by voice, a quick edit, or the assistant.
     Rewritten(Result<String, &'static str>),
+    /// The dictation is in a language that has to be downloaded first.
+    LanguageDownload(String),
     /// The words heard so far, while recording with live preview on.
     LiveText(String),
     Sync(crate::sync::Message),
@@ -604,7 +614,7 @@ struct App {
     /// The code to type into the sign-in page, when it needs one.
     chatgpt_code: Option<String>,
     /// The on-device model being downloaded, and the flag that cancels it.
-    model_download: Option<(&'static str, u64, Arc<AtomicBool>)>,
+    model_download: Option<ModelDownload>,
     waker: Waker,
     level: Arc<AtomicU32>,
     loudness: audio::Loudness,
@@ -766,6 +776,12 @@ impl App {
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
         app.register_meeting_shortcut();
+        let waker = std::sync::Mutex::new(app.waker.clone());
+        tiny::on_download(move |language| {
+            if let Ok(waker) = waker.lock() {
+                waker.post(Event::LanguageDownload(language));
+            }
+        });
         #[cfg(windows)]
         app.watch_calls();
         app.prune_saved_history();
@@ -936,12 +952,16 @@ impl App {
                         "parameters": model.parameters,
                         "languages": model.languages,
                         "recommended": model.recommended,
-                        "size": model.download_size(),
+                        "size": if local::installed(model) {
+                            local::installed_size(model)
+                        } else {
+                            local::download_size(model, &self.settings.dictation.languages)
+                        },
                         "engine": model.engine,
                         "installed": local::installed(model),
                     })).collect::<Vec<_>>(),
                     "text_models": text_models_state(),
-                    "model_download": self.model_download.as_ref().map(|(id, received, _)| serde_json::json!({"id": id, "received": received})),
+                    "model_download": self.model_download.as_ref().map(|download| serde_json::json!({"id": download.id, "received": download.received, "size": download.size})),
                     "key_store": settings::KEY_STORE,
                     "platform": if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "Mac" } else { "Linux" },
                     "default_shortcut": settings::DEFAULT_SHORTCUT,
@@ -1411,19 +1431,36 @@ impl App {
             Command::SignInChatgpt => self.sign_in_chatgpt()?,
             Command::LogoutChatgpt => self.logout_chatgpt()?,
             Command::CancelChatgptSignIn => self.cancel_chatgpt_sign_in(),
-            Command::DownloadModel { id, language } => {
-                self.download_model(&id)?;
-                if let Some(language) = language {
-                    let mut settings = self.settings.clone();
-                    settings.dictation.languages = vec![language];
-                    settings.dictation.validate()?;
-                    self.update_settings(settings)?;
-                    self.refresh_dashboard();
+            Command::DownloadModel {
+                id,
+                language,
+                expected,
+            } => {
+                if self.model_download.is_none() {
+                    if let Some(language) = language {
+                        let mut settings = self.settings.clone();
+                        settings.dictation.languages = Some(language)
+                            .filter(|code| !code.is_empty())
+                            .into_iter()
+                            .collect();
+                        settings.dictation.validate()?;
+                        self.update_settings(settings)?;
+                    }
+                    if let Some(language) = self
+                        .settings
+                        .dictation
+                        .languages
+                        .first()
+                        .or(expected.as_ref())
+                    {
+                        tiny::expect(language);
+                    }
                 }
+                self.download_model(&id)?;
             }
             Command::CancelModelDownload => {
-                if let Some((_, _, cancelled)) = &self.model_download {
-                    cancelled.store(true, Ordering::Relaxed);
+                if let Some(download) = &self.model_download {
+                    download.cancelled.store(true, Ordering::Relaxed);
                 }
             }
             Command::DeleteModel { id } => self.delete_model(&id)?,
@@ -1493,6 +1530,7 @@ impl App {
                     }
                     self.prune_saved_history();
                     self.refresh_dashboard();
+                    self.download_languages();
                     Ok(())
                 })();
                 self.dashboard
@@ -2458,13 +2496,19 @@ impl App {
             return Err(textmodel::UNSUPPORTED);
         }
         let cancelled = Arc::new(AtomicBool::new(false));
-        self.model_download = Some((model.id.as_str(), 0, cancelled.clone()));
+        let languages = self.settings.dictation.languages.clone();
+        self.model_download = Some(ModelDownload {
+            id: &model.id,
+            received: 0,
+            size: local::download_size(model, &languages),
+            cancelled: cancelled.clone(),
+        });
         let waker = self.waker.clone();
         std::thread::Builder::new()
             .name("model-download".into())
             .spawn(move || {
                 let mut reported = Instant::now();
-                let result = local::download(model, &cancelled, &mut |received| {
+                let result = local::download(model, &languages, &cancelled, &mut |received| {
                     if reported.elapsed() >= Duration::from_millis(250) {
                         reported = Instant::now();
                         waker.post(Event::ModelProgress {
@@ -2486,6 +2530,18 @@ impl App {
         Ok(())
     }
 
+    /// Gets newly chosen languages ready before the first dictation in them. If this fails,
+    /// that dictation tries again.
+    fn download_languages(&mut self) {
+        if self.settings.provider == Provider::Local
+            && let Some(model) = self.local_model()
+            && local::installed(model)
+            && !local::complete(model, &self.settings.dictation.languages)
+        {
+            let _ = self.download_model(&model.id);
+        }
+    }
+
     fn delete_model(&mut self, id: &str) -> Result<(), &'static str> {
         if !matches!(self.phase, Phase::Idle) {
             return Err("Wait for the current dictation before deleting a model.");
@@ -2495,7 +2551,7 @@ impl App {
         if self
             .model_download
             .as_ref()
-            .is_some_and(|(active, ..)| *active == model.id)
+            .is_some_and(|download| download.id == model.id)
         {
             return Err("Cancel the download before deleting this model.");
         }
@@ -2673,10 +2729,10 @@ impl App {
                 }
             }
             Event::ModelProgress { id, received } => {
-                if let Some((active, progress, _)) = &mut self.model_download
-                    && *active == id
+                if let Some(download) = &mut self.model_download
+                    && download.id == id
                 {
-                    *progress = received;
+                    download.received = received;
                     self.dashboard.event(
                         "model_progress",
                         serde_json::json!({"id": id, "received": received}),
@@ -2742,6 +2798,15 @@ impl App {
                         false,
                         None,
                     );
+                }
+            }
+            Event::LanguageDownload(code) => {
+                if matches!(self.phase, Phase::Transcribing) {
+                    let name = settings::LANGUAGES
+                        .iter()
+                        .find(|(language, _)| *language == code)
+                        .map_or("the language", |(_, name)| name);
+                    self.show_status(&format!("Downloading {name}…"), false, None);
                 }
             }
             Event::LiveText(text) => {

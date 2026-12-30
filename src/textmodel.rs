@@ -447,7 +447,7 @@ mod tests {
         use std::sync::atomic::AtomicBool;
         let model = find("qwen3-0.6b").unwrap();
         let already_installed = local::installed(model);
-        local::download(model, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        local::download(model, &[], &AtomicBool::new(false), &mut |_| {}).unwrap();
         assert!(local::installed(model));
         let system = cleanup::system_prompt(&cleanup::instructions(Strength::Standard));
         let input =

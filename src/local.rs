@@ -1,5 +1,5 @@
 //! On-device transcription with open-source models: Handy's catalog, and the much
-//! smaller tinyasr models in `tiny.rs`.
+//! smaller tinyasr in `tiny.rs`.
 //!
 //! Models are downloaded on request into the shared Hugging Face cache, the same
 //! place Handy keeps them, so a model either app downloaded is found by both.
@@ -53,19 +53,31 @@ pub struct CatalogModel {
     pub engine: Engine,
 }
 
-impl CatalogModel {
-    /// Files the model needs that other models use too.
-    fn shared(&self) -> &'static [CatalogModel] {
-        match self.engine {
-            Engine::Transcribe => &[],
-            Engine::Tinyasr => tiny::shared(),
-        }
+/// The files to download for `model`: its own, and what tinyasr needs for `languages`.
+fn files(model: &'static CatalogModel, languages: &[String]) -> Vec<&'static CatalogModel> {
+    let mut files = vec![model];
+    if model.engine == Engine::Tinyasr {
+        files.extend(tiny::shared());
+        files.extend(tiny::needed(languages));
     }
+    files
+}
 
-    /// The whole download, in bytes.
-    pub fn download_size(&self) -> u64 {
-        self.size + self.shared().iter().map(|file| file.size).sum::<u64>()
+/// The whole download, in bytes.
+pub fn download_size(model: &'static CatalogModel, languages: &[String]) -> u64 {
+    files(model, languages).iter().map(|file| file.size).sum()
+}
+
+/// What `model` takes on disk, in bytes.
+pub fn installed_size(model: &CatalogModel) -> u64 {
+    if model.engine == Engine::Transcribe {
+        return model.size;
     }
+    let files = tiny::shared().iter().chain(tiny::parts()).chain([model]);
+    files
+        .filter(|file| has_file(file))
+        .map(|file| file.size)
+        .sum()
 }
 
 #[derive(Deserialize)]
@@ -75,11 +87,13 @@ struct Catalog {
 
 pub fn catalog() -> &'static [CatalogModel] {
     static MODELS: OnceLock<Vec<CatalogModel>> = OnceLock::new();
-    MODELS.get_or_init(|| {
-        serde_json::from_str::<Catalog>(CATALOG)
-            .map(|catalog| catalog.models)
-            .unwrap_or_default()
-    })
+    MODELS.get_or_init(|| parse_catalog(CATALOG))
+}
+
+pub fn parse_catalog(json: &str) -> Vec<CatalogModel> {
+    serde_json::from_str::<Catalog>(json)
+        .map(|catalog| catalog.models)
+        .unwrap_or_default()
 }
 
 pub fn find(id: &str) -> Option<&'static CatalogModel> {
@@ -114,24 +128,34 @@ pub fn model_path(model: &CatalogModel) -> Option<PathBuf> {
 }
 
 pub fn installed(model: &CatalogModel) -> bool {
-    has_file(model) && model.shared().iter().all(has_file)
+    has_file(model)
+        && match model.engine {
+            Engine::Transcribe => true,
+            Engine::Tinyasr => has_file(&tiny::shared()[0]) && tiny::parts().iter().any(has_file),
+        }
 }
 
-fn has_file(model: &CatalogModel) -> bool {
+/// Whether everything `model` needs for `languages` is here.
+pub fn complete(model: &'static CatalogModel, languages: &[String]) -> bool {
+    files(model, languages).into_iter().all(has_file)
+}
+
+pub fn has_file(model: &CatalogModel) -> bool {
     model_path(model)
         .and_then(|path| fs::metadata(path).ok())
         .is_some_and(|metadata| metadata.is_file() && metadata.len() == model.size)
 }
 
-/// Downloads `model` and what it needs into the shared cache, verifying sizes and
-/// SHA-256. `progress` receives the bytes ready so far, up to `download_size`.
+/// Downloads `model` and what it needs for `languages` into the shared cache, verifying
+/// sizes and SHA-256. `progress` receives the bytes ready so far, up to `download_size`.
 pub fn download(
-    model: &CatalogModel,
+    model: &'static CatalogModel,
+    languages: &[String],
     cancelled: &AtomicBool,
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), &'static str> {
     let mut ready = 0;
-    for file in model.shared().iter().chain([model]) {
+    for file in files(model, languages) {
         download_file(file, cancelled, &mut |received| progress(ready + received))?;
         ready += file.size;
         progress(ready);
@@ -139,11 +163,18 @@ pub fn download(
     Ok(())
 }
 
-fn download_file(
+pub fn download_file(
     model: &CatalogModel,
     cancelled: &AtomicBool,
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), &'static str> {
+    // A dictation may need the same language that Setup is downloading.
+    static TINYASR: Mutex<()> = Mutex::new(());
+    let _turn = (model.engine == Engine::Tinyasr).then(|| {
+        TINYASR
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    });
     if has_file(model) {
         return Ok(());
     }
@@ -235,12 +266,8 @@ pub fn delete(model: &CatalogModel) -> Result<(), &'static str> {
         }
     }
     delete_file(model)?;
-    // Another model may still need the shared files.
-    let needed = catalog()
-        .iter()
-        .any(|other| other.engine == model.engine && has_file(other));
-    if !needed {
-        for file in model.shared() {
+    if model.engine == Engine::Tinyasr {
+        for file in tiny::parts().iter().chain(tiny::shared()) {
             delete_file(file)?;
         }
     }
@@ -290,11 +317,8 @@ impl Loaded {
                 .map_err(|_| {
                     "Couldn't load the on-device model. Delete it in Setup and download it again."
                 }),
-            Engine::Tinyasr => {
-                let [vad, detector] = tiny::shared();
-                tiny::Recognizer::load(&path(model)?, &path(vad)?, &path(detector)?)
-                    .map(|recognizer| Self::Tiny(Box::new(recognizer)))
-            }
+            Engine::Tinyasr => tiny::Recognizer::load(&path(model)?)
+                .map(|recognizer| Self::Tiny(Box::new(recognizer))),
         }
     }
 }
@@ -365,7 +389,7 @@ pub fn transcribe(
                 .text
         }
         Loaded::Tiny(recognizer) => recognizer
-            .transcribe(&pcm, vocabulary, languages, &|| false)?
+            .transcribe(&pcm, vocabulary, languages, false, &|| false)?
             .unwrap_or_default(),
     };
     let text = text.trim();
@@ -399,7 +423,7 @@ pub fn preview(
             transcript.ok()?.text
         }
         Loaded::Tiny(recognizer) => recognizer
-            .transcribe(&pcm, vocabulary, languages, &|| cancel.is_cancelled())
+            .transcribe(&pcm, vocabulary, languages, true, &|| cancel.is_cancelled())
             .ok()??,
     };
     let text = text.trim();
@@ -445,7 +469,7 @@ mod tests {
             assert!(model.size > 0);
             let extension = match model.engine {
                 Engine::Transcribe => ".gguf",
-                Engine::Tinyasr => ".tzf.gz",
+                Engine::Tinyasr => ".bin.gz",
             };
             assert!(model.filename.ends_with(extension));
             assert!(!model.filename.contains("..") && !model.filename.contains('\\'));
@@ -471,6 +495,7 @@ mod tests {
     fn downloads_transcribes_and_deletes_real_models() {
         check_real_models(
             &["moonshine-tiny", "whisper-tiny"],
+            &[&["en"]],
             &[(0, "what your country can do for you")],
         );
     }
@@ -478,9 +503,11 @@ mod tests {
     #[test]
     #[ignore = "downloads about 40 MB"]
     fn downloads_transcribes_and_deletes_a_tinyasr_model() {
-        // tinyasr alone doesn't notice the last word when the recording starts right on it.
+        // With no language chosen, it has to hear that this is English. tinyasr alone
+        // doesn't notice the last word when the recording starts right on it.
         check_real_models(
-            &["tinyasr-en-ru-uk"],
+            &[tiny::ID],
+            &[&["en"], &[]],
             &[
                 (0, "what your country can do for you"),
                 (161_333, "country"),
@@ -489,7 +516,7 @@ mod tests {
     }
 
     /// `expected`: a sample of the clip to start from, and words that must be heard.
-    fn check_real_models(ids: &[&str], expected: &[(usize, &str)]) {
+    fn check_real_models(ids: &[&str], languages: &[&[&str]], expected: &[(usize, &str)]) {
         // A model can't be deleted while another test is transcribing.
         static TURN: Mutex<()> = Mutex::new(());
         let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -516,20 +543,23 @@ mod tests {
             let model = find(id).unwrap();
             let already_installed = installed(model);
             let mut received = 0;
-            download(model, &AtomicBool::new(false), &mut |bytes| {
+            let size = download_size(model, &[]);
+            download(model, &[], &AtomicBool::new(false), &mut |bytes| {
                 received = bytes
             })
             .unwrap();
-            assert!(installed(model));
-            assert!(already_installed || received == model.download_size());
+            assert!(installed(model) && complete(model, &[]));
+            assert!(already_installed || received == size);
 
-            for (start, words) in expected {
-                let wav = wav_from(*start);
-                let text = transcribe(model, &wav, &vocabulary, &["en".to_owned()])
-                    .unwrap()
-                    .unwrap_or_default()
-                    .to_lowercase();
-                assert!(text.contains(words), "{id} from {start}: {text}");
+            for chosen in languages {
+                let chosen = chosen.iter().map(|code| (*code).into()).collect::<Vec<_>>();
+                for (start, words) in expected {
+                    let text = transcribe(model, &wav_from(*start), &vocabulary, &chosen)
+                        .unwrap()
+                        .unwrap_or_default()
+                        .to_lowercase();
+                    assert!(text.contains(words), "{id} {chosen:?} from {start}: {text}");
+                }
             }
 
             if !already_installed {

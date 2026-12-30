@@ -220,7 +220,7 @@ mod tests {
         writer.finish().unwrap();
 
         let already = installed();
-        local::download(model(), &AtomicBool::new(false), &mut |_| {}).unwrap();
+        local::download(model(), &[], &AtomicBool::new(false), &mut |_| {}).unwrap();
         let turns = turns(&track, &AtomicBool::new(false)).unwrap();
         assert!(!turns.is_empty(), "no speech found");
         let spoken: u64 = turns.iter().map(|turn| turn.end_ms - turn.start_ms).sum();

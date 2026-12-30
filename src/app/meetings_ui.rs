@@ -1582,7 +1582,7 @@ impl App {
         let waker = self.waker.clone();
         spawn("speaker-model", move || {
             let mut reported = 0;
-            let result = crate::local::download(speakers::model(), &flag, &mut |received| {
+            let result = crate::local::download(speakers::model(), &[], &flag, &mut |received| {
                 if received >= reported + 2 * 1024 * 1024 {
                     reported = received;
                     waker.post(Event::Meeting(Update::ModelProgress(received)));

@@ -4,6 +4,7 @@ use crate::library::Style;
 use crate::license::{self, License};
 use crate::local;
 use crate::textmodel;
+use crate::tiny;
 use crate::transcription::TextBackend;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use reqwest::Url;
@@ -534,6 +535,12 @@ impl StoredSettings {
         settings.advanced.validate()?;
         settings.dictation.validate()?;
         settings.normalize_active_language();
+        // Hanasu 0.8.0 listed the parts of tinyasr as separate models.
+        if let Some(model) = &mut settings.local_model
+            && model.starts_with("tinyasr-")
+        {
+            *model = tiny::ID.into();
+        }
         #[cfg(any(windows, test))]
         if settings.custom_endpoint.is_none() && has_legacy_key() {
             // Carry forward the previous endpoint only for existing users.
@@ -1271,6 +1278,11 @@ mod tests {
         );
         assert!(local.provider == Provider::Local);
         assert_eq!(local.local_model.as_deref(), Some("whisper-small"));
+        let tiny = load(
+            r#"{"provider":"local","local_model":"tinyasr-en-ru-uk"}"#,
+            false,
+        );
+        assert_eq!(tiny.local_model.as_deref(), Some("tinyasr"));
     }
 
     #[test]

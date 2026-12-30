@@ -812,13 +812,13 @@ function modelRow(model, chosen, group = "local-model") {
   text.append(title);
   if (model.installed) {
     row.classList.add("compact");
-    title.append(el("span", "helper", meta));
+    title.append(el("span", "helper", model.engine === "tinyasr" ? `${meta}, each downloaded on first use` : meta));
   } else if (model.description) text.append(el("span", "helper model-description", model.description));
   label.append(radio, text);
   const actions = el("div", "row-actions");
   const download = state.model_download;
   if (download?.id === model.id) {
-    const progress = el("span", "helper model-progress", `${Math.floor(download.received * 100 / model.size)}%`);
+    const progress = el("span", "helper model-progress", `${Math.floor(download.received * 100 / download.size)}%`);
     progress.id = `model-progress-${model.id}`;
     const cancel = el("button", "button quiet", "Cancel");
     cancel.type = "button";
@@ -845,12 +845,22 @@ function systemLanguage() {
   return { nb: "no", nn: "no", tl: "fil", iw: "he", in: "id" }[code] || code;
 }
 
-// Picked while setting up. It is saved with the download.
+// Picked while setting up, and saved with the download. Empty means any language.
 let setupLanguage = null;
+
+// Languages that tinyasr took for another one in most of our recordings, or that we had none of.
+const hardToHear = new Set(["ba", "ku", "ky", "my", "or", "pa", "si", "sq", "tk", "tt"]);
+
+// The language to dictate in, or "" to detect it.
+function speechLanguage() {
+  const system = systemLanguage();
+  const heard = state.local_models.some((model) => model.engine === "tinyasr" && model.languages.includes(system));
+  return setupLanguage ?? state.settings.dictation.languages[0] ?? (heard && !hardToHear.has(system) ? "" : system);
+}
 
 function spokenLanguages() {
   const chosen = state.settings.dictation.languages;
-  return setupLanguage ? [setupLanguage] : chosen.length ? chosen : [systemLanguage()];
+  return setupLanguage === null && chosen.length ? chosen : [speechLanguage() || systemLanguage()];
 }
 
 const covers = (model) => !model.languages.length || spokenLanguages().every((code) => model.languages.includes(code));
@@ -867,7 +877,7 @@ function biggerModel() {
 }
 
 // One model to recommend, for the languages the user speaks (or the system's, when set to automatic):
-// the small one that is ready in seconds, or a bigger one when no small model knows them all.
+// the small one that is ready in seconds, or a bigger one when it doesn't know them all.
 function recommendedModel() {
   return (state.local_models.find((model) => model.engine === "tinyasr" && covers(model)) || biggerModel())?.id;
 }
@@ -959,7 +969,7 @@ function setupStep() {
   const downloading = download && state.local_models.find((model) => model.id === download.id);
   if (downloading) return {
     status: "downloading", title: "Downloading your speech model…", description: "You can dictate as soon as it’s done.",
-    action: "cancel_model_download", button: "Cancel", icon: "close", progress: `${Math.floor(download.received * 100 / downloading.size)}%`,
+    action: "cancel_model_download", button: "Cancel", icon: "close", progress: `${Math.floor(download.received * 100 / download.size)}%`,
   };
   const model = (!setupLanguage && selectedLocalModel()) || findModel(recommendedModel());
   return {
@@ -970,20 +980,20 @@ function setupStep() {
 
 function downloadModel(id) {
   const model = findModel(id);
-  const language = setupLanguage || systemLanguage();
-  // English is told apart reliably. Hindi and Urdu, or Kazakh and Kyrgyz, are not.
-  const save = setupLanguage || (model?.engine === "tinyasr" && language !== "en" && !state.settings.dictation.languages.length);
-  const known = state.languages.some(([code]) => code === language) && (!model?.languages.length || model.languages.includes(language));
-  send("download_model", save && known ? { id, language } : { id });
+  const tiny = model?.engine === "tinyasr";
+  const language = speechLanguage();
+  const save = setupLanguage !== null || (tiny && language && !state.settings.dictation.languages.length);
+  const known = !language || (state.languages.some(([code]) => code === language) && (!model?.languages.length || model.languages.includes(language)));
+  send("download_model", { id, ...(save && known && { language }), ...(tiny && { expected: systemLanguage() }) });
 }
 
-// The models know a few languages each, so ask which one before the first download.
+// Naming the language is surer than detecting it, so offer that before the first download.
 function renderSpeechLanguage(step) {
-  const [language] = spokenLanguages();
+  const language = speechLanguage();
   document.querySelectorAll("[data-speech-language]").forEach((label) => {
     label.hidden = step?.status !== "download" || state.settings.dictation.languages.length > 1;
     const select = label.querySelector("select");
-    if (!select.options.length) select.append(...state.languages.map(([code, name]) => new Option(name, code)));
+    if (!select.options.length) select.append(new Option("any language", ""), ...state.languages.map(([code, name]) => new Option(name, code)));
     if (![...select.options].some((option) => option.value === language)) select.prepend(new Option(languageName(language), language));
     select.value = language;
   });
@@ -997,6 +1007,7 @@ function renderSetup() {
   $("chatgpt-code-help").hidden = !state.chatgpt_code;
   if (state.settings.dictation.languages.includes(setupLanguage)) setupLanguage = null;
   const step = setupStep();
+  if (setupLanguage === "" && step?.status !== "download") setupLanguage = null;
   renderSpeechLanguage(step);
   const setup = Boolean(step);
   const panel = $("provider-setup");
@@ -2025,10 +2036,9 @@ window.hanasuReceive = ({ type, data }) => {
       peak = Math.max(peak, level);
       break;
     case "model_progress": {
-      const model = state && findModel(data.id);
       if (state?.model_download) state.model_download.received = data.received;
       const progress = $(`model-progress-${data.id}`);
-      if (model && progress) progress.textContent = `${Math.floor(data.received * 100 / model.size)}%`;
+      if (state?.model_download && progress) progress.textContent = `${Math.floor(data.received * 100 / state.model_download.size)}%`;
       if (state) {
         renderSetup();
         renderWelcome();
