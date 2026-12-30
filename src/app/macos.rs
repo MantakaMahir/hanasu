@@ -1,4 +1,5 @@
 use super::{APP_ID, APP_NAME};
+use crate::app::AT_LOGIN;
 use crate::delivery::request_paste_access;
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSAlert;
@@ -100,6 +101,8 @@ pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {
         <string>-g</string>
         <string>-b</string>
         <string>{APP_ID}</string>
+        <string>--args</string>
+        <string>{AT_LOGIN}</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

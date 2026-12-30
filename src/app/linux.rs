@@ -1,4 +1,5 @@
 use super::{APP_ID, APP_NAME};
+use crate::app::AT_LOGIN;
 use std::io;
 use tao::event_loop::EventLoopBuilder;
 use tao::platform::unix::EventLoopBuilderExtUnix;
@@ -77,7 +78,7 @@ pub fn set_autostart(enabled: bool) -> Result<(), &'static str> {
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|_| error)?;
     writeln!(
         file,
-        "[Desktop Entry]\nType=Application\nName=Hanasu\nExec={exec}\nTerminal=false"
+        "[Desktop Entry]\nType=Application\nName=Hanasu\nExec={exec} {AT_LOGIN}\nTryExec={exe}\nTerminal=false"
     )
     .map_err(|_| error)?;
     file.persist(path).map_err(|_| error)?;

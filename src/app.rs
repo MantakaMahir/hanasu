@@ -56,6 +56,8 @@ const RELEASES_URL: &str = concat!(
     "/releases/tag/v",
     env!("CARGO_PKG_VERSION")
 );
+/// The argument Hanasu gets when the system starts it at login.
+const AT_LOGIN: &str = "--at-login";
 const LICENSE_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICENSE");
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 const PRO_URL: &str = "https://hanasu.gotiq.co/pricing/#pro";
@@ -161,6 +163,7 @@ fn release_notes() -> &'static [&'static str] {
             "When a new version is out, Hanasu asks if you want to update. You can skip a version.",
             "Setup now compares transcribing on this computer with ChatGPT, so you can choose.",
             "Hanasu Pro and About have their own pages in the sidebar.",
+            "New installs start with your computer, quietly in the background. Change it under Launch at login in Settings.",
             "Clean up text with your ChatGPT sign-in while transcribing on this computer. Choose it in Styles, under Cleanup model.",
         ],
         "0.8.0" => &[
@@ -685,7 +688,7 @@ impl App {
         let library_error = library.as_ref().err().copied();
         let saved = Settings::load();
         let settings_error = saved.as_ref().err().copied();
-        let settings = saved.unwrap_or_default();
+        let mut settings = saved.unwrap_or_default();
         let registered = settings
             .hotkey()
             .ok()
@@ -706,6 +709,9 @@ impl App {
             .then(|| update_from(&settings, existing_install))
             .flatten();
         let welcome = settings_error.is_none() && !existing_install;
+        if welcome && Package::current().is_some_and(Package::is_installed) {
+            settings.advanced.launch_at_login = true;
+        }
         let cleanup_hotkey = settings
             .cleanup_hotkey()
             .ok()
@@ -808,7 +814,9 @@ impl App {
             app.chatgpt_connection = ChatGptConnection::Failed(error);
         }
         app.refresh_ready_status();
-        if !app.settings.start_hidden
+        // Starting with the computer shouldn't put a window in the way.
+        let at_login = !app.welcome && std::env::args().nth(1).as_deref() == Some(AT_LOGIN);
+        if !(app.settings.start_hidden || at_login)
             || app.registered[0].is_none()
             || !app.tray_visible()
             || app.update_from.is_some()

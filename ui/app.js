@@ -2059,6 +2059,7 @@ function renderWelcome() {
   const system = state.system_shortcut;
   const key = system || state.settings.shortcut;
   $("welcome-shortcut").parentElement.hidden = !key || (Boolean(state.shortcut_limit) && !system);
+  $("welcome-login").hidden = !state.settings.advanced.launch_at_login;
   $("welcome-change-shortcut").hidden = Boolean(state.shortcut_limit) && system === null;
   $("welcome-shortcut").textContent = shownShortcut(key || "").replaceAll("+", " + ");
   $("welcome-shortcut-text").textContent = state.shortcut_limit && !system
