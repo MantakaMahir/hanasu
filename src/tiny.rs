@@ -11,10 +11,18 @@ use tinyasr::lid;
 
 const REPOSITORY: &str = "TelegramMessenger/TinyASR";
 const REVISION: &str = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
+const SAMPLE_RATE: usize = 16_000;
 /// More threads than this barely make a transcript faster.
 const MAX_THREADS: usize = 4;
 /// Below this, the detected language is a guess, so the model's main language is used.
 const SURE: f32 = 0.5;
+/// Silence put before the audio, in samples. Without it, speech that starts right away
+/// can go unnoticed.
+const LEAD: usize = 8_000;
+/// The least audio worth reading, in samples.
+const SHORTEST: usize = 3_200;
+/// How much louder quiet speech may be made.
+const MAX_GAIN: f32 = 30.0;
 const LOAD_ERROR: &str =
     "Couldn't load the on-device model. Delete it in Setup and download it again.";
 
@@ -86,6 +94,9 @@ impl Recognizer {
     }
 
     /// The text in 16 kHz mono audio, or None once `cancelled` says to stop.
+    ///
+    /// tinyasr skips speech that is much softer than what came before it, so whatever is
+    /// left after the last words is read again on its own, until nothing more is heard.
     pub fn transcribe(
         &self,
         pcm: &[f32],
@@ -94,24 +105,40 @@ impl Recognizer {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<String>, &'static str> {
         let language = self.language(pcm, languages);
-        let mut pieces =
-            tinyasr::Transcription::new(&self.models, &language, tinyasr::DEFAULT_BEAM)
-                .map_err(|_| "The on-device model couldn't transcribe this recording.")?;
         let phrases = vocabulary.iter().map(String::as_str).collect::<Vec<_>>();
-        pieces.set_context_phrases(&phrases, tinyasr::DEFAULT_CONTEXT_SCORE);
-        pieces.push(pcm);
-        pieces.finish();
         let mut text = String::new();
-        for words in pieces {
-            for word in words {
-                if !word.join && !text.is_empty() {
-                    text.push(' ');
+        let mut rest = pcm;
+        let mut most = MAX_GAIN;
+        while rest.len() >= SHORTEST {
+            let gain = gain(rest, most);
+            let mut pieces =
+                tinyasr::Transcription::new(&self.models, &language, tinyasr::DEFAULT_BEAM)
+                    .map_err(|_| "The on-device model couldn't transcribe this recording.")?;
+            pieces.set_context_phrases(&phrases, tinyasr::DEFAULT_CONTEXT_SCORE);
+            pieces.push(&[0.0; LEAD]);
+            for chunk in rest.chunks(SAMPLE_RATE) {
+                pieces.push(&louder(chunk, gain));
+            }
+            pieces.finish();
+            let mut heard = 0;
+            while let Some(words) = pieces.next() {
+                heard = (pieces.position() * SAMPLE_RATE as f32) as usize;
+                for word in words {
+                    if !word.join && !text.is_empty() {
+                        text.push(' ');
+                    }
+                    text.push_str(&word.text);
                 }
-                text.push_str(&word.text);
+                if cancelled() {
+                    return Ok(None);
+                }
             }
-            if cancelled() {
-                return Ok(None);
+            if heard <= LEAD {
+                break;
             }
+            rest = &rest[(heard - LEAD).min(rest.len())..];
+            // Background noise shouldn't be made as loud as speech.
+            most = (gain * 8.0).min(MAX_GAIN);
         }
         Ok(Some(text))
     }
@@ -120,11 +147,14 @@ impl Recognizer {
     /// share, or the one heard among them.
     fn language(&self, pcm: &[f32], chosen: &[String]) -> String {
         let candidates = candidates(&self.models.langs(), chosen);
+        let start = &pcm[..pcm.len().min(60 * SAMPLE_RATE)];
         let heard = self
             .detector
             .as_ref()
             .filter(|_| candidates.len() > 1)
-            .and_then(|detector| detector.detect(pcm, &candidates))
+            .and_then(|detector| {
+                detector.detect(&louder(start, gain(start, MAX_GAIN)), &candidates)
+            })
             .filter(|(_, sure)| *sure >= SURE)
             .map(|(language, _)| language);
         heard.unwrap_or_else(|| candidates.first().copied().unwrap_or_default().to_owned())
@@ -152,6 +182,25 @@ fn candidates<'a>(model: &[&'a str], chosen: &[String]) -> Vec<&'a str> {
     }
 }
 
+/// How much louder to make the audio, up to `most` times, so that a quiet microphone
+/// reaches the level the models expect.
+fn gain(pcm: &[f32], most: f32) -> f32 {
+    let mut levels = pcm
+        .chunks(SAMPLE_RATE / 50)
+        .map(|frame| (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt())
+        .collect::<Vec<_>>();
+    levels.sort_by(f32::total_cmp);
+    let speech = levels.get(levels.len() * 9 / 10).copied().unwrap_or(0.0);
+    let peak = pcm.iter().fold(0.0_f32, |peak, s| peak.max(s.abs()));
+    (0.1 / speech.max(1e-6))
+        .min(0.95 / peak.max(1e-6))
+        .clamp(1.0, most)
+}
+
+fn louder(pcm: &[f32], gain: f32) -> Vec<f32> {
+    pcm.iter().map(|sample| sample * gain).collect()
+}
+
 fn unzip(path: &Path) -> Result<Vec<u8>, &'static str> {
     let file = File::open(path).map_err(|_| LOAD_ERROR)?;
     let mut bytes = Vec::new();
@@ -164,6 +213,26 @@ fn unzip(path: &Path) -> Result<Vec<u8>, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_quiet_audio_is_made_louder() {
+        let tone = |level: f32| {
+            (0..SAMPLE_RATE)
+                .map(|i| level * (i as f32 * 0.2).sin())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(gain(&tone(0.5), MAX_GAIN), 1.0);
+        let quiet = tone(0.01);
+        let raised = gain(&quiet, MAX_GAIN);
+        assert!((10.0..20.0).contains(&raised), "{raised}");
+        assert_eq!(gain(&quiet, 4.0), 4.0);
+        assert_eq!(gain(&[0.0; 400], MAX_GAIN), MAX_GAIN);
+        // One loud click must not be pushed past full scale.
+        let mut click = quiet.clone();
+        click[0] = 0.9;
+        assert!(gain(&click, MAX_GAIN) * 0.9 <= 0.96);
+        assert_eq!(gain(&[], MAX_GAIN), MAX_GAIN);
+    }
 
     #[test]
     fn chosen_languages_narrow_down_the_model() {
