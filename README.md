@@ -107,6 +107,8 @@ The list has 116 open-source speech models. 38 small ones come from [TinyASR](ht
 
 Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`). Hanasu can use a catalog model that Handy already downloaded, and deleting it in Hanasu removes it for Handy too.
 
+![Hanasu on Ubuntu: Settings shows the offline speech model in use, a recommended one to download, and 114 more.](docs/screenshots/settings-linux.png)
+
 ### OpenAI-compatible endpoint
 
 Choose **OpenAI-compatible endpoint** in Setup and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
@@ -122,8 +124,6 @@ A compatible server can run locally or be hosted elsewhere. This mode does not r
 **Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
 
 This mode is an unofficial integration. It isn’t made, approved, or supported by OpenAI, and it can stop working at any time. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
-
-![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ## Styles, history, and updates
 
