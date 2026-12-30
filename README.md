@@ -1,8 +1,8 @@
 # Hanasu — Open-source voice typing and Wispr Flow alternative
 
-**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Mac, Windows, and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Sign in with a compatible ChatGPT account, run an open-source model on your own computer, or bring your own OpenAI-compatible speech-to-text endpoint.
+**Hanasu is a free, MIT-licensed voice typing app and Wispr Flow alternative for Mac, Windows, and Linux.** Use push-to-talk dictation for messages, documents, editor chats, and AI prompts. Speech becomes text on your own computer with an open-source model, with no account and no internet connection needed. You can also bring your own OpenAI-compatible speech-to-text endpoint.
 
-The app is free, including at work, with no subscription. Provider costs, compatibility, and limits apply. The ChatGPT integration is unofficial and uses an undocumented ChatGPT endpoint that may change.
+The app is free, including at work, with no subscription. Provider costs, compatibility, and limits apply. Signing in with ChatGPT is an optional, unofficial extra. Hanasu isn’t affiliated with OpenAI, and that sign-in may stop working at any time.
 
 [Website](https://hanasu.gotiq.co/) · [Hanasu for Business](https://hanasu.gotiq.co/pricing/#business) · [Setup and troubleshooting](https://hanasu.gotiq.co/docs/) · [GitHub releases](https://github.com/MantakaMahir/hanasu/releases)
 
@@ -27,7 +27,7 @@ The Mac app isn’t verified by Apple yet, so macOS blocks it the first time.
 
 1. Open Hanasu. When macOS blocks it, go to **System Settings → Privacy & Security**, scroll down, and select **Open Anyway**.
 2. When macOS asks, allow **Accessibility** so Hanasu can paste for you. Then quit and reopen Hanasu.
-3. In **Settings**, sign in with ChatGPT or download an on-device model under **Offline**.
+3. On **Home**, select **Download** to get a speech model.
 4. Click into a text field, hold **Ctrl+Shift+Space**, speak, and let go. Allow the microphone the first time.
 
 On a Mac, terminals get the text on the clipboard instead of a paste, and the recording pill has no buttons.
@@ -93,25 +93,17 @@ Hanasu supports auto-paste in editor and chat fields, including in VS Code and C
 
 Hanasu offers three separate providers, as tabs in **Settings → Transcription**.
 
-### ChatGPT account
-
-1. Open Hanasu and select **Sign in with ChatGPT**. There is nothing else to install.
-2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step. If another app is using the sign-in ports, Hanasu shows a code to enter on the page instead.
-3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript.
-
-**Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
-
-This mode is an unofficial integration. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
-
-![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
-
 ### On-device model (private, offline)
 
-1. In **Settings → Transcription**, choose **Offline**.
-2. Select **Download** beside a model. Each row shows its size, languages, and license. Nothing is downloaded until you ask.
-3. Select the downloaded model. Dictation then works without an internet connection.
+This is how Hanasu works out of the box.
 
-The list has 78 open-source speech models from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral. They run on your CPU through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), so larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
+1. Open Hanasu and select **Download**. Hanasu offers a small model for your computer’s language, about 40 MB for most languages. Nothing is downloaded until you ask.
+2. Dictate. It works without an internet connection from then on.
+3. To try another model, open **Settings → Transcription**. Each row shows its size, languages, and license. For English and nine other widely spoken languages, the larger **Recommended** model makes fewer mistakes than the small one.
+
+If you speak a language other than your computer’s, or more than one, choose them under **Preferred languages** in Settings.
+
+The list has 116 open-source speech models. 38 small ones come from [TinyASR](https://github.com/dkaraush/tinyasr) and cover 73 languages between them. The other 78 come from the [Handy](https://github.com/cjpais/Handy) catalog, including Whisper, Parakeet, Canary, Moonshine, and Voxtral, and run through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Larger models are slower. On x64, your processor needs AVX2 (most PCs since about 2013).
 
 Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`). Hanasu can use a catalog model that Handy already downloaded, and deleting it in Hanasu removes it for Handy too.
 
@@ -120,6 +112,18 @@ Models are stored in the shared Hugging Face cache (`~/.cache/huggingface/hub`).
 Choose **OpenAI-compatible endpoint** in Setup and save the full transcription URL (for example, `https://api.openai.com/v1/audio/transcriptions`), the model, and an API key if the server requires one. Use HTTPS, or HTTP for `localhost` or a loopback address. The server must accept a multipart WAV upload and return a JSON object with a `text` field.
 
 A compatible server can run locally or be hosted elsewhere. This mode does not require a ChatGPT subscription; any charges come from the provider you choose.
+
+### ChatGPT account (optional, unofficial)
+
+1. In **Settings → Transcription**, choose **ChatGPT (unofficial)** and select **Sign in with ChatGPT**. There is nothing else to install.
+2. Finish signing in in your browser, then return to Hanasu. If Hanasu already has a saved sign-in, it skips this step. If another app is using the sign-in ports, Hanasu shows a code to enter on the page instead.
+3. When Hanasu shows **Ready to dictate**, select **Try dictation** on Home and stop the recording to see and copy your transcript.
+
+**Can I use ChatGPT Free?** Dictation worked in our test with a ChatGPT Free account. Hanasu has no subscription fee and this connection does not require a separate transcription API key. Account eligibility, workspace settings, and provider limits can vary. Use **Try dictation** to confirm your account works. The **Styles** tab can optionally connect a separate endpoint to edit the transcript after speech recognition.
+
+This mode is an unofficial integration. It isn’t made, approved, or supported by OpenAI, and it can stop working at any time. Hanasu signs in with the same browser flow as OpenAI’s Codex CLI, so the consent page names Codex, and it calls an undocumented ChatGPT voice endpoint. OpenAI can change which accounts and workspaces work with it. A verified sign-in confirms the connection; the first dictation confirms transcription access. Hanasu starts no agent session.
+
+![Hanasu on Ubuntu: Setup shows the transcription provider and the Ready to dictate checkmark.](docs/screenshots/settings-linux.png)
 
 ## Styles, history, and updates
 
@@ -172,7 +176,7 @@ Edit by voice, the assistant, and meeting summaries send text to the cleanup mod
 | **Price and usage limits** | **Free app with no weekly word cap.** Provider limits or charges may apply. | Free plan with a [weekly dictation allowance](https://docs.wisprflow.ai/articles/3715544288-weekly-word-limit-not-resetting-troubleshooting-guide); [paid plans](https://wisprflow.ai/pricing) remove the weekly dictation cap. |
 | **Source code** | **[MIT-licensed](LICENSE).** Inspect, modify, or build it yourself. | Proprietary app and managed service. |
 | **Mac, Windows, Linux, and mobile** | Macs with Apple silicon, Windows 10/11 x64, and **Ubuntu 24.04 x64/ARM64**. | [macOS, Windows, Linux (x86_64 only), iPhone, and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements). |
-| **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account. | Wispr Flow supplies and manages cloud transcription. |
+| **Speech-to-text provider** | **Run an open-source model on your computer**, bring your own OpenAI-compatible endpoint, or sign in with a compatible ChatGPT account (unofficial). | Wispr Flow supplies and manages cloud transcription. |
 | **ChatGPT Free** | Dictation worked in our test with ChatGPT Free, without a separate transcription API key. Compatibility may vary. | Uses a Wispr Flow account and plan. |
 | **Offline dictation** | Download an [on-device model](#on-device-model-private-offline) in Setup, or use your own local speech-to-text server. | Dictation [always transcribes in the cloud](https://wisprflow.ai/data-controls). |
 | **Where audio goes** | Nowhere with an on-device model; otherwise directly to your selected provider. Hanasu does not run a transcription server. | Audio is processed in Wispr Flow’s cloud. [Storage and training controls](https://wisprflow.ai/data-controls) are available. |
