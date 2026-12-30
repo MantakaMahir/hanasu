@@ -365,7 +365,12 @@
           <div class="panel form-panel" aria-labelledby="cleanup-title">
             <p id="cleanup-engine-hint">If cleanup fails, the original is kept.</p>
             <label class="field-label" for="cleanup-engine">Run cleanup with</label>
-            <select id="cleanup-engine"><option value="on_device">This computer</option><option value="endpoint">ChatGPT or an online model</option></select>
+            <select id="cleanup-engine"><option value="on_device">This computer</option><option value="chatgpt">ChatGPT sign-in (unofficial)</option><option value="endpoint">An online model with an API key</option></select>
+            <div id="cleanup-chatgpt" hidden>
+              <p class="helper detail">No API key needed. Your text goes to OpenAI, and this sign-in could stop working at any time.</p>
+              <div class="chatgpt-account"><p class="helper row-text" id="cleanup-chatgpt-status" role="status"></p><button type="button" class="button outline" id="cleanup-chatgpt-action"></button></div>
+              <p class="sign-in-code" data-sign-in-code hidden></p>
+            </div>
             <div id="text-model-fields" hidden>
               <p class="helper detail">Bigger models are more careful but slower.</p>
               <div id="text-models" class="list model-list" role="radiogroup" aria-label="On-device text models"></div>

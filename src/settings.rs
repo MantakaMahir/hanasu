@@ -334,6 +334,9 @@ pub enum CleanupEngine {
     Endpoint,
     /// The text model in `text_model`, running on this computer.
     OnDevice,
+    /// The ChatGPT sign-in, whatever does the transcribing.
+    #[serde(rename = "chatgpt")]
+    ChatGpt,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -600,8 +603,16 @@ impl Settings {
         })
     }
 
+    /// Whether the ChatGPT sign-in is needed, for transcription or for text.
+    pub fn uses_chatgpt(&self) -> bool {
+        self.provider == Provider::ChatGpt || self.cleanup_engine == CleanupEngine::ChatGpt
+    }
+
     /// What runs cleanup and every other text feature, as chosen in Styles.
     pub fn text_backend(&self) -> Option<TextBackend> {
+        if self.cleanup_engine == CleanupEngine::ChatGpt {
+            return Some(TextBackend::ChatGpt);
+        }
         if self.cleanup_engine == CleanupEngine::OnDevice {
             let model = self.text_model.as_deref().and_then(textmodel::find)?;
             let ready = local::installed(model) && textmodel::supported();
@@ -635,7 +646,7 @@ impl Settings {
             return self.text_model.is_some();
         }
         self.cleanup_endpoint.is_some()
-            || self.provider == Provider::ChatGpt
+            || self.uses_chatgpt()
             || (self.provider == Provider::Custom
                 && self
                     .custom_endpoint
@@ -1240,6 +1251,12 @@ mod tests {
         assert!(on_device.cleanup_strength == Strength::Light);
         let ready = load(r#"{"cleanup_engine":"on_device","text_model":"qwen3-0.6b"}"#);
         assert!(ready.can_clean_up());
+        let chatgpt = load(
+            r#"{"provider":"local","cleanup_engine":"chatgpt","cleanup_endpoint":{"base_url":"https://example.com/v1","model":"chat"}}"#,
+        );
+        assert!(chatgpt.uses_chatgpt() && chatgpt.can_clean_up());
+        assert!(matches!(chatgpt.text_backend(), Some(TextBackend::ChatGpt)));
+        assert!(!load(r#"{"provider":"local"}"#).uses_chatgpt());
     }
 
     #[cfg(windows)]
