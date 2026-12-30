@@ -479,6 +479,9 @@ mod tests {
     }
 
     fn check_real_models(ids: &[&str]) {
+        // A model can't be deleted while another test is transcribing.
+        static TURN: Mutex<()> = Mutex::new(());
+        let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let wav = include_bytes!("../tests/fixtures/jfk.wav");
         let vocabulary = ["Americans".to_owned()];
         for id in ids {
