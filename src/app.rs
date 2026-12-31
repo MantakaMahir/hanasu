@@ -160,6 +160,11 @@ fn release_notes() -> &'static [&'static str] {
             "Windows: shortcuts can use the Win key, such as Ctrl+Win+Space.",
             "ChatGPT sign-in works with a code when another app is using its ports.",
         ],
+        "0.9.0" => &[
+            "Dictate into terminals, for Claude Code, Codex, and more. Your words are pasted on one line, and nothing runs until you press Enter.",
+            "Hanasu Pro: make your own modes. One shortcut writes an email, another turns your words into a prompt or translates them.",
+            "Try Hanasu Pro free for 14 days, with no card. Start in Hanasu Pro in the sidebar.",
+        ],
         "0.8.1" => &[
             "TinyASR is now one model for 73 languages. Speak, and Hanasu hears which language it is and downloads it the first time you use it.",
             "TinyASR is the recommended model, and it splits long dictations into paragraphs.",
