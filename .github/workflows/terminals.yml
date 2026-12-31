@@ -42,4 +42,4 @@ jobs:
         run: ./scripts/test-terminals.ps1
       - name: Paste into Linux terminals
         if: runner.os == 'Linux'
-        run: dbus-run-session -- xvfb-run -a bash scripts/test-terminals.sh
+        run: xvfb-run -a dbus-run-session -- bash scripts/test-terminals.sh
