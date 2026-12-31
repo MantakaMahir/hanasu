@@ -1,6 +1,7 @@
 # Pastes into real terminal windows and checks that the text arrives on one line and nothing
 # runs before Enter. Takes over the keyboard focus, so run it on a CI machine, not your own.
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/start-limited.ps1"
 $work = Join-Path ([IO.Path]::GetTempPath()) 'hanasu-terminals'
 New-Item -ItemType Directory -Force $work | Out-Null
 Set-Content "$work/read.cmd" "@echo off`r`nset /p line=`r`n>`"%~dp0typed.txt`" echo(%line%" -Encoding ascii
@@ -21,10 +22,12 @@ foreach ($t in @(
     Remove-Item "$work/typed.txt" -ErrorAction SilentlyContinue
     $env:HANASU_TERMINAL = $t.program
     $env:HANASU_TYPED = "$work\typed.txt"
-    $process = Start-Process $t.exe $t.arguments -PassThru
+    [void][Limited]::Start("`"$($t.exe)`" $($t.arguments)")
     cargo test --locked --jobs 2 pastes_one_line_into_a_real_terminal -- --ignored --nocapture
     if ($LASTEXITCODE) { $failed += $t.name; "FAILED: $($t.name)" } else { "ok: $($t.name)" }
-    if (!$process.HasExited) { Stop-Process $process -Force -ErrorAction SilentlyContinue }
-    Get-Process WindowsTerminal, OpenConsole, mintty -ErrorAction SilentlyContinue | Stop-Process -Force
+    # Only what this script opened: the machine's own terminal has administrator rights.
+    Get-Process WindowsTerminal, OpenConsole, mintty, conhost, cmd -ErrorAction SilentlyContinue |
+        Where-Object { [Limited]::Elevated($_.Id) -eq '0' } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep 1
 }
 if ($failed) { throw "Pasting failed in: $($failed -join ', ')" }

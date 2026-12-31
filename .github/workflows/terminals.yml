@@ -3,7 +3,7 @@ name: Paste into terminals
 on:
   workflow_dispatch:
   push:
-    paths: ['src/delivery.rs', 'src/unix/delivery*.rs', 'scripts/test-terminals.*', '.github/workflows/terminals.yml']
+    paths: ['src/delivery.rs', 'src/unix/delivery*.rs', 'scripts/test-terminals.*', 'scripts/start-limited.ps1', '.github/workflows/terminals.yml']
 
 permissions:
   contents: read
