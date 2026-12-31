@@ -647,6 +647,33 @@ mod tests {
     }
 
     #[test]
+    fn a_mode_may_return_text_of_any_length() {
+        const REPLY: &str =
+            r#"{"choices":[{"message":{"content":"Ship it."},"finish_reason":"stop"}]}"#;
+        let spoken = "so we talked about it for an hour and went back and forth on the date and \
+            the copy and in the end everyone agreed that there is nothing left to do but ship it";
+        let clean_up = |any_length| {
+            let (backend, server) = mock_chat("200 OK", REPLY);
+            let mut job = JobAssist {
+                backend,
+                style: Some("Sum it up in one line.".into()),
+                extras: Extras::default(),
+                selection: None,
+                any_length,
+            };
+            let client = TranscriptionClient::new().unwrap();
+            (
+                clean(&client, &mut job, spoken, false),
+                server.join().unwrap(),
+            )
+        };
+        let (text, request) = clean_up(true);
+        assert_eq!(text.as_deref(), Some("Ship it."));
+        assert!(request.contains("Sum it up in one line."));
+        assert_eq!(clean_up(false).0, None);
+    }
+
+    #[test]
     fn rewrite_sends_instructions_and_text_as_separate_messages() {
         let (backend, server) = mock_chat(
             "200 OK",
