@@ -1,0 +1,45 @@
+name: Paste into terminals
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/delivery.rs', 'src/unix/delivery*.rs', 'scripts/test-terminals.*', '.github/workflows/terminals.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  paste:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-24.04]
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+      - name: Install Linux libraries and terminals
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            libasound2-dev libpulse-dev libssl-dev libdbus-1-dev \
+            xvfb openbox dbus-x11 xfce4-terminal konsole gnome-terminal
+      - name: Build the test
+        run: cargo test --locked --jobs 2 --no-run
+      - name: Paste into Windows terminals
+        if: runner.os == 'Windows'
+        run: ./scripts/test-terminals.ps1
+      - name: Paste into Linux terminals
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a bash scripts/test-terminals.sh
