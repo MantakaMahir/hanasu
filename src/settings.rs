@@ -1275,8 +1275,10 @@ mod tests {
             instructions: "Write an email.".into(),
             language: None,
         };
-        let mut settings = Settings::default();
-        settings.modes = vec![mode(1, "Ctrl+Alt+E"), mode(4, "Ctrl+Alt+M")];
+        let mut settings = Settings {
+            modes: vec![mode(1, "Ctrl+Alt+E"), mode(4, "Ctrl+Alt+M")],
+            ..Settings::default()
+        };
         let ids = |settings: &Settings| {
             settings
                 .mode_hotkeys()
