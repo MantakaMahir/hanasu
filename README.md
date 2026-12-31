@@ -30,7 +30,7 @@ The Mac app isn’t verified by Apple yet, so macOS blocks it the first time.
 3. On **Home**, select **Download** to get a speech model.
 4. Click into a text field, hold **Ctrl+Shift+Space**, speak, and let go. Allow the microphone the first time.
 
-On a Mac, terminals get the text on the clipboard instead of a paste, and the recording pill has no buttons.
+On a Mac, the recording pill has no buttons.
 
 ### Install and open with one paste
 
@@ -87,7 +87,7 @@ Hanasu checks for updates when it starts and every six hours. When a new version
 
 From **Home**, **Try dictation** copies the transcript on every platform. Each recording is limited to 30 minutes, and the pill counts down the last ten seconds in red. Linux tray controls require desktop support for app indicators.
 
-Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Recognized standalone terminals use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
+Hanasu supports auto-paste in editor and chat fields, including in VS Code and Cursor. Keep the intended field focused while transcription finishes. Terminals such as Windows Terminal, GNOME Terminal, and iTerm2 get the text on one line, and nothing runs until you press Enter. Turn that off under **Styles → Pasting → Paste into terminals** to only copy it. A few terminals, such as xterm, always use the clipboard. If something else replaces the clipboard, you can recover the transcript from **History** when saving is enabled.
 
 ## Set up transcription
 
@@ -153,6 +153,7 @@ This mode is an unofficial integration. It isn’t made, approved, or supported 
 - **Edit by voice:** Select text in any app, hold the edit shortcut, and say what to change, such as “make this shorter.” Hanasu replaces the selection. With nothing selected, say what to write and Hanasu types it. A quick edit shortcut applies **Polish**, **Shorter**, **Fix grammar**, or one of your own prompts without speaking. Set the shortcuts in **Styles**.
 - **Assistant:** Hold the assistant shortcut and ask a question. The answer appears on Home and is copied to the clipboard, never typed into the app.
 - **Context, code, and languages:** Optionally let cleanup see the app name, window title, and selected text so names are spelled right (off by default; password fields are never read). In code editors and terminals, cleanup keeps identifiers and turns “camel case user name” into `userName`. Spoken file names such as “main dot rs” become `main.rs` on every dictation. **Write in** delivers your dictation in another language. A style can also target a website by words in its window title, such as Gmail.
+- **Your own modes (Hanasu Pro):** Make up to ten modes in **Styles**, each with its own shortcut, instructions, and output language. One writes an email, another turns your words into a prompt or translates them to English. Modes need a cleanup model, and shortcuts for them aren’t available on Wayland.
 - **Offline cleanup:** In **Styles**, choose **This computer** under **Cleanup model** and download one of four Qwen3 text models (0.6 GB to 5 GB, Apache 2.0). Hanasu recommends one for your computer's memory. The **Clean** prompt removes fillers, applies self-corrections ("at 2, actually 3" becomes "at 3"), fixes punctuation, and turns spoken lists into lists, at a **Light**, **Standard**, or **Thorough** strength. Your own prompts work with it too. If the model fails, takes too long, or returns something far off in length, Hanasu keeps the original transcript.
 - **Meetings:** Record a call or a conversation for up to three hours, with no bot joining the call. Hanasu records your microphone as “You” and the computer’s sound as “Others” (on macOS 14.6 or later; microphone only on older macOS) and transcribes as you talk.
   - **Recording:** Start from any app with a shortcut, pause, record more later, or upload an audio or video file. Your computer stays awake while it records. On Windows, Hanasu notices calls in Zoom, Teams, Meet, and other apps, offers to record, and stops after the call.
@@ -192,7 +193,7 @@ Hanasu’s ChatGPT integration is unofficial and uses an undocumented endpoint. 
 
 Yes. Focus the prompt field in ChatGPT or Claude and use the shortcut on Mac, Windows, or Linux X11. On Wayland, record in Hanasu and paste into the prompt field. ChatGPT or Claude is the **destination** in this example; speech recognition still uses the provider selected in Hanasu.
 
-The same workflow can be used to compose prompts for Claude Code, Codex, and Cursor. For standalone terminals, paste the transcript manually and review it before submitting.
+The same workflow can be used to compose prompts for Claude Code, Codex, and Cursor. Hanasu also pastes into the terminal they run in, on one line, so you can review it before you press Enter.
 
 ### Do I need internet access?
 
@@ -203,6 +204,10 @@ ChatGPT mode does. To transcribe offline, download an [on-device model](#on-devi
 With an on-device model, recordings and dictionary hints stay on your computer. Otherwise, Hanasu sends them directly to ChatGPT’s transcription service or the endpoint you configured. While you dictate, it writes the audio to its local data folder and deletes it once the text is pasted, copied, or saved in History; audio from an interrupted or failed dictation stays there until you transcribe or delete it. New installs keep recordings with your history; you can turn that off in Settings. If you enable cleanup, the selected chat endpoint, or ChatGPT when you choose it for cleanup or transcribe with it and set no other model, receives the transcript as text. With a cleanup model on this computer, the text stays on your device. History, dictionary entries, snippets, and prompts are stored on your device. There is no Hanasu transcription server. Your ChatGPT sign-in and custom API keys are saved in Windows Credential Manager or the Linux desktop keyring (Secret Service). Signing out in Setup removes the saved sign-in.
 
 **Upgrading from the Flow preview:** Quit Flow first. Hanasu uses the same Windows settings, history, and saved credentials. On Linux it keeps the same configuration, library, and keyring entries; installing the new `.deb` with `apt` replaces the old `flow-dictation` package if present.
+
+## Hanasu Pro
+
+Hanasu is free, with no word or time limit. [Hanasu Pro](https://hanasu.gotiq.co/pricing/) costs $29 once and adds your own modes, a style for each app, meeting summary templates, and saving meetings to a folder. Try it free for 14 days from **Hanasu Pro** in the sidebar, with no card. When the trial ends, what you set up is kept and the free features keep working.
 
 ## Hanasu for Business
 

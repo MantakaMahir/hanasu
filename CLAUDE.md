@@ -87,6 +87,16 @@ Adding a dashboard feature means touching `Command` in `dashboard.rs`, `dashboar
 
 `cargo test --locked downloads_transcribes -- --ignored` downloads two small models and transcribes a real clip. CI runs it on every platform.
 
+### Pro, the trial, and modes
+
+`Settings::has_pro()` is the only check for paid features: an active license, or the 14-day trial (`trial_started`, set once by `Command::StartTrial`). The trial is not synced or exported. When it ends, saved Pro settings stay but do nothing, and `trial_just_ended()` makes the dashboard say so once.
+
+`modes.rs` holds `VoiceMode` and its limits, and `src/app/mode_flow.rs` its shortcuts. They are registered apart from the fixed slots in `App::registered`, and only while Pro is on. `Trigger` says what started a dictation. A `Trigger::Mode` job skips app styles and always carries a `JobAssist` with `any_length`, because its instructions may ask for a summary or a list.
+
+### Terminals
+
+`delivery::Target` knows whether the focused window is a terminal. `words::terminal_line()` flattens the text to one line without control characters, so a paste never runs a command. `scripts/test-terminals.*` paste into real terminals and take over the keyboard, so run them only in CI (`terminals.yml`).
+
 ### Edit by voice, quick edits, and the assistant
 
 `assist.rs` holds the shared logic: `AssistOptions` (saved as `Settings::assist`), the instruction builders, `spoken_file_names()`, `is_code_app()`, and `rewrite(client, backend, instructions, text)`, the one function that sends text to the cleanup backend (`assist::Backend`). A new cleanup backend, such as an on-device model, is another `Backend` variant handled in `rewrite()`.
