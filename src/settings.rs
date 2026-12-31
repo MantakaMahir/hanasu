@@ -266,7 +266,7 @@ pub enum Theme {
     System,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PasteShortcut {
     #[default]
@@ -282,6 +282,8 @@ pub struct AdvancedOptions {
     pub show_tray: bool,
     pub overlay_at_top: bool,
     pub paste_shortcut: PasteShortcut,
+    /// Terminals get the text on one line. When off, it is only copied there.
+    pub paste_in_terminals: bool,
     pub trailing_space: bool,
     pub history_limit: usize,
     pub recording_days: Option<u16>,
@@ -294,6 +296,7 @@ impl Default for AdvancedOptions {
             show_tray: true,
             overlay_at_top: false,
             paste_shortcut: PasteShortcut::CtrlV,
+            paste_in_terminals: true,
             trailing_space: false,
             history_limit: 200,
             recording_days: None,

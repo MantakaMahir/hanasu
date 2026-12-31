@@ -103,7 +103,7 @@ impl X11 {
         None
     }
 
-    fn permits_paste(&self, window: u32) -> Option<bool> {
+    fn kind(&self, window: u32) -> Option<Kind> {
         let pid = self
             .conn
             .get_property(false, window, self.pid, AtomEnum::CARDINAL, 0, 1)
@@ -116,29 +116,9 @@ impl X11 {
         let class = class.reply().ok()?;
         if pid == 0 || pid == std::process::id() || class.value.is_empty() || class.bytes_after != 0
         {
-            return Some(false);
+            return Some(Kind::Blocked);
         }
-        let class = String::from_utf8_lossy(&class.value).to_ascii_lowercase();
-        Some(!class.split('\0').any(|name| {
-            [
-                "terminal",
-                "xterm",
-                "konsole",
-                "kitty",
-                "alacritty",
-                "wezterm",
-                "terminator",
-                "tilix",
-                "guake",
-                "foot",
-                "yakuake",
-                "ghostty",
-                "rxvt",
-                "st-256color",
-            ]
-            .iter()
-            .any(|blocked| name.contains(blocked))
-        }))
+        Some(window_kind(&String::from_utf8_lossy(&class.value)))
     }
 
     fn clipboard_owner(&self) -> Option<u32> {
@@ -249,6 +229,46 @@ pub(crate) fn x11_available() -> bool {
     with_x11(|_| Some(())).is_some()
 }
 
+/// What a paste into a window would do.
+#[derive(Debug, PartialEq, Eq)]
+enum Kind {
+    Text,
+    /// A terminal that pastes the clipboard with Ctrl+Shift+V.
+    Terminal,
+    /// Hanasu's own window, one that can't be identified, or a terminal whose paste keys
+    /// don't read the clipboard.
+    Blocked,
+}
+
+/// `class` is a WM_CLASS value: "instance\0class\0".
+fn window_kind(class: &str) -> Kind {
+    let class = class.to_ascii_lowercase();
+    let is = |names: &[&str]| {
+        class
+            .split('\0')
+            .any(|class| names.iter().any(|name| class.contains(name)))
+    };
+    if is(&["xterm", "rxvt", "st-256color"]) {
+        Kind::Blocked
+    } else if is(&[
+        "terminal",
+        "konsole",
+        "kitty",
+        "alacritty",
+        "wezterm",
+        "terminator",
+        "tilix",
+        "guake",
+        "foot",
+        "yakuake",
+        "ghostty",
+    ]) {
+        Kind::Terminal
+    } else {
+        Kind::Text
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Focus {
     window: u32,
@@ -257,31 +277,51 @@ struct Focus {
 
 /// The X11 window to paste into, or `None` for whatever has focus under Wayland, where
 /// Hanasu presses the keys through the desktop's remote desktop portal.
-pub(crate) struct Target(Option<Focus>);
+pub(crate) struct Target {
+    focus: Option<Focus>,
+    terminal: bool,
+}
 
 impl Target {
     pub(crate) fn snapshot() -> Option<Self> {
         with_x11(|x11| {
             let focus = x11.focus()?;
-            x11.permits_paste(focus.window)?.then_some(Self(Some(focus)))
+            let kind = x11.kind(focus.window)?;
+            (kind != Kind::Blocked).then_some(Self {
+                focus: Some(focus),
+                terminal: kind == Kind::Terminal,
+            })
         })
     }
 
     /// Wayland doesn't say which app has focus, so the paste goes wherever the keys land.
     pub(crate) fn wayland() -> Option<Self> {
-        Some(Self(None))
+        Some(Self {
+            focus: None,
+            terminal: false,
+        })
+    }
+
+    pub(crate) fn is_terminal(&self) -> bool {
+        self.terminal
     }
 
     pub(crate) fn is_current(&self) -> bool {
-        self.0.is_none_or(|focus| with_x11(X11::focus) == Some(focus))
+        self.focus
+            .is_none_or(|focus| with_x11(X11::focus) == Some(focus))
     }
 
     pub(crate) fn keys_released(&self) -> bool {
-        self.0.is_none() || with_x11(X11::keys_released) == Some(true)
+        self.focus.is_none() || with_x11(X11::keys_released) == Some(true)
     }
 
     pub(crate) fn paste(&self, shortcut: PasteShortcut) -> bool {
-        match self.0 {
+        let shortcut = if self.terminal {
+            PasteShortcut::CtrlShiftV
+        } else {
+            shortcut
+        };
+        match self.focus {
             Some(focus) => with_x11(|x11| x11.paste(focus, shortcut)).is_some(),
             None => portal::press(paste_keys(shortcut)),
         }
@@ -561,7 +601,12 @@ impl Grab {
                 return (self.started.elapsed() >= Duration::from_secs(1)).then_some(None);
             }
             // Under Wayland the selection can't be read back from the clipboard.
-            let Some(focus) = self.target.0.filter(|_| self.target.is_current()) else {
+            // Ctrl+C would stop the command running in a terminal.
+            let Some(focus) = self
+                .target
+                .focus
+                .filter(|_| !self.target.terminal && self.target.is_current())
+            else {
                 return Some(None);
             };
             let Some(display) = gdk::Display::default() else {
@@ -630,6 +675,77 @@ fn offer_html(clipboard: &gtk::Clipboard, text: &str, html: &str) -> Result<(), 
         Ok(())
     } else {
         Err("Couldn't access the desktop clipboard.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_are_recognized_by_their_class() {
+        for class in [
+            "gnome-terminal-server\0Gnome-terminal\0",
+            "xfce4-terminal\0Xfce4-terminal\0",
+            "konsole\0konsole\0",
+            "kitty\0kitty\0",
+        ] {
+            assert_eq!(window_kind(class), Kind::Terminal, "{class}");
+        }
+        assert_eq!(window_kind("xterm\0XTerm\0"), Kind::Blocked);
+        assert_eq!(window_kind("urxvt\0URxvt\0"), Kind::Blocked);
+        assert_eq!(window_kind("code\0Code\0"), Kind::Text);
+    }
+
+    /// `scripts/test-terminals.sh` opens a terminal that saves the first line typed into it
+    /// to the file `HANASU_TYPED`.
+    #[test]
+    #[ignore = "types into a terminal window"]
+    fn pastes_one_line_into_a_real_terminal() {
+        use super::super::{Delivery, PendingDelivery};
+        gtk::init().unwrap();
+        let typed = std::path::PathBuf::from(std::env::var("HANASU_TYPED").unwrap());
+        // The terminal reads the clipboard from this process, so it has to keep answering.
+        let wait = |seconds: u64, done: &mut dyn FnMut() -> bool| {
+            let started = Instant::now();
+            while !done() {
+                assert!(
+                    started.elapsed() < Duration::from_secs(seconds),
+                    "timed out"
+                );
+                while gtk::events_pending() {
+                    gtk::main_iteration_do(false);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let pause = || {
+            let started = Instant::now();
+            wait(10, &mut || started.elapsed() > Duration::from_secs(2));
+        };
+        let mut found = None;
+        wait(30, &mut || {
+            found = Target::snapshot().filter(Target::is_terminal);
+            found.is_some()
+        });
+        pause();
+        let focus = found.as_ref().unwrap().focus.unwrap();
+        let mut pending = PendingDelivery::new("first line\nsecond line\n".into(), found);
+        let mut delivered = None;
+        wait(5, &mut || {
+            delivered = pending.advance();
+            delivered.is_some()
+        });
+        assert!(matches!(delivered, Some(Delivery::Pasted)));
+        pause();
+        assert!(!typed.exists(), "the text must wait for Enter");
+        const RETURN: u32 = 0xff0d;
+        with_x11(|x11| x11.press(focus, &[RETURN])).unwrap();
+        wait(10, &mut || {
+            std::fs::read_to_string(&typed).is_ok_and(|text| !text.trim().is_empty())
+        });
+        let text = std::fs::read_to_string(&typed).unwrap();
+        assert_eq!(text.trim(), "first line second line");
     }
 }
 

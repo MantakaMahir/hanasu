@@ -778,6 +778,7 @@ function renderSettings() {
     $("show-tray").checked = advanced.show_tray;
     $("overlay-position").value = advanced.overlay_at_top ? "top" : "bottom";
     $("paste-shortcut").value = advanced.paste_shortcut;
+    $("paste-in-terminals").checked = advanced.paste_in_terminals;
     $("trailing-space").checked = advanced.trailing_space;
     $("history-limit").value = advanced.history_limit;
     $("recording-days").value = advanced.recording_days ?? "";
@@ -1885,6 +1886,7 @@ function saveSettings() {
       show_tray: $("show-tray").checked,
       overlay_at_top: $("overlay-position").value === "top",
       paste_shortcut: $("paste-shortcut").value,
+      paste_in_terminals: $("paste-in-terminals").checked,
       trailing_space: $("trailing-space").checked,
       history_limit: Number($("history-limit").value),
       recording_days: Number($("recording-days").value) || null,

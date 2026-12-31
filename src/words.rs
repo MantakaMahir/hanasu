@@ -477,9 +477,39 @@ pub fn suggestions(old: &str, new: &str) -> Vec<Suggestion> {
     found
 }
 
+/// Text that is safe to paste into a terminal: one line, so nothing runs until the person
+/// presses Enter, and no control characters, which terminals act on.
+pub fn terminal_line(text: &str) -> String {
+    let mut line = text
+        .split(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if text.ends_with(' ') {
+        line.push(' ');
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminals_get_one_line_without_control_characters() {
+        assert_eq!(terminal_line("fix the login bug"), "fix the login bug");
+        assert_eq!(
+            terminal_line("First.\r\n\r\nSecond.\n- a\n"),
+            "First. Second. - a"
+        );
+        assert_eq!(terminal_line("keep  both spaces "), "keep  both spaces ");
+        // Ends a bracketed paste, then presses Enter.
+        assert_eq!(
+            terminal_line("ls\u{1b}[201~\rrm -rf x\u{2028}y\u{9b}z"),
+            "ls [201~ rm -rf x y z"
+        );
+    }
 
     fn snippet(trigger: &str, expansion: &str, inline: bool, rich: bool) -> Snippet {
         Snippet {

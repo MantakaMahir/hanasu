@@ -95,7 +95,10 @@ fn is_terminal(bundle: &str) -> bool {
 }
 
 #[derive(PartialEq, Eq)]
-pub(crate) struct Target(i32);
+pub(crate) struct Target {
+    pid: i32,
+    terminal: bool,
+}
 
 impl Target {
     pub(crate) fn snapshot() -> Option<Self> {
@@ -107,11 +110,18 @@ impl Target {
         let terminal = app
             .bundleIdentifier()
             .is_some_and(|bundle| is_terminal(&bundle.to_string()));
-        (!terminal).then(|| Self(app.processIdentifier()))
+        Some(Self {
+            pid: app.processIdentifier(),
+            terminal,
+        })
     }
 
     pub(crate) fn is_current(&self) -> bool {
-        frontmost().is_some_and(|app| app.processIdentifier() == self.0)
+        frontmost().is_some_and(|app| app.processIdentifier() == self.pid)
+    }
+
+    pub(crate) fn is_terminal(&self) -> bool {
+        self.terminal
     }
 
     pub(crate) fn keys_released(&self) -> bool {
@@ -127,7 +137,7 @@ impl Target {
 
     pub(crate) fn paste(&self, shortcut: PasteShortcut) -> bool {
         let mut flags = CGEventFlags::MaskCommand;
-        if shortcut == PasteShortcut::CtrlShiftV {
+        if shortcut == PasteShortcut::CtrlShiftV && !self.terminal {
             flags |= CGEventFlags::MaskShift;
         }
         press(KEY_V, flags)
@@ -215,7 +225,10 @@ impl Grab {
                 return (self.started.elapsed() >= Duration::from_secs(1)).then_some(None);
             }
             // Secure input is on while a password field has focus.
-            if !self.target.is_current() || unsafe { IsSecureEventInputEnabled() } != 0 {
+            if self.target.terminal
+                || !self.target.is_current()
+                || unsafe { IsSecureEventInputEnabled() } != 0
+            {
                 return Some(None);
             }
             let saved = board.stringForType(kind).map(|text| text.to_string());
@@ -270,7 +283,7 @@ mod tests {
     use super::is_terminal;
 
     #[test]
-    fn terminals_get_the_clipboard_instead_of_a_paste() {
+    fn terminals_are_recognized_by_their_bundle() {
         assert!(is_terminal("com.apple.Terminal"));
         assert!(is_terminal("dev.warp.Warp-Stable"));
         assert!(!is_terminal("com.apple.TextEdit"));

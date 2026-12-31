@@ -24,6 +24,16 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::BOOL;
 
+/// What a paste into the focused window would do.
+#[derive(Debug, PartialEq, Eq)]
+enum Kind {
+    Text,
+    /// A terminal, with the keys that paste there.
+    Terminal(PasteShortcut),
+    /// A password box, an elevated app, or a window that can't be identified.
+    Blocked,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Target {
     window: HWND,
@@ -59,24 +69,22 @@ impl Target {
         Self::snapshot(unsafe { GetForegroundWindow() }) == Some(self)
     }
 
-    fn safe_to_paste(self) -> bool {
-        let class = class_name(self.window);
-        if class.eq_ignore_ascii_case("ConsoleWindowClass")
-            || class.eq_ignore_ascii_case("CASCADIA_HOSTING_WINDOW_CLASS")
-        {
-            return false;
-        }
+    pub fn is_terminal(&self) -> bool {
+        matches!(self.kind(), Kind::Terminal(_))
+    }
+
+    fn kind(self) -> Kind {
         let focus_class = class_name(self.focus);
         if focus_class.to_ascii_lowercase().contains("edit")
             && unsafe { GetWindowLongW(self.focus, GWL_STYLE) } as u32 & ES_PASSWORD as u32 != 0
         {
-            return false;
+            return Kind::Blocked;
         }
         // An unreadable process or token is treated like an elevated target.
         unsafe {
             let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.pid);
             if process.is_null() {
-                return false;
+                return Kind::Blocked;
             }
             let mut name = [0_u16; 1024];
             let mut len = name.len() as u32;
@@ -99,9 +107,15 @@ impl Target {
                 false
             };
             CloseHandle(process);
-            identified
-                && unprivileged
-                && !terminal_process(&String::from_utf16_lossy(&name[..len as usize]))
+            if !identified || !unprivileged {
+                return Kind::Blocked;
+            }
+            // A console window can belong to any program that runs in it.
+            match class_name(self.window).to_ascii_lowercase().as_str() {
+                "consolewindowclass" => Kind::Terminal(PasteShortcut::ShiftInsert),
+                "cascadia_hosting_window_class" => Kind::Terminal(PasteShortcut::CtrlShiftV),
+                _ => process_kind(&String::from_utf16_lossy(&name[..len as usize])),
+            }
         }
     }
 }
@@ -133,7 +147,15 @@ impl PendingDelivery {
         Self::with_shortcut(text, target, PasteShortcut::default())
     }
 
-    pub fn with_shortcut(text: String, target: Option<Target>, shortcut: PasteShortcut) -> Self {
+    pub fn with_shortcut(
+        mut text: String,
+        target: Option<Target>,
+        mut shortcut: PasteShortcut,
+    ) -> Self {
+        if let Some(Kind::Terminal(keys)) = target.map(Target::kind) {
+            text = crate::words::terminal_line(&text);
+            shortcut = keys;
+        }
         Self {
             text: wide(&text.replace("\r\n", "\n").replace('\n', "\r\n")),
             target,
@@ -184,7 +206,8 @@ impl PendingDelivery {
         {
             return None;
         }
-        let can_paste = target.is_some_and(|target| !paste_keys_down() && target.safe_to_paste());
+        let can_paste =
+            target.is_some_and(|target| !paste_keys_down() && target.kind() != Kind::Blocked);
 
         // Reading a synthesized clipboard format can bump the sequence without
         // replacing the transcript. A clipboard manager may also re-publish it.
@@ -394,28 +417,23 @@ fn class_name(window: HWND) -> String {
     String::from_utf16_lossy(&name[..len as usize])
 }
 
-fn terminal_process(path: &str) -> bool {
-    matches!(
-        file_name(path).as_str(),
+fn process_kind(path: &str) -> Kind {
+    match file_name(path).as_str() {
         "windowsterminal.exe"
-            | "windowsterminalpreview.exe"
-            | "openconsole.exe"
-            | "conhost.exe"
-            | "cmd.exe"
-            | "powershell.exe"
-            | "pwsh.exe"
-            | "wezterm-gui.exe"
-            | "alacritty.exe"
-            | "conemu.exe"
-            | "conemu64.exe"
-            | "mintty.exe"
-            | "putty.exe"
-            | "kitty.exe"
-            | "tabby.exe"
-            | "hyper.exe"
-            | "fluentterminal.exe"
-            | "xterm.exe"
-    )
+        | "windowsterminalpreview.exe"
+        | "wezterm-gui.exe"
+        | "alacritty.exe"
+        | "tabby.exe"
+        | "hyper.exe"
+        | "fluentterminal.exe" => Kind::Terminal(PasteShortcut::CtrlShiftV),
+        "openconsole.exe" | "conhost.exe" | "cmd.exe" | "powershell.exe" | "pwsh.exe"
+        | "conemu.exe" | "conemu64.exe" | "mintty.exe" | "putty.exe" | "kitty.exe" => {
+            Kind::Terminal(PasteShortcut::ShiftInsert)
+        }
+        // Its paste keys don't read the clipboard.
+        "xterm.exe" => Kind::Blocked,
+        _ => Kind::Text,
+    }
 }
 
 fn paste_keys_down() -> bool {
@@ -513,7 +531,7 @@ impl Grab {
                 return waiting_too_long.then_some(None);
             }
             // Never copy from a password box, a terminal, or an elevated app.
-            if !self.target.is_foreground() || !self.target.safe_to_paste() {
+            if !self.target.is_foreground() || self.target.kind() != Kind::Text {
                 return Some(None);
             }
             let Ok(saved) = read_clipboard(owner) else {
@@ -609,6 +627,76 @@ fn press_keys(keys: &[VIRTUAL_KEY]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminals_are_recognized_by_their_program() {
+        for (path, keys) in [
+            (r"C:\Apps\WindowsTerminal.exe", PasteShortcut::CtrlShiftV),
+            (r"C:\Program Files\Git\usr\bin\mintty.exe", PasteShortcut::ShiftInsert),
+        ] {
+            assert_eq!(process_kind(path), Kind::Terminal(keys));
+        }
+        assert_eq!(process_kind(r"C:\cygwin\bin\xterm.exe"), Kind::Blocked);
+        assert_eq!(process_kind(r"C:\Apps\Code.exe"), Kind::Text);
+    }
+
+    /// `scripts/test-terminals.ps1` opens a terminal whose program, `HANASU_TERMINAL`, saves
+    /// the first line typed into it to the file `HANASU_TYPED`.
+    #[test]
+    #[ignore = "types into a terminal window"]
+    fn pastes_one_line_into_a_real_terminal() {
+        let program = std::env::var("HANASU_TERMINAL").unwrap();
+        let typed = std::path::PathBuf::from(std::env::var("HANASU_TYPED").unwrap());
+        let wait = |seconds: u64, done: &mut dyn FnMut() -> bool| {
+            let started = Instant::now();
+            while !done() {
+                assert!(started.elapsed() < Duration::from_secs(seconds), "timed out");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let mut found = None;
+        wait(30, &mut || {
+            let window = unsafe { GetForegroundWindow() };
+            if process_name(window).is_some_and(|name| name == program) {
+                found = Target::snapshot(window).filter(Target::is_terminal);
+            }
+            found.is_some()
+        });
+        std::thread::sleep(Duration::from_secs(2));
+        let class = wide("STATIC");
+        let owner = unsafe {
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                std::ptr::null(),
+            )
+        };
+        let mut pending = PendingDelivery::new("first line\nsecond line\n".into(), found);
+        let mut delivered = None;
+        wait(5, &mut || {
+            delivered = pending.advance(owner, true);
+            delivered.is_some()
+        });
+        assert!(matches!(delivered, Some(Delivery::Pasted)));
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(!typed.exists(), "the text must wait for Enter");
+        assert!(press_keys(&[VK_RETURN]));
+        wait(10, &mut || {
+            std::fs::read_to_string(&typed).is_ok_and(|text| !text.trim().is_empty())
+        });
+        let text = std::fs::read_to_string(&typed).unwrap();
+        assert_eq!(text.trim(), "first line second line");
+        unsafe { DestroyWindow(owner) };
+    }
 
     #[test]
     #[ignore = "writes to the current Windows station's clipboard"]

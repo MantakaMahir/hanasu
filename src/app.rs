@@ -2957,11 +2957,12 @@ impl App {
                             html.push(' ');
                         }
                     }
-                    let target = if self.paste_dictation && self.settings.auto_paste {
+                    let target = if self.paste_dictation {
                         self.desktop.focused_target()
                     } else {
                         None
-                    };
+                    }
+                    .filter(|target| self.may_paste(target));
                     self.phase = Phase::Delivering(
                         PendingDelivery::with_shortcut(
                             text,
@@ -3014,6 +3015,11 @@ impl App {
                 }
             }
         }
+    }
+
+    fn may_paste(&self, target: &delivery::Target) -> bool {
+        self.settings.auto_paste
+            && (self.settings.advanced.paste_in_terminals || !target.is_terminal())
     }
 
     /// Deletes or keeps the audio of the dictation that just finished.

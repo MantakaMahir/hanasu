@@ -32,7 +32,14 @@ impl PendingDelivery {
         Self::with_shortcut(text, target, PasteShortcut::default())
     }
 
-    pub fn with_shortcut(text: String, target: Option<Target>, shortcut: PasteShortcut) -> Self {
+    pub fn with_shortcut(
+        mut text: String,
+        target: Option<Target>,
+        shortcut: PasteShortcut,
+    ) -> Self {
+        if target.as_ref().is_some_and(Target::is_terminal) {
+            text = crate::words::terminal_line(&text);
+        }
         Self {
             text,
             target,
