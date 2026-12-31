@@ -6,6 +6,9 @@ $work = Join-Path ([IO.Path]::GetTempPath()) 'hanasu-terminals'
 New-Item -ItemType Directory -Force $work | Out-Null
 Set-Content "$work/read.cmd" "@echo off`r`nset /p line=`r`n>`"%~dp0typed.txt`" echo(%line%" -Encoding ascii
 $read = "$work\read.cmd"
+# Git Bash runs its own shell. Command Prompt can't read a line there.
+$unix = $work -replace '\\', '/'
+[IO.File]::WriteAllText("$work/read.sh", "read -r line`nprintf '%s\n' `"`$line`" > '$unix/typed.txt'`nsleep 1`n")
 
 $terminal = Invoke-RestMethod https://api.github.com/repos/microsoft/terminal/releases/latest
 $asset = $terminal.assets | Where-Object { $_.name -match '_x64\.zip$' } | Select-Object -First 1
@@ -16,7 +19,7 @@ $windowsTerminal = (Get-ChildItem "$work/terminal" -Recurse -Filter WindowsTermi
 $failed = @()
 foreach ($t in @(
     @{ name = 'Console window'; program = 'cmd.exe'; exe = "$env:SystemRoot\System32\conhost.exe"; arguments = "cmd.exe /c `"$read`"" },
-    @{ name = 'Git Bash (mintty)'; program = 'mintty.exe'; exe = 'C:\Program Files\Git\usr\bin\mintty.exe'; arguments = "-e cmd.exe /c `"$read`"" },
+    @{ name = 'Git Bash (mintty)'; program = 'mintty.exe'; exe = 'C:\Program Files\Git\usr\bin\mintty.exe'; arguments = "/usr/bin/bash `"$unix/read.sh`"" },
     @{ name = 'Windows Terminal'; program = 'windowsterminal.exe'; exe = $windowsTerminal; arguments = "cmd.exe /c `"$read`"" }
 )) {
     Remove-Item "$work/typed.txt" -ErrorAction SilentlyContinue
