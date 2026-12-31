@@ -24,6 +24,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::BOOL;
 
+/// The classic console window, as opposed to Windows Terminal.
+const CONSOLE_CLASS: &str = "ConsoleWindowClass";
+
 /// What a paste into the focused window would do.
 #[derive(Debug, PartialEq, Eq)]
 enum Kind {
@@ -55,14 +58,15 @@ impl Target {
             cbSize: size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
         };
-        if unsafe { GetGUIThreadInfo(thread, &mut info) } == 0 || info.hwndFocus.is_null() {
-            return None;
+        // A failure leaves `hwndFocus` empty.
+        unsafe { GetGUIThreadInfo(thread, &mut info) };
+        let mut focus = info.hwndFocus;
+        // Windows names the program in a console window as its owner, not the console host
+        // that has the focus.
+        if focus.is_null() && class_name(window) == CONSOLE_CLASS {
+            focus = window;
         }
-        Some(Self {
-            window,
-            focus: info.hwndFocus,
-            pid,
-        })
+        (!focus.is_null()).then_some(Self { window, focus, pid })
     }
 
     fn is_foreground(self) -> bool {
@@ -111,9 +115,9 @@ impl Target {
                 return Kind::Blocked;
             }
             // A console window can belong to any program that runs in it.
-            match class_name(self.window).to_ascii_lowercase().as_str() {
-                "consolewindowclass" => Kind::Terminal(PasteShortcut::ShiftInsert),
-                "cascadia_hosting_window_class" => Kind::Terminal(PasteShortcut::CtrlShiftV),
+            match class_name(self.window).as_str() {
+                CONSOLE_CLASS => Kind::Terminal(PasteShortcut::ShiftInsert),
+                "CASCADIA_HOSTING_WINDOW_CLASS" => Kind::Terminal(PasteShortcut::CtrlShiftV),
                 _ => process_kind(&String::from_utf16_lossy(&name[..len as usize])),
             }
         }
@@ -632,7 +636,10 @@ mod tests {
     fn terminals_are_recognized_by_their_program() {
         for (path, keys) in [
             (r"C:\Apps\WindowsTerminal.exe", PasteShortcut::CtrlShiftV),
-            (r"C:\Program Files\Git\usr\bin\mintty.exe", PasteShortcut::ShiftInsert),
+            (
+                r"C:\Program Files\Git\usr\bin\mintty.exe",
+                PasteShortcut::ShiftInsert,
+            ),
         ] {
             assert_eq!(process_kind(path), Kind::Terminal(keys));
         }
@@ -650,7 +657,10 @@ mod tests {
         let wait = |seconds: u64, done: &mut dyn FnMut() -> bool| {
             let started = Instant::now();
             while !done() {
-                assert!(started.elapsed() < Duration::from_secs(seconds), "timed out");
+                assert!(
+                    started.elapsed() < Duration::from_secs(seconds),
+                    "timed out"
+                );
                 std::thread::sleep(Duration::from_millis(50));
             }
         };
