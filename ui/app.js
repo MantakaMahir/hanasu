@@ -2192,7 +2192,12 @@ document.querySelectorAll("[data-welcome-provider]").forEach((card) => card.addE
 $("welcome-dialog").addEventListener("click", (event) => {
   if (event.target.closest('[data-go], [data-action="enter_license"]')) $("welcome-dialog").close();
 });
-$("welcome-dialog").addEventListener("close", () => send("dismiss_welcome"));
+$("welcome-dialog").addEventListener("close", () => {
+  send("dismiss_welcome");
+  // An update found during setup waited for it to finish.
+  state.welcome = false;
+  renderOffer();
+});
 // Esc can't skip setup.
 $("welcome-dialog").addEventListener("cancel", (event) => { if (!providerStatus().ready) event.preventDefault(); });
 
