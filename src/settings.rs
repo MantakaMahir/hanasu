@@ -448,6 +448,10 @@ pub struct Settings {
     pub clean_regular_dictation: bool,
     pub app_styles: Vec<AppStyle>,
     pub license: Option<String>,
+    /// When the free trial of Pro began, in Unix seconds. It can only be used once.
+    pub trial_started: Option<i64>,
+    /// The end of the trial has been shown.
+    pub trial_end_shown: bool,
     /// Shortcuts with their own instructions. Part of Hanasu Pro.
     pub modes: Vec<VoiceMode>,
     pub advanced: AdvancedOptions,
@@ -495,6 +499,8 @@ impl Default for Settings {
             clean_regular_dictation: true,
             app_styles: Vec::new(),
             license: None,
+            trial_started: None,
+            trial_end_shown: false,
             modes: Vec::new(),
             advanced: AdvancedOptions::default(),
             assist: AssistOptions::default(),
@@ -678,9 +684,23 @@ impl Settings {
         license::read(self.license.as_deref()?).ok()
     }
 
-    /// Whether an active Hanasu Pro license is entered. Business licenses include Pro.
-    pub fn has_pro(&self) -> bool {
+    pub fn on_trial(&self) -> bool {
+        self.trial_started
+            .is_some_and(|started| license::trial_active(started, unix_now()))
+    }
+
+    fn licensed(&self) -> bool {
         self.license().is_some_and(|license| license.active())
+    }
+
+    /// Whether Pro is on: with a license, which can be a business one, or during the trial.
+    pub fn has_pro(&self) -> bool {
+        self.licensed() || self.on_trial()
+    }
+
+    /// Whether to tell the person that their trial is over.
+    pub fn trial_just_ended(&self) -> bool {
+        self.trial_started.is_some() && !self.trial_end_shown && !self.has_pro()
     }
 
     pub fn mode(&self, id: u32) -> Option<&VoiceMode> {
@@ -993,6 +1013,10 @@ impl Settings {
     }
 }
 
+pub fn unix_now() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
+}
+
 pub fn optional_shortcut(
     shortcut: &str,
     allow_escape: bool,
@@ -1218,6 +1242,28 @@ mod tests {
         settings.normalize_active_language();
         assert_eq!(settings.active_language, None);
         assert_eq!(settings.job_languages(), ["bn", "ar"]);
+    }
+
+    #[test]
+    fn the_trial_turns_on_pro_for_a_while_and_its_end_is_shown_once() {
+        let mut settings = Settings::default();
+        assert!(!settings.has_pro() && !settings.trial_just_ended());
+
+        settings.trial_started = Some(unix_now() - 60);
+        assert!(settings.has_pro() && !settings.trial_just_ended());
+
+        settings.trial_started = Some(unix_now() - license::TRIAL);
+        assert!(!settings.has_pro() && settings.trial_just_ended());
+        settings.trial_end_shown = true;
+        assert!(!settings.trial_just_ended());
+
+        let json = serde_json::to_string(&settings).unwrap();
+        let loaded = serde_json::from_str::<StoredSettings>(&json)
+            .unwrap()
+            .into_settings(|| false)
+            .unwrap();
+        assert_eq!(loaded.trial_started, settings.trial_started);
+        assert!(loaded.trial_end_shown);
     }
 
     #[test]

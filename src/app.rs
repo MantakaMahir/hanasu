@@ -980,6 +980,11 @@ impl App {
                         "active": license.active(),
                     })),
                     "pro": self.settings.has_pro(),
+                    "trial": self.settings.trial_started.map(|started| serde_json::json!({
+                        "active": self.settings.on_trial(),
+                        "ends": started.saturating_add(license::TRIAL),
+                    })),
+                    "trial_just_ended": self.settings.trial_just_ended(),
                     "modes_available": self.mode_hotkeys.iter().map(|(id, _)| id).collect::<Vec<_>>(),
                     "can_clean_up": self.settings.can_clean_up(),
                     "has_cleanup_key": self.settings.cleanup_endpoint.as_ref().and_then(|endpoint| endpoint.url().ok()).is_some_and(|url| !matches!(self.settings.endpoint_key(url.as_str()), Ok(None))),
@@ -1864,6 +1869,27 @@ impl App {
                 self.refresh_dashboard();
                 self.refresh_meetings();
                 self.notice("License removed from this computer.", false);
+            }
+            Command::StartTrial => {
+                if self.settings.trial_started.is_some() {
+                    return Err("The free trial has already been used on this computer.");
+                }
+                self.update_settings(Settings {
+                    trial_started: Some(settings::unix_now()),
+                    ..self.settings.clone()
+                })?;
+                self.register_modes();
+                self.refresh_dashboard();
+                self.refresh_meetings();
+                self.notice("Hanasu Pro is on for 14 days.", false);
+            }
+            Command::TrialEndShown => {
+                self.register_modes();
+                self.update_settings(Settings {
+                    trial_end_shown: true,
+                    ..self.settings.clone()
+                })?;
+                self.refresh_dashboard();
             }
             Command::SaveMode { mode } => self.save_mode(mode)?,
             Command::DeleteMode { id } => self.delete_mode(id)?,

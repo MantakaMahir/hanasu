@@ -724,6 +724,23 @@ function renderLicense() {
       : day ? `Active until ${day}. Order ${license.order}.` : `Active. Order ${license.order}.`;
   $("pro-offer").hidden = active;
   $("license-form").hidden = active;
+  const { trial } = state;
+  const ends = trial && new Date(trial.ends * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
+  $("trial-status").hidden = !trial;
+  $("trial-status").textContent = !trial ? ""
+    : trial.active ? `Your free trial is on until ${ends}.`
+      : "Your free trial has ended. Everything you set up is kept.";
+  $("start-trial").hidden = Boolean(trial);
+  $("buy-pro").className = `button ${trial ? "primary" : "outline"}`;
+  document.querySelectorAll("[data-try-pro]").forEach((button) => {
+    button.dataset.action = trial ? "open_pro" : "start_trial";
+    button.textContent = trial ? "Get Hanasu Pro" : "Try Pro free for 14 days";
+  });
+  if (state.trial_just_ended && !document.querySelector("dialog[open]")) {
+    askConfirmation("Your Pro trial has ended", "Everything you set up is kept, and the free features stay free. Get Hanasu Pro once for $29 to use your modes, app styles, and meeting templates again.",
+      "Get Hanasu Pro", () => send("open_pro"), "primary");
+    send("trial_end_shown");
+  }
 }
 
 function showPrompt(prompt, editing = false) {
@@ -1509,12 +1526,14 @@ function saveEntry() {
   send("edit_entry", { id: currentEntry.id, text });
 }
 
-function askConfirmation(title, description, buttonLabel, action) {
+function askConfirmation(title, description, buttonLabel, action, kind = "danger") {
   if ($("confirm-dialog").open) return;
   confirmAction = action;
   $("confirm-title").textContent = title;
   $("confirm-description").textContent = description;
   $("confirm-action").textContent = buttonLabel;
+  $("confirm-action").className = `button ${kind}`;
+  $("confirm-cancel").textContent = kind === "danger" ? "Cancel" : "Not now";
   $("confirm-dialog").returnValue = "cancel";
   $("confirm-dialog").showModal();
 }
@@ -1626,6 +1645,7 @@ function handleAction(button) {
     case "remove_license":
       askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
       break;
+    case "start_trial": send(action); break;
     case "new_mode": openMode(); break;
     case "edit_mode": openMode(state.settings.modes.find((mode) => mode.id === Number(id))); break;
     case "cancel_mode": closeMode(); break;
@@ -2138,8 +2158,8 @@ function renderWelcome() {
       else { $("welcome-dialog").close(); showView("settings"); }
     };
   } else if (welcomeStep === 2 && welcomePlan === "pro") {
-    label = "See Pro pricing";
-    welcomeNext = () => { send("open_pro"); advance(); };
+    label = state.pro ? "Continue" : "Start free trial";
+    welcomeNext = () => { if (!state.pro) send("start_trial"); advance(); };
   } else if (welcomeStep === last) {
     label = "Start dictating";
     welcomeNext = () => $("welcome-dialog").close();

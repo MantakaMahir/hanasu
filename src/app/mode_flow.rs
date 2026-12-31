@@ -34,7 +34,7 @@ impl App {
 
     pub(super) fn start_mode(&mut self, press: ShortcutPress, id: u32) -> Result<(), &'static str> {
         if !self.settings.has_pro() {
-            // The license ended while Hanasu was running.
+            // The trial or license ended while Hanasu was running.
             self.register_modes();
             self.key_down = None;
             self.refresh_dashboard();

@@ -167,6 +167,10 @@ pub enum Command {
         key: String,
     },
     RemoveLicense,
+    /// Turns on Pro for 14 days, once.
+    StartTrial,
+    /// The message about the end of the trial was shown.
+    TrialEndShown,
     SaveMode {
         mode: VoiceMode,
     },

@@ -10,6 +10,8 @@ use time::OffsetDateTime;
 
 const PUBLIC_KEY: &str = "OUGQQ-BgH2-ryxQwuitn80zA6lUFn4HIzZ-ZAEuH9u4";
 const MAX_LICENSE: usize = 1024;
+/// How long Pro can be tried for free, in seconds.
+pub const TRIAL: i64 = 14 * 24 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,6 +36,11 @@ impl License {
     fn active_at(&self, now: i64) -> bool {
         self.expires.is_none_or(|expires| now <= expires)
     }
+}
+
+/// Whether a trial begun at `started` is running. Turning the clock back doesn't extend it.
+pub fn trial_active(started: i64, now: i64) -> bool {
+    (started..started.saturating_add(TRIAL)).contains(&now)
 }
 
 /// Removes the line breaks and spaces that email apps add to a long key.
@@ -85,6 +92,16 @@ mod tests {
         assert_eq!(business.plan, Plan::Business);
         assert!(business.active_at(1_798_847_999));
         assert!(!business.active_at(1_798_848_000));
+    }
+
+    #[test]
+    fn a_trial_lasts_fourteen_days() {
+        let started = 1_798_700_000;
+        assert!(trial_active(started, started));
+        assert!(trial_active(started, started + TRIAL - 1));
+        assert!(!trial_active(started, started + TRIAL));
+        assert!(!trial_active(started, started - 1));
+        assert!(!trial_active(i64::MAX, 0));
     }
 
     #[test]
