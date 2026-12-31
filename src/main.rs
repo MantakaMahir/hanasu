@@ -36,6 +36,8 @@ mod media;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod meetings;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod modes;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod recovery;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings;

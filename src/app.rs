@@ -8,6 +8,7 @@ use crate::delivery::{self, Delivery, PendingDelivery};
 use crate::library::{self, Library, Replacement, Snippet, Style};
 use crate::license;
 use crate::local;
+use crate::modes;
 use crate::recovery::{self, Unfinished};
 use crate::settings::{
     self, AppStyle, CleanupEndpoint, CleanupEngine, CleanupPrompt, CustomEndpoint, Provider,
@@ -41,6 +42,8 @@ mod workspace;
 mod assist_flow;
 
 mod meetings_ui;
+
+mod mode_flow;
 
 use platform::{Desktop, Waker};
 pub use platform::{message_box, run};
@@ -573,6 +576,17 @@ enum Phase {
     Delivering(PendingDelivery),
 }
 
+/// What started a dictation, which decides how its text is cleaned up.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trigger {
+    /// The main shortcut, Home, or a file.
+    Dictation,
+    /// The separate shortcut for the style chosen in Styles.
+    Cleanup,
+    /// The shortcut of one of the person's own modes, by its id.
+    Mode(u32),
+}
+
 struct ShortcutPress {
     id: u32,
     at: Instant,
@@ -636,6 +650,8 @@ struct App {
     /// The last microphone level sent to Home's waveform.
     dashboard_level: f32,
     registered: [Option<HotKey>; 5],
+    /// The shortcuts of the person's own modes, with each mode's id.
+    mode_hotkeys: Vec<(u32, HotKey)>,
     capturing_shortcut: bool,
     registered_cancel: Option<HotKey>,
     worker: Sender<Job>,
@@ -758,6 +774,7 @@ impl App {
             loudness: audio::Loudness::new(),
             dashboard_level: 0.0,
             registered,
+            mode_hotkeys: Vec::new(),
             capturing_shortcut: false,
             registered_cancel: None,
             worker: commands,
@@ -797,6 +814,7 @@ impl App {
         app.apply_tray_setting()?;
         app.refresh_tray_languages();
         app.register_meeting_shortcut();
+        app.register_modes();
         let waker = std::sync::Mutex::new(app.waker.clone());
         tiny::on_download(move |language| {
             if let Ok(waker) = waker.lock() {
@@ -857,6 +875,7 @@ impl App {
         }
         settings.normalize_active_language();
         let requested = settings.hotkeys()?;
+        settings.mode_hotkeys()?;
         let previous = self.settings.hotkeys().ok();
         let mut desired = self.registered;
         let mut new_keys = Vec::new();
@@ -960,6 +979,8 @@ impl App {
                         "expires": license.expires,
                         "active": license.active(),
                     })),
+                    "pro": self.settings.has_pro(),
+                    "modes_available": self.mode_hotkeys.iter().map(|(id, _)| id).collect::<Vec<_>>(),
                     "can_clean_up": self.settings.can_clean_up(),
                     "has_cleanup_key": self.settings.cleanup_endpoint.as_ref().and_then(|endpoint| endpoint.url().ok()).is_some_and(|url| !matches!(self.settings.endpoint_key(url.as_str()), Ok(None))),
                     "has_key": matches!(custom_key, Ok(Some(Some(_)))),
@@ -1437,6 +1458,7 @@ impl App {
                     self.desktop.capture_shortcut(active);
                     self.meeting_capture(active);
                     if active {
+                        self.free_mode_shortcuts();
                         for key in self.registered.into_iter().flatten() {
                             self.desktop.unregister(key);
                         }
@@ -1447,6 +1469,7 @@ impl App {
                                 *key = None;
                             }
                         }
+                        self.register_modes();
                         self.refresh_ready_status();
                         if self.registered != before {
                             self.refresh_dashboard();
@@ -1827,6 +1850,7 @@ impl App {
                     license: Some(key),
                     ..self.settings.clone()
                 })?;
+                self.register_modes();
                 self.refresh_dashboard();
                 self.refresh_meetings();
                 self.notice("License activated. Thank you for supporting Hanasu.", false);
@@ -1836,10 +1860,13 @@ impl App {
                     license: None,
                     ..self.settings.clone()
                 })?;
+                self.register_modes();
                 self.refresh_dashboard();
                 self.refresh_meetings();
                 self.notice("License removed from this computer.", false);
             }
+            Command::SaveMode { mode } => self.save_mode(mode)?,
+            Command::DeleteMode { id } => self.delete_mode(id)?,
             Command::SaveAssist { assist } => self.save_assist(assist)?,
             Command::OpenPro => self.dashboard.open_link(PRO_URL)?,
             Command::RemoveKey { endpoint } => {
@@ -2092,7 +2119,7 @@ impl App {
                     released: None,
                     hands_free: true,
                 }),
-                false,
+                Trigger::Dictation,
             )?,
             Command::Meeting { request } => self.meeting_request(request)?,
             Command::Sync(command) => self.sync_command(command)?,
@@ -2479,7 +2506,7 @@ impl App {
 
     fn toggle_recording(&mut self) -> Result<(), &'static str> {
         match &self.phase {
-            Phase::Idle => self.start(None, false),
+            Phase::Idle => self.start(None, Trigger::Dictation),
             Phase::Listening { .. } if self.key_down.is_none() => {
                 self.stop_recording(Instant::now());
                 Ok(())
@@ -3056,13 +3083,15 @@ impl App {
             self.cancel_recording();
             return;
         }
-        let Some(key) = (id == MOUSE_SHORTCUT).then_some(0).or_else(|| {
+        let mode = self.pressed_mode(id);
+        let slot = (id == MOUSE_SHORTCUT).then_some(0).or_else(|| {
             self.registered
                 .iter()
                 .position(|hotkey| hotkey.is_some_and(|hotkey| hotkey.id() == id))
-        }) else {
+        });
+        if mode.is_none() && slot.is_none() {
             return;
-        };
+        }
         if self.key_down.is_some() {
             return;
         }
@@ -3077,9 +3106,13 @@ impl App {
                     released: None,
                     hands_free: false,
                 };
-                let started = match key {
-                    0 | 1 => self.start(Some(press), key == 1),
-                    _ => self.start_assist(press, assist::Mode::for_slot(key)),
+                let started = match (mode, slot) {
+                    (Some(mode), _) => self.start_mode(press, mode),
+                    (None, Some(slot @ 2..)) => {
+                        self.start_assist(press, assist::Mode::for_slot(slot))
+                    }
+                    (None, Some(1)) => self.start(Some(press), Trigger::Cleanup),
+                    (None, _) => self.start(Some(press), Trigger::Dictation),
                 };
                 if let Err(error) = started {
                     self.complete(error);
@@ -3188,18 +3221,27 @@ impl App {
         &self,
         input: Input,
         app: Option<&str>,
-        cleanup_shortcut: bool,
+        trigger: Trigger,
         keep_audio: bool,
     ) -> Result<Job, &'static str> {
         let source = self.transcription_source()?;
+        let cleanup_shortcut = trigger == Trigger::Cleanup;
+        let mode = match trigger {
+            Trigger::Mode(id) => Some(self.settings.mode(id).ok_or("That mode was deleted.")?),
+            _ => None,
+        };
+        if mode.is_some() && self.settings.text_backend().is_none() {
+            return Err(modes::NEED_BACKEND);
+        }
         let title = app.and_then(|_| delivery::focused_title());
-        // The post-processing shortcut always uses the selected prompt, whatever the app.
+        // Only the main shortcut follows the app. The others always do the same thing.
         let rule = app
-            .filter(|_| !cleanup_shortcut)
+            .filter(|_| trigger == Trigger::Dictation)
             .and_then(|app| self.settings.app_style(app, title.as_deref()))
             .filter(|_| self.settings.has_pro());
         let (style, prompt) = match rule {
             Some(rule) => (rule.style, rule.prompt),
+            None if mode.is_some() => (Style::Custom, None),
             None if cleanup_shortcut => (self.settings.style(), self.settings.cleanup_prompt),
             None => (self.settings.active_style(), self.settings.cleanup_prompt),
         };
@@ -3208,6 +3250,7 @@ impl App {
             .prompt(prompt)
             .filter(|_| style == Style::Custom)
             .map(|prompt| prompt.instructions.clone())
+            .or_else(|| Some(mode?.instructions.clone()).filter(|text| !text.is_empty()))
             .or_else(|| cleanup::style_instructions(style, self.settings.cleanup_strength));
         let cleanup = instructions.and_then(|instructions| {
             Some(PostProcess {
@@ -3261,7 +3304,7 @@ impl App {
         }
         let keep_audio =
             self.settings.save_recordings && matches!(destination, JobDestination::Import);
-        let job = self.job(input, None, false, keep_audio)?;
+        let job = self.job(input, None, Trigger::Dictation, keep_audio)?;
         self.stop_playback();
         self.worker
             .send(job)
@@ -3275,7 +3318,7 @@ impl App {
     fn start(
         &mut self,
         shortcut: Option<ShortcutPress>,
-        cleanup_shortcut: bool,
+        trigger: Trigger,
     ) -> Result<(), &'static str> {
         let (stop, receiver) = mpsc::channel();
         let spool = recovery::new_id(&self.data_dir);
@@ -3289,10 +3332,10 @@ impl App {
         let job = self.job(
             input,
             app.as_deref(),
-            cleanup_shortcut,
+            trigger,
             self.settings.save_history && self.settings.save_recordings,
         )?;
-        let job = self.assist_job(job, app.as_deref())?;
+        let job = self.assist_job(job, app.as_deref(), trigger)?;
         self.dictation_app = app;
         self.released_at = None;
         self.microphone_open = false;

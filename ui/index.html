@@ -405,10 +405,25 @@
             <div class="setting-row"><label for="write-in">Output language</label><select id="write-in" aria-describedby="write-in-hint"></select></div>
             <p class="helper" id="write-in-hint" hidden></p>
           </form>
+          <h2 class="group-heading" id="modes-title">Your modes <span class="plan-label">Pro</span></h2>
+          <div class="panel form-panel" id="modes-panel" role="group" aria-labelledby="modes-title">
+            <p id="modes-hint"></p>
+            <div class="form-actions" id="modes-locked"><button type="button" class="button outline" data-action="open_pro">Get Hanasu Pro <span data-icon="external"></span></button></div>
+            <div id="mode-list" class="list app-style-list" hidden></div>
+            <div class="form-actions" id="mode-new"><button type="button" class="button outline" data-action="new_mode"><span data-icon="plus"></span>New mode</button></div>
+            <form id="mode-form" autocomplete="off" hidden>
+              <div id="mode-start-fields"><label class="field-label" for="mode-start">Start from</label><select id="mode-start"></select></div>
+              <label class="field-label" for="mode-name">Name</label><input id="mode-name" maxlength="40" required>
+              <label class="field-label" for="mode-shortcut">Shortcut</label><input id="mode-shortcut" placeholder="Click, then press the keys" readonly data-shortcut="optional">
+              <label class="field-label" for="mode-instructions">What should it do with your words?</label><textarea id="mode-instructions" rows="4" maxlength="10000"></textarea>
+              <label class="field-label" for="mode-language">Write in</label><select id="mode-language"></select>
+              <div class="form-actions"><button type="submit" class="button primary">Save mode</button><button type="button" class="button quiet" data-action="cancel_mode">Cancel</button></div>
+            </form>
+          </div>
           <h2 class="group-heading" id="app-style-title">Style for each app <span class="plan-label">Pro</span></h2>
           <form id="app-style-form" class="panel form-panel" aria-labelledby="app-style-title">
             <p id="app-style-hint"></p>
-            <div class="form-actions" id="app-style-locked"><button type="button" class="button outline" data-action="open_pro">About Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" data-action="enter_license">Enter a license key</button></div>
+            <div class="form-actions" id="app-style-locked"><button type="button" class="button outline" data-action="open_pro">Get Hanasu Pro <span data-icon="external"></span></button><button type="button" class="button quiet" data-action="enter_license">Enter a license key</button></div>
             <div class="field-row app-style-add" id="app-style-add" hidden>
               <select id="app-style-app" aria-label="App"></select>
               <input id="app-style-site" maxlength="100" placeholder="Window title contains, such as Gmail" aria-label="Window title contains" spellcheck="false" hidden>
@@ -520,6 +535,7 @@
           </div>
           <h2 class="group-heading" id="pro-extras-title">What Pro adds</h2>
           <div class="panel settings-group" role="group" aria-labelledby="pro-extras-title">
+            <button type="button" class="setting-row link-row" data-go="styles"><span class="row-text"><strong>Your own modes</strong><span class="helper">One shortcut writes an email, another translates to English.</span></span><span data-icon="chevron"></span></button>
             <button type="button" class="setting-row link-row" data-go="styles"><span class="row-text"><strong>A style for each app</strong><span class="helper">Casual in chat, formal in email.</span></span><span data-icon="chevron"></span></button>
             <button type="button" class="setting-row link-row" data-go="meetings"><span class="row-text"><strong>Meeting summary templates</strong><span class="helper">Sales calls, interviews, stand-ups, and your own.</span></span><span data-icon="chevron"></span></button>
             <button type="button" class="setting-row link-row" data-go="meetings"><span class="row-text"><strong>Save meetings to a folder</strong><span class="helper">Every meeting, in a folder such as an Obsidian vault.</span></span><span data-icon="chevron"></span></button>
@@ -636,7 +652,7 @@
       <h2>Free to start.<br>Pro when you want more.</h2>
       <div class="welcome-plans" role="radiogroup" aria-label="Plan">
         <button type="button" class="welcome-plan" role="radio" data-plan="free" aria-checked="true"><span class="welcome-plan-name">Free</span><strong>Everything you need</strong><span class="helper">No word limit, no time limit.</span></button>
-        <button type="button" class="welcome-plan" role="radio" data-plan="pro" aria-checked="false"><span class="welcome-plan-name">Pro</span><strong>A style for each app</strong><span class="helper">Casual in chat, formal in email.</span></button>
+        <button type="button" class="welcome-plan" role="radio" data-plan="pro" aria-checked="false"><span class="welcome-plan-name">Pro</span><strong>Modes, app styles, and more</strong><span class="helper">$29 once.</span></button>
       </div>
       <button type="button" class="button quiet welcome-link" data-action="enter_license">I have a license key</button>
     </div>

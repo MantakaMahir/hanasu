@@ -520,6 +520,7 @@ function renderStyles() {
   $("cleanup-strength").value = settings.cleanup_strength;
   $("cleanup-strength").disabled = phase !== "idle";
   renderTextModels();
+  renderModes();
   renderAppStyles();
   renderAssist();
 }
@@ -596,9 +597,72 @@ function appLabel(app) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+// Ready-made modes to start from: name, instructions, and output language.
+const modeStarts = {
+  email: ["Email", "Write it as a clear, friendly email with a greeting and a sign-off. Keep it short.", ""],
+  message: ["Message", "Write it as a short, casual chat message with no greeting.", ""],
+  prompt: ["AI prompt", "Turn it into a clear prompt for an AI assistant. Put the goal first, then the details as a short list.", ""],
+  notes: ["Notes", "Turn it into short bullet points.", ""],
+  translate: ["English", "", "en"],
+  blank: ["", "", ""],
+};
+const modeStartNames = { email: "Email", message: "Chat message", prompt: "Prompt for an AI assistant", notes: "Bullet points", translate: "Translate to English", blank: "Blank" };
+/** The mode being edited: its id, 0 for a new one, or null when the form is closed. */
+let editingMode = null;
+
+function renderModes() {
+  const { modes } = state.settings;
+  const open = editingMode !== null && state.pro;
+  $("modes-title").hidden = $("modes-panel").hidden = Boolean(state.shortcut_limit);
+  $("modes-hint").textContent = state.pro && !state.can_clean_up ? "Needs a cleanup model."
+    : "Hold a mode’s shortcut and talk. Each one writes your words its own way.";
+  $("modes-locked").hidden = state.pro;
+  $("mode-new").hidden = !state.pro || open;
+  $("mode-form").hidden = !open;
+  if (changed("mode-language", state.languages)) {
+    $("mode-language").replaceChildren(new Option("The language I speak", ""), ...state.languages.map(([code, name]) => new Option(name, code)));
+  }
+  const list = $("mode-list");
+  list.hidden = !modes.length;
+  if (!changed("modes", modes, state.modes_available, state.pro)) return;
+  list.replaceChildren(...modes.map((mode) => {
+    const row = el("div", "row");
+    const text = el("div", "row-text");
+    const available = !state.pro || state.modes_available.includes(mode.id);
+    text.append(el("h3", "", mode.name), el("p", "helper", available ? shownShortcut(mode.shortcut) : "This shortcut is unavailable. Choose another one."));
+    const actions = el("div", "row-actions");
+    if (state.pro) actions.append(iconButton("pen", `Edit ${mode.name}`, "edit_mode", { id: mode.id }));
+    actions.append(iconButton("trash", `Delete ${mode.name}`, "delete_mode", { id: mode.id }));
+    row.append(text, actions);
+    return row;
+  }));
+}
+
+function fillMode([name, instructions, language], shortcut = "") {
+  $("mode-name").value = name;
+  $("mode-instructions").value = instructions;
+  $("mode-language").value = language || "";
+  $("mode-shortcut").value = shownShortcut(shortcut);
+}
+
+/** Opens the form for a saved mode, or for a new one when `mode` is undefined. */
+function openMode(mode) {
+  editingMode = mode?.id ?? 0;
+  $("mode-start-fields").hidden = Boolean(mode);
+  $("mode-start").value = "email";
+  fillMode(mode ? [mode.name, mode.instructions, mode.language] : modeStarts.email, mode?.shortcut);
+  renderModes();
+  $(mode ? "mode-name" : "mode-start").focus();
+}
+
+function closeMode() {
+  editingMode = null;
+  renderModes();
+}
+
 function renderAppStyles() {
   const rules = state.settings.app_styles;
-  const unlocked = Boolean(state.license?.active);
+  const unlocked = state.pro;
   const supported = !state.shortcut_limit;
   $("app-style-title").hidden = $("app-style-form").hidden = !supported;
   $("app-style-hint").textContent = !unlocked ? "A different style for chat, email, and more."
@@ -1562,6 +1626,15 @@ function handleAction(button) {
     case "remove_license":
       askConfirmation("Remove this license?", "Pro features stop working on this computer. You can enter the key again later.", "Remove license", () => send(action));
       break;
+    case "new_mode": openMode(); break;
+    case "edit_mode": openMode(state.settings.modes.find((mode) => mode.id === Number(id))); break;
+    case "cancel_mode": closeMode(); break;
+    case "delete_mode":
+      askConfirmation("Delete this mode?", "Its shortcut stops working.", "Delete mode", () => {
+        if (editingMode === Number(id)) closeMode();
+        send(action, { id: Number(id) });
+      });
+      break;
     case "delete_app_style": send(action, { app, site: button.dataset.site ?? null }); break;
     case "close_answer": $("assistant-answer").hidden = true; break;
     case "enter_license":
@@ -1946,6 +2019,20 @@ for (const id of ["assist-form", "assist-options-form"]) {
   $(id).addEventListener("change", saveAssist);
   $(id).addEventListener("submit", (event) => event.preventDefault());
 }
+$("mode-start").replaceChildren(...Object.entries(modeStartNames).map(([key, name]) => new Option(name, key)));
+$("mode-start").addEventListener("change", () => fillMode(modeStarts[$("mode-start").value], savedShortcut("mode-shortcut")));
+$("mode-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  send("save_mode", {
+    mode: {
+      id: editingMode,
+      name: $("mode-name").value,
+      shortcut: savedShortcut("mode-shortcut"),
+      instructions: $("mode-instructions").value,
+      language: $("mode-language").value || null,
+    },
+  });
+});
 $("license-form").addEventListener("submit", (event) => {
   event.preventDefault();
   send("activate_license", { key: $("license-key").value });
@@ -2176,6 +2263,7 @@ window.hanasuReceive = ({ type, data }) => {
     case "notice":
       if (data.text === "App style saved.") $("app-style-site").value = "";
       if (data.text === "Dictionary hint added.") $("dictionary-form").reset();
+      if (data.text === "Mode saved.") closeMode();
       if (data.text === "Snippet saved.") resetSnippetForm();
       if (data.text.startsWith("License activated.")) $("license-form").reset();
       // A rejected shortcut goes back to the saved one.

@@ -4,7 +4,7 @@
 //! copy keystroke and the clipboard belong there. The cleanup request runs on its own thread
 //! and comes back as `Event::Rewritten`.
 
-use super::{platform, App, Event, Feedback, Job, Phase, ShortcutPress};
+use super::{platform, App, Event, Feedback, Job, Phase, ShortcutPress, Trigger};
 use crate::assist::{self, AssistOptions, Context, Extras, JobAssist, Mode};
 use crate::delivery::{self, Grab, PendingDelivery, Target};
 use crate::settings::Settings;
@@ -90,7 +90,7 @@ impl App {
             ..Flow::default()
         };
         if mode != Mode::Transform {
-            return self.start(Some(press), false);
+            return self.start(Some(press), Trigger::Dictation);
         }
         // A quick edit doesn't record. It reads the selection once the shortcut is released.
         self.flow.request = Some(String::new());
@@ -107,6 +107,7 @@ impl App {
         &mut self,
         mut job: Job,
         app: Option<&str>,
+        trigger: Trigger,
     ) -> Result<Job, &'static str> {
         if self.flow.mode != Mode::Dictate {
             // The recording is an instruction or a question, not text to keep.
@@ -116,7 +117,16 @@ impl App {
             return Ok(job);
         }
         let options = &self.settings.assist;
-        let language = options.write_in.as_deref().and_then(assist::language_name);
+        // A mode has an output language of its own.
+        let mode = match trigger {
+            Trigger::Mode(id) => self.settings.mode(id),
+            _ => None,
+        };
+        let language = match mode {
+            Some(mode) => mode.language.as_deref(),
+            None => options.write_in.as_deref(),
+        }
+        .and_then(assist::language_name);
         let extras = Extras {
             code: options.coding_help && app.is_some_and(assist::is_code_app),
             language,
@@ -126,7 +136,7 @@ impl App {
                 selection: None,
             }),
         };
-        if extras.is_empty() {
+        if extras.is_empty() && mode.is_none() {
             return Ok(job);
         }
         let backend = match &job.cleanup {
@@ -157,6 +167,7 @@ impl App {
                 .map(|cleanup| cleanup.instructions.clone()),
             extras,
             selection,
+            any_length: mode.is_some(),
         });
         Ok(job)
     }

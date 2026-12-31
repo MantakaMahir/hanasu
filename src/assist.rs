@@ -314,6 +314,8 @@ pub struct JobAssist {
     pub extras: Extras,
     /// The selected text, read after the shortcut is released.
     pub selection: Option<Receiver<String>>,
+    /// The instructions may ask for text of any length, such as a summary.
+    pub any_length: bool,
 }
 
 /// Cleans up a dictation with the extra rules. Waits for the selection first, so reading it
@@ -336,7 +338,12 @@ pub fn clean(
     let instructions = dictation_instructions(assist.style.as_deref(), &assist.extras);
     let answer = rewrite(client, &assist.backend, &instructions, text).ok()?;
     // A translation can be much longer or shorter than what was said.
-    (assist.extras.language.is_some() || cleanup::plausible(text, &answer)).then_some(answer)
+    let keep = if assist.any_length || assist.extras.language.is_some() {
+        !answer.is_empty() && !answer.contains('\0')
+    } else {
+        cleanup::plausible(text, &answer)
+    };
+    keep.then_some(answer)
 }
 
 /// Whether an app from `delivery::focused_app()` is a code editor or terminal.

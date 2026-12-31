@@ -2,6 +2,7 @@ use crate::assist::AssistOptions;
 use crate::cleanup::Strength;
 use crate::library::Style;
 use crate::license::{self, License};
+use crate::modes::VoiceMode;
 use crate::local;
 use crate::textmodel;
 use crate::tiny;
@@ -447,6 +448,8 @@ pub struct Settings {
     pub clean_regular_dictation: bool,
     pub app_styles: Vec<AppStyle>,
     pub license: Option<String>,
+    /// Shortcuts with their own instructions. Part of Hanasu Pro.
+    pub modes: Vec<VoiceMode>,
     pub advanced: AdvancedOptions,
     /// Edit by voice, quick edits, the assistant, and extra cleanup rules.
     pub assist: AssistOptions,
@@ -492,6 +495,7 @@ impl Default for Settings {
             clean_regular_dictation: true,
             app_styles: Vec::new(),
             license: None,
+            modes: Vec::new(),
             advanced: AdvancedOptions::default(),
             assist: AssistOptions::default(),
             theme: Theme::default(),
@@ -677,6 +681,10 @@ impl Settings {
     /// Whether an active Hanasu Pro license is entered. Business licenses include Pro.
     pub fn has_pro(&self) -> bool {
         self.license().is_some_and(|license| license.active())
+    }
+
+    pub fn mode(&self, id: u32) -> Option<&VoiceMode> {
+        self.modes.iter().find(|mode| mode.id == id)
     }
 
     /// The style for the focused window. A website rule matched by its title comes first.
@@ -964,6 +972,25 @@ impl Settings {
         }
         Ok(keys)
     }
+
+    /// The shortcut of each mode, by the mode's id.
+    pub fn mode_hotkeys(&self) -> Result<Vec<(u32, HotKey)>, &'static str> {
+        let mut used: Vec<_> = self.hotkeys()?.into_iter().flatten().collect();
+        used.extend(self.cancel_hotkey()?);
+        self.modes
+            .iter()
+            .map(|mode| {
+                let key = parse_shortcut(&mode.shortcut, false)?;
+                if used.contains(&key) {
+                    return Err(
+                        "Another action or mode already uses that shortcut. Choose a different one.",
+                    );
+                }
+                used.push(key);
+                Ok((mode.id, key))
+            })
+            .collect()
+    }
 }
 
 pub fn optional_shortcut(
@@ -1191,6 +1218,34 @@ mod tests {
         settings.normalize_active_language();
         assert_eq!(settings.active_language, None);
         assert_eq!(settings.job_languages(), ["bn", "ar"]);
+    }
+
+    #[test]
+    fn mode_shortcuts_never_share_keys_with_another_action() {
+        let mode = |id, shortcut: &str| VoiceMode {
+            id,
+            name: "Email".into(),
+            shortcut: shortcut.into(),
+            instructions: "Write an email.".into(),
+            language: None,
+        };
+        let mut settings = Settings::default();
+        settings.modes = vec![mode(1, "Ctrl+Alt+E"), mode(4, "Ctrl+Alt+M")];
+        let ids = |settings: &Settings| {
+            settings
+                .mode_hotkeys()
+                .map(|keys| keys.into_iter().map(|(id, _)| id).collect::<Vec<_>>())
+        };
+        assert_eq!(ids(&settings), Ok(vec![1, 4]));
+
+        settings.modes[1].shortcut = "Ctrl+Alt+E".into();
+        assert!(ids(&settings).is_err());
+        settings.modes[1].shortcut = settings.shortcut.clone();
+        assert!(ids(&settings).is_err());
+        settings.modes[1].shortcut = settings.dictation.cancel_shortcut.clone();
+        assert!(ids(&settings).is_err());
+        settings.modes[1].shortcut = "Nonsense".into();
+        assert!(ids(&settings).is_err());
     }
 
     #[test]

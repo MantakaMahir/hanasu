@@ -3,6 +3,7 @@ use crate::cleanup::Strength;
 use crate::library::{Snippet, Style};
 #[cfg(windows)]
 use crate::settings::wide;
+use crate::modes::VoiceMode;
 use crate::settings::{AdvancedOptions, CleanupEngine, DictationOptions, Theme};
 #[cfg(windows)]
 use raw_window_handle::{
@@ -166,6 +167,12 @@ pub enum Command {
         key: String,
     },
     RemoveLicense,
+    SaveMode {
+        mode: VoiceMode,
+    },
+    DeleteMode {
+        id: u32,
+    },
     OpenPro,
     RemoveKey {
         endpoint: String,
